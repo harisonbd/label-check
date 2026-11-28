@@ -1,7 +1,7 @@
 /* Label Check — service worker.
    Keeps the app files and the ingredient database on the phone so the app opens without internet.
    When you change any app file or the database, raise the version number below. */
-const VERSION = 'label-check-v69';
+const VERSION = 'label-check-v70';
 const SHARE = 'lc-share';   // a photo shared to the app waits here until the page picks it up
 const FILES = [
   './',
@@ -56,7 +56,8 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       try {
         const file = (await req.formData()).get('photo');
-        if (file && file.size) {
+        // v2.52: any website can post here, so only an image up to 20 MB is kept (the app then only shows it, nothing is sent)
+        if (file && file.size && file.size <= 20 * 1024 * 1024 && /^image\//.test(file.type || '')) {
           const c = await caches.open(SHARE);
           await c.put('shared-photo', new Response(file, { headers: { 'Content-Type': file.type || 'image/jpeg' } }));
         }

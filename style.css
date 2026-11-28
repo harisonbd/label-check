@@ -1347,3 +1347,26 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 .medall ul { margin: 6px 0 0; padding-left: 18px; }
 .medall li { margin: 4px 0; }
 .medall li b { font-weight: 600; color: var(--ink); }
+
+/* v2.52: first start (language, allergens, note); user: "more compact, extra text behind an info button" */
+.setup { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); }
+.setup-in { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.setup-top { display: flex; align-items: center; gap: 8px; }
+.setup h2 { font-size: 1.45rem; margin: 2px 0; flex: 1; }
+.setup-info { width: 44px; height: 44px; flex: none; border-radius: 50%; }
+.setup-info svg { width: 24px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.setup-infobox { display: grid; gap: 6px; padding: 10px 14px; border-radius: 14px; background: var(--card); color: var(--muted); line-height: 1.4; }
+.setup-infobox p { margin: 0; }
+.setup .prof-h { margin: 8px 0 0; }
+.setup .pchips { gap: 6px; }
+.setup .pchip { min-height: 38px; padding: 4px 12px 4px 8px; font-size: 0.9rem; white-space: nowrap; justify-content: center; }
+#setupLang .pchip { flex: 1 1 0; padding: 4px 8px; }   /* one row, same width; ✓ only on the chosen language */
+#setupLang .pchip:not(.on) .pmark { display: none; }
+#setupAlg.packed { flex-direction: column; flex-wrap: nowrap; }
+#setupAlg .prow { display: flex; gap: 6px; }
+#setupAlg .prow > .pchip { flex: 1 1 auto; }   /* each row fills the width */
+.setup-warn { display: flex; flex-wrap: wrap; gap: 2px 6px; padding: 9px 12px; border-radius: 14px; line-height: 1.35;
+  background: color-mix(in srgb, #f5a524 16%, var(--card)); border: 1px solid color-mix(in srgb, #f5a524 45%, transparent); }
+.setup-warn span { color: var(--ink); }
+#setupGo { min-height: 52px; margin-top: 8px; position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); box-shadow: 0 -12px 18px var(--bg); }   /* always in reach */
+body.setup-open { overflow: hidden; }

@@ -87,7 +87,7 @@ def force_tess(br):
     """v2.23: the old tests were written for the Tesseract reader; they keep using it. Paddle has its own tests at the end."""
     orig = br.new_context
     def nc(*a, **k):
-        c = orig(*a, **k); c.add_init_script("try { localStorage.setItem('lc.ocrEngine', '\"tess\"'); } catch (e) {}"); return c
+        c = orig(*a, **k); c.add_init_script("try { localStorage.setItem('lc.ocrEngine', '\"tess\"'); if (!/[?&]setup=1/.test(location.search)) localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
     br.new_context = nc
     return br
 
@@ -562,7 +562,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.51' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.52' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1050,7 +1050,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v69')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v70')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1335,6 +1335,10 @@ with sync_playwright() as p:
     # ---- v2.23: the new reader (PaddleOCR) ----
     print('v2.23: PaddleOCR reader')
     bp = p.chromium.launch()
+    _bpnc = bp.new_context
+    def _bp_nc(*a, **k):
+        c = _bpnc(*a, **k); c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
+    bp.new_context = _bp_nc   # v2.52: the first-start screen is tested on its own
     ctx, pg = new_page(bp, base, 'en-GB')
     ok(pg.evaluate("localStorage.getItem('lc.ocrEngine')") is None, 'v2.23: the new reader is the default (nothing saved)')
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo); pg.wait_for_selector('#ocrArea:not([hidden])')
@@ -1608,16 +1612,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v69'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v70'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v69' not in keys: break
+        if 'label-check-v70' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v69' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v70' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2151,6 +2155,56 @@ with sync_playwright() as p:
     ok(not any(re.search('[\u0400-\u04FF]', n) for n in names) and all(x in low for x in ('citric acid', 'tomato powder', 'sea salt', 'flavouring blend 6%', 'sugar'))
        and not any(x in low for x in ('itric acid', 'mato powder', 'olive ol', 'atric acid', 'osphae')),
        'Protein Chips report (7 photos, BG + EN): only the English list is joined; edge pieces are gone; the "[ ]" list gives its own names (%d names)' % len(names))
+    ctx.close()
+
+    # ---- v2.52: first start, privacy/legal, link preview, shared photos (user OK 28 Nov) ----
+    print('v2.52: first start for a new person')
+    for lang, w, dark in (('en-GB', 390, True), ('bg-BG', 320, False), ('de-AT', 390, True)):
+        ctx, pg = new_page(b, base + '?setup=1', lang, dark=dark, width=w)
+        pg.wait_for_timeout(400)
+        ok(pg.is_visible('#setup') and pg.locator('#setupAlg .pchip').count() == 14 and pg.locator('#setupLang .pchip').count() == 3 and no_side_scroll(pg),
+           '%s %d px: a new person sees the first start: 3 languages, 14 allergens, no sideways scroll' % (lang, w))
+        fill_js = """() => { const L = document.getElementById('setupLang'), b = document.getElementById('setupAlg'), br = b.getBoundingClientRect();
+          const rows = [...b.querySelectorAll('.prow')].map(r => [...r.children].map(c => c.getBoundingClientRect()));
+          return { lang: new Set([...L.children].map(c => Math.round(c.getBoundingClientRect().top))).size, rows: rows.length,
+            full: rows.every(r => Math.abs(r[0].left - br.left) < 1 && Math.abs(r[r.length - 1].right - br.right) < 1),
+            cut: [...b.querySelectorAll('.pchip')].some(c => c.scrollWidth > c.clientWidth + 1), first: b.querySelector('.pchip').dataset.p,
+            plus: [...L.querySelectorAll('.pmark')].filter(m => getComputedStyle(m).display !== 'none').length } }"""
+        f = pg.evaluate(fill_js)
+        ok(f['lang'] == 1 and f['plus'] == 1 and f['rows'] <= (6 if w == 320 else 5) and f['full'] and not f['cut'] and f['first'] == 'gluten',
+           '%s %d px: the 3 languages fit in one row (only the chosen one has a tick); allergens fill every row edge to edge in %d rows, gluten first, no cut names' % (lang, w, f['rows']))
+        if lang == 'bg-BG':
+            pg.set_viewport_size({'width': 412, 'height': 844}); pg.wait_for_timeout(400)
+            f = pg.evaluate(fill_js)
+            ok(f['rows'] <= 5 and f['full'] and not f['cut'], 'turn or resize the screen: the allergen rows are packed again for the new width (%d rows)' % f['rows'])
+            pg.set_viewport_size({'width': w, 'height': 844}); pg.wait_for_timeout(400)
+        warn_top = pg.evaluate("document.querySelector('.setup-warn').getBoundingClientRect().bottom")
+        go = pg.evaluate("(() => { const r = document.getElementById('setupGo').getBoundingClientRect(); return [r.top, r.bottom, r.height]; })()")
+        ok(warn_top < 700 and go[1] <= 844 and go[2] >= 44, '%s: the "not medical advice" note is seen without scrolling; Start is in reach at the bottom (%s, %s)' % (lang, warn_top, go))
+        if lang == 'en-GB':
+            ok(pg.inner_text('.setup-warn').startswith('A guide, not medical advice'), 'the note says "A guide, not medical advice"')
+            pg.click('#setupAlg .pchip[data-p=milk]'); pg.click('#setupAlg .pchip[data-p=peanuts]'); pg.wait_for_timeout(200)
+            pg.click('#setupLang .pchip[data-l=de]'); pg.wait_for_timeout(300)
+            ok(pg.inner_text('#setupH') == 'Willkommen bei Label Check' and pg.locator('#setupAlg .pchip.on').count() == 2 and 'Milch' in pg.inner_text('#setupAlg .pchip.on >> nth=0'),
+               'a language tap changes the screen at once; the ticked allergens stay')
+            pg.click('#setupGo'); pg.wait_for_timeout(300)
+            ok(pg.is_hidden('#setup') and pg.evaluate("LC.state.allergens.food.slice().sort().join()") == 'milk,peanuts' and pg.evaluate("localStorage.getItem('lc.setupDone')") == 'true',
+               'Start: the screen closes, the allergens are saved, it does not come again')
+            pg.reload(); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(300)
+            ok(pg.is_hidden('#setup'), 'after a reload: no first start again')
+        ctx.close()
+    ctx, pg = new_page(b, base + '?setup=1', 'en-GB', width=390)
+    pg.evaluate("localStorage.setItem('lc.products', JSON.stringify({ x1: { code: 'x1', kind: 'food', source: 'label', name: 'Old', ingredientsText: 'sugar', texts: ['sugar'] } })); localStorage.removeItem('lc.setupDone')")
+    pg.reload(); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(400)
+    ok(pg.is_hidden('#setup') and pg.evaluate("localStorage.getItem('lc.setupDone')") == 'true', 'someone who used the app before (has products) never sees the first start')
+    html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'index.html'), encoding='utf-8').read()
+    ok('og:title' in html and 'og:image" content="https://harisonbd.github.io/label-check/icon-512.png' in html and 'noindex' in html, 'link preview (Open Graph) is set; the page stays out of search engines (noindex)')
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200); open_card(pg, 'setCard')
+    pg.evaluate("document.getElementById('legalFold').open = true; document.getElementById('rulesFold').open = true"); pg.wait_for_timeout(200)
+    ok('No account, no ads, no tracking' in pg.inner_text('#legalFold') and pg.is_hidden('#legalOwner') and 'CC BY-SA' in pg.text_content('#credit'),
+       'Settings: privacy text; the owner line stays hidden until name and place are filled in; photo credit CC BY-SA')
+    swsrc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sw.js'), encoding='utf-8').read()
+    ok('20 * 1024 * 1024' in swsrc and "/^image\\//.test(file.type" in swsrc, 'shared files: only images up to 20 MB are kept')
     ctx.close()
 
     # ---- v2.41: Profile tab (user 27 Nov: allergens and things to avoid, "like seed oils, gluten", easy to open) ----

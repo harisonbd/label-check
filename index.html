@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <!-- v2.52: a shared link shows a card (WhatsApp, Signal …) -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Label Check">
+  <meta property="og:description" content="Scan a barcode or a label and see at once if a product is OK for you. Free, no account, works offline.">
+  <meta property="og:image" content="https://harisonbd.github.io/label-check/icon-512.png">
+  <meta property="og:url" content="https://harisonbd.github.io/label-check/">
+  <meta name="description" content="Scan a barcode or a label and see at once if a product is OK for you. Free, no account, works offline.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://world.openfoodfacts.org https://world.openbeautyfacts.org https://raw.githubusercontent.com https://api.github.com; img-src 'self' data: blob: https://images.openfoodfacts.org https://images.openbeautyfacts.org https://static.openfoodfacts.org https://static.openbeautyfacts.org; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Label Check</title>
   <meta name="description" content="Scan food and cosmetics and check every ingredient against official EU lists and your own avoid list.">
@@ -15,7 +22,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.51</span></h1>
+    <h1>Label Check <span class="ver">v2.52</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -401,6 +408,12 @@
         <div id="rulesBox"></div>
         <div class="credit" id="credit"></div>
         </details>
+        <!-- v2.52: privacy and legal notice (Austria: Offenlegung) -->
+        <details class="fold" id="legalFold">
+          <summary><span data-t="legal.title">Privacy and legal notice</span></summary>
+          <p class="minor" data-t="legal.privacy">No account, no ads, no tracking. A barcode goes to Open Food Facts / Open Beauty Facts to find the product. Your lists, products and photos stay on your phone. They leave it only when you share a file or set up your own GitHub backup.</p>
+          <p class="minor" id="legalOwner" hidden></p>
+        </details>
         </div>
       </details>
     </section>
@@ -465,6 +478,26 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- v2.52 (user OK 28 Nov): first start: language, allergens, "a guide, not medical advice" -->
+  <section id="setup" class="setup" hidden aria-labelledby="setupH">
+    <div class="setup-in">
+      <div class="setup-top">
+        <h2 id="setupH" data-t="setup.title">Welcome to Label Check</h2>
+        <button class="iconbtn setup-info" id="setupInfoBtn" type="button" aria-expanded="false" aria-controls="setupInfo" data-t-aria="setup.info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM12 11v6M12 7.5h.01"/></svg></button>
+      </div>
+      <div class="setup-infobox" id="setupInfo" hidden>
+        <p data-t="setup.lead">Scan a barcode or a label and see at once if a product is OK for you.</p>
+        <p data-t="setup.warn">The app can misread a label or miss a name. Always check the label yourself, above all if you have a strong allergy.</p>
+        <p data-t="setup.more">More (food you avoid, cosmetics, vegan) is in Profile. You can change everything later.</p>
+      </div>
+      <div class="setup-warn" role="note"><strong data-t="setup.warnH">A guide, not medical advice</strong><span data-t="setup.warnShort">Always check the label yourself.</span></div>
+      <h3 class="prof-h" data-t="setup.lang">Language</h3>
+      <div class="pchips" id="setupLang" role="group" data-t-aria="setup.lang"></div>
+      <h3 class="prof-h" data-t="prof.alg">My allergens</h3>
+      <div class="pchips" id="setupAlg" role="group" data-t-aria="prof.alg"></div>
+      <button class="btn btn-primary" id="setupGo" type="button" data-t="setup.go">Start</button>
+    </div>
+  </section>
   <script src="i18n.js"></script>
   <script src="db.js"></script>
   <script src="app.js"></script>

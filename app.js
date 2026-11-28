@@ -155,6 +155,7 @@
     document.documentElement.lang = LANG;
     document.querySelectorAll('[data-t]').forEach(n => { n.textContent = t(n.dataset.t); });
     document.querySelectorAll('[data-t-ph]').forEach(n => { n.placeholder = t(n.dataset.tPh); });
+    renderLegal();   // v2.52
     document.querySelectorAll('[data-t-aria]').forEach(n => { n.setAttribute('aria-label', t(n.dataset.tAria)); n.title = t(n.dataset.tAria); });
     document.querySelector('.tabbar').setAttribute('aria-label', [t('tab.scan'), t('tab.list'), t('tab.history')].join(', '));
     if ($('offState')) renderOffline();
@@ -4257,6 +4258,66 @@
       el('span', { class: 'pmark', 'aria-hidden': 'true', text: on ? '✓' : '+' }), label);
   }
   let profAllAlg = false;
+  // v2.52 (user OK 28 Nov): first start for a new person: language, allergens and "a guide, not medical advice".
+  // Someone who used the app before (products, allergens, list or history) never sees it.
+  function needsSetup() {
+    if (store.get('setupDone', false)) return false;
+    const used = Object.keys(state.products || {}).length || (state.allergens.food || []).length || (state.avoid || []).length || (state.history || []).length;
+    if (used) { store.set('setupDone', true); return false; }
+    return true;
+  }
+  function renderSetup() {
+    $('setupLang').replaceChildren(...[['en', 'English'], ['de', 'Deutsch'], ['bg', 'Български']].map(([v, n]) => pchip(LANG === v, n, () => { setLanguage(v); renderSetup(); }, { lang: v, 'data-l': v })));
+    const mine = state.allergens.food;
+    const all = LCDB.foodAllergens(LANG).sort((x, y) => (ALG_TOP.indexOf(x.id) + 99) % 99 - (ALG_TOP.indexOf(y.id) + 99) % 99);
+    $('setupAlg').replaceChildren(...all.map(x => pchip(mine.includes(x.id), cap(x.name), () => {
+      state.allergens.food = mine.includes(x.id) ? mine.filter(i => i !== x.id) : mine.concat(x.id);
+      store.set('allergens', state.allergens);
+      renderAllergens(); renderProfile(); settingsChanged(); renderSetup();
+    }, { 'data-p': x.id })));
+    packChips($('setupAlg'));
+  }  // v2.52: put the chips in the fewest rows and let each row fill the width.
+  // The most common allergens (list order) stay in the top rows.
+  function packChips(box) {
+    const chips = [...box.querySelectorAll('.pchip')];
+    box.classList.remove('packed'); box.replaceChildren(...chips);
+    const W = box.clientWidth, n = chips.length;
+    if (!W || !n) return;
+    const gap = parseFloat(getComputedStyle(box).columnGap) || 0, cap = W + gap + 0.5;
+    const w = chips.map(c => Math.ceil(c.getBoundingClientRect().width) + gap);
+    const big = chips.map((_, i) => i).sort((a, b) => w[b] - w[a]);
+    const score = rows => rows.map(r => r.slice().sort((a, b) => a - b)).sort((a, b) => a[0] - b[0])
+      .reduce((s, r, ri) => s + r.reduce((t, i) => t + ri * 2 ** (n - i), 0), 0);   // top item first, then the next …
+    let best = null, bestScore = Infinity, nodes = 0;
+    const bins = [], used = [];
+    const dfs = (k, max) => {
+      if (++nodes > 40000) return;
+      if (k === n) { const sc = score(bins); if (sc < bestScore) { bestScore = sc; best = bins.map(b => b.slice()); } return; }
+      const i = big[k];
+      for (let b = 0; b < bins.length; b++) {
+        if (used[b] + w[i] > cap) continue;
+        bins[b].push(i); used[b] += w[i]; dfs(k + 1, max); bins[b].pop(); used[b] -= w[i];
+      }
+      if (bins.length < max) { bins.push([i]); used.push(w[i]); dfs(k + 1, max); bins.pop(); used.pop(); }
+    };
+    const total = w.reduce((a, b) => a + b, 0);
+    for (let max = Math.ceil(total / cap); !best && max <= n; max++) { nodes = 0; dfs(0, max); }
+    if (!best) return;
+    const rows = best.map(r => r.sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]);
+    box.replaceChildren(...rows.map(r => el('div', { class: 'prow' }, ...r.map(i => chips[i]))));
+    box.classList.add('packed');
+  }
+
+  function openSetup() { $('setup').hidden = false; document.body.classList.add('setup-open'); renderSetup(); }
+  function closeSetup() { store.set('setupDone', true); $('setup').hidden = true; document.body.classList.remove('setup-open'); }
+  // v2.52: legal notice (Offenlegung). Filled in with the user's name and place; empty = the line stays hidden.
+  const LEGAL = { owner: '', place: '' };
+  function renderLegal() {
+    const el2 = $('legalOwner');
+    if (!el2) return;
+    el2.hidden = !(LEGAL.owner && LEGAL.place);
+    if (!el2.hidden) el2.textContent = t('legal.owner', { owner: LEGAL.owner, place: LEGAL.place });
+  }
   function renderProfile() {
     if (!$('profile')) return;
     if (DBINFO) {
@@ -4864,6 +4925,13 @@
 
     document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
     $('cardScan').addEventListener('click', startCamera);
+    $('setupGo').addEventListener('click', closeSetup);
+  let packT;   // re-pack the allergen chips when the width changes (turn the phone, resize the window)
+  window.addEventListener('resize', () => { if ($('setup').hidden) return; clearTimeout(packT); packT = setTimeout(() => packChips($('setupAlg')), 120); });
+  if (document.fonts) document.fonts.ready.then(() => { if (!$('setup').hidden) packChips($('setupAlg')); }).catch(() => {});
+    $('setupInfoBtn').addEventListener('click', () => { const box = $('setupInfo'), open = box.hidden; box.hidden = !open; $('setupInfoBtn').setAttribute('aria-expanded', String(open)); });
+    renderLegal();
+    dbReady.then(() => { if (DBINFO && needsSetup()) openSetup(); }).catch(() => {});
     $('stopCam').addEventListener('click', stopCamera);
     $('cardLabel').addEventListener('click', () => openLabel(null));
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
