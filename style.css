@@ -1428,3 +1428,5 @@ body.setup-open { overflow: hidden; }
 #scanner.typing .manual { margin-top: 0; }
 #scanner.typing .manual label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .viewfinder { aspect-ratio: auto; height: 360px; margin-top: 0; }
+/* v2.61 (user: "yes go"): the product result and the ingredient detail use the same round ‹ (44 px) */
+.panel-back.round, #detailBack.round { margin: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; flex: none; }

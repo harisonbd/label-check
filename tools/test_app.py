@@ -578,7 +578,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.60' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.61' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -588,7 +588,8 @@ with sync_playwright() as p:
             ok(word(pg) == 'Без предупреждения' and card_fits(pg), '%s: green word "Без предупреждения" (v2.8), not cut' % tag)
             open_details(pg); pg.click('#groups .grp.g-green .grp-head'); pg.click('#groups .row-btn, #groups .gchip')
             bg2 = pg.evaluate(TINT, '#detailBack')[0]
-            ok(pg.is_visible('#detail') and bg2 not in ('rgba(0, 0, 0, 0)', 'transparent'), '%s: Back on the ingredient detail is a tinted pill' % tag)
+            db = pg.evaluate("(() => { const r = document.getElementById('detailBack').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()")
+            ok(pg.is_visible('#detail') and bg2 not in ('rgba(0, 0, 0, 0)', 'transparent') and db == [44, 44], '%s: v2.61: Back on the ingredient detail is the round tinted 44 px ‹ (%s)' % (tag, db))
             pg.click('#detailBack'); pg.click('.tabbar button[data-go=scan]')
             type_code(pg, '3800123456781'); pg.wait_for_selector('#pickBox:not([hidden])')
             ok(pg.eval_on_selector_all('#pickBox li button', 'n => n.map(x => x.textContent)')[0] == 'Избери' and no_side_scroll(pg), '%s: "checked before" button says "Избери"' % tag)
@@ -1067,7 +1068,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v78')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v79')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1629,16 +1630,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v78'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v79'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v78' not in keys: break
+        if 'label-check-v79' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v78' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v79' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2084,8 +2085,9 @@ with sync_playwright() as p:
     for lang, w in (('en-GB', 390), ('bg-BG', 320)):
         ctx, pg = new_page(b, base, lang, dark=True, width=w)
         read_label(pg, 'Ingredients: sunflower seeds 97%, salt 3%, packed in a protective atmosphere.', 'food', 'Sunflower seeds')
-        ok(pg.is_visible('#resBack') and pg.inner_text('#resBack').strip() == {'en-GB': 'Back', 'bg-BG': 'Назад'}[lang] and no_side_scroll(pg) and card_fits(pg),
-           '%s %d px: the result has the "‹ Back" button of the other screens (%s)' % (lang, w, pg.inner_text('#resBack')))
+        rb = pg.evaluate("(() => { const b = document.getElementById('resBack'), r = b.getBoundingClientRect(); return [b.getAttribute('aria-label'), Math.round(r.width), Math.round(r.height), document.querySelector('#result .appbar h2').textContent]; })()")
+        ok(pg.is_visible('#resBack') and rb == [{'en-GB': 'Back', 'bg-BG': 'Назад'}[lang], 44, 44, {'en-GB': 'Result', 'bg-BG': 'Резултат'}[lang]] and no_side_scroll(pg) and card_fits(pg),
+           '%s %d px: v2.61: the result has the top bar of the other screens: round 44 px ‹ (label "%s") + "%s"' % (lang, w, rb[0], rb[3]))
         if lang != 'en-GB': ctx.close(); continue
         pg.click('#readChips .chip:has-text("packed in a protective atmosphere")'); pg.wait_for_timeout(400)
         pg.click('#resBack'); pg.wait_for_timeout(400)

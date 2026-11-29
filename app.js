@@ -1088,7 +1088,9 @@
     const next = el('button', { class: 'btn ' + (grey ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', text: t('btn.nextProduct'), onclick: scanNext });
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
-      el('button', { class: 'iconbtn panel-back', id: 'resBack', type: 'button', onclick: resultBack }, icon(ICON.back), el('span', { text: t('d.back') })),
+      // v2.61 (user: "yes go"): the same top bar as the other screens: round ‹ + "Result"
+      el('div', { class: 'appbar' }, el('button', { class: 'iconbtn panel-back round', id: 'resBack', type: 'button', 'aria-label': t('d.back'), onclick: resultBack }, icon(ICON.back)),
+        el('h2', { text: t('res.title') })),
       answerCard(p, a),
       known ? el('button', {
         class: 'qmore', id: 'detBtn', type: 'button', 'aria-expanded': String(state.detailsOpen), 'aria-controls': 'details',
