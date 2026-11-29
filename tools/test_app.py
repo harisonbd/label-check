@@ -578,7 +578,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.61' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.62' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1068,7 +1068,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v79')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v80')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1616,7 +1616,7 @@ with sync_playwright() as p:
     # A real update: serve a copy of the app, change its sw.js (as a push does), ask the browser to check.
     import shutil, tempfile
     tmp = tempfile.mkdtemp()
-    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'barcode.js', 'app.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
+    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'barcode.js', 'app.js', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
     shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(tmp, 'data'))
     class Quiet2(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args): pass
@@ -1630,16 +1630,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v79'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v80'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v79' not in keys: break
+        if 'label-check-v80' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v79' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v80' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2218,6 +2218,12 @@ with sync_playwright() as p:
     ok(pg.is_hidden('#setup') and pg.evaluate("localStorage.getItem('lc.setupDone')") == 'true', 'someone who used the app before (has products) never sees the first start')
     html = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'index.html'), encoding='utf-8').read()
     ok('og:title' in html and 'og:image" content="https://harisonbd.github.io/label-check/icon-512.png' in html and 'noindex' in html, 'link preview (Open Graph) is set; the page stays out of search engines (noindex)')
+    # v2.62: the new logo (the 4 start tiles as a clover): SVG for the browser tab, PNGs for the phone
+    icons = pg.evaluate('''async () => { const r = {}; for (const f of ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
+        const res = await fetch(f, { cache: 'no-store' }); r[f] = [res.status, res.headers.get('content-type') || '']; if (f.endsWith('.png')) { const b = await createImageBitmap(await res.blob()); r[f].push(b.width); } }
+      r.tab = [...document.querySelectorAll('link[rel=icon]')].map(l => l.getAttribute('href')); return r; }''')
+    ok(icons['icon.svg'][0] == 200 and 'svg' in icons['icon.svg'][1] and icons['icon-192.png'][2] == 192 and icons['icon-512.png'][2] == 512 and icons['icon-maskable-512.png'][2] == 512
+       and icons['tab'][0] == 'icon.svg', 'v2.62: new logo files: icon.svg for the tab (first), PNG 192/512/maskable for the phone (%s)' % icons)
     pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200); open_card(pg, 'setCard')
     pg.evaluate("document.getElementById('legalFold').open = true; document.getElementById('rulesFold').open = true"); pg.wait_for_timeout(200)
     ok('No account, no ads, no tracking' in pg.inner_text('#legalFold') and pg.is_hidden('#legalOwner') and 'CC BY-SA' in pg.text_content('#credit'),
