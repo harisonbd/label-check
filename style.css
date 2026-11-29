@@ -1398,3 +1398,18 @@ body.setup-open { overflow: hidden; }
 .notfound h1 { font-size: 1.5rem; margin: 16px 0 8px; }
 .notfound p { color: var(--muted); }
 .notfound .btn { display: inline-flex; margin-top: 12px; text-decoration: none; }
+
+/* ---------- v2.58 (user OK, mockup: "Tiles B · tile height 120px · corners 32px · inner 8px · gap 16px | Checking B") ---------- */
+/* Four equal tiles; the corner of each tile that points to the middle is small, like a 4-leaf clover. */
+.startcards { grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 16px; }   /* both rows the same height */
+.startcards .scard { min-height: 120px; border-radius: 32px; }
+.startcards .scard:nth-child(1) { border-bottom-right-radius: 8px; }
+.startcards .scard:nth-child(2) { border-bottom-left-radius: 8px; }
+.startcards .scard:nth-child(3) { border-top-right-radius: 8px; }
+.startcards .scard:nth-child(4) { border-top-left-radius: 8px; }
+#scanner:not(.scanning) .camlinks { display: none; }
+/* Checking: a tap on a chip shows what is checked, under the chips */
+.cchip[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
+.checkinfo { flex: 1 0 100%; margin: 4px 0 0; scroll-margin-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+.checkinfo p { margin: 0 0 10px; }
+.checkinfo .btn { min-height: 44px; }

@@ -2107,15 +2107,48 @@
   }
 
   // Start screen: what is being checked, and the last 3 products.
+  // v2.58 (user OK, mockup "Checking B"): a tap on a chip shows what is checked, right under the chips; one button goes to the place to change it.
+  let checkOpen = null;
+  function openProfileAt(target, prep) {
+    go('list');
+    if (prep) prep();
+    setTimeout(() => { const e = $(target); if (e) e.scrollIntoView({ block: 'start', behavior: smooth() }); }, 80);
+  }
+  function checkInfo(k) {
+    const short = l => l.slice(0, 6).join(', ') + (l.length > 6 ? ' +' + (l.length - 6) : '');
+    if (k === 'eu') return [t('ci.eu'), t('rules.title'), () => openProfileAt('rulesFold', () => { $('setCard').open = true; $('rulesFold').open = true; })];
+    if (k === 'list') return [t('ci.list', { list: short(state.avoid.map(i => termsOf(i)[0])) }), t('ci.listBtn'), () => openProfileAt('avoidCard', () => { $('avoidCard').open = true; })];
+    if (k === 'alg') {
+      const food = DBINFO ? LCDB.foodAllergens(LANG).filter(x => state.allergens.food.includes(x.id)).map(x => cap(x.name)) : [];
+      const txt = [food.length ? t('ci.alg', { list: short(food) }) : '', state.allergens.cos.length ? t('ci.algCos', { n: state.allergens.cos.length }) : '',
+        food.length ? t('ci.traces') : ''].filter(Boolean).join(' ');
+      return [txt, t('ci.algBtn'), () => openProfileAt('profAlgH')];
+    }
+    if (k === 'frag') return [t('ci.frag'), t('ci.change'), () => openProfileAt('profCos')];
+    return [t('ci.vegan'), t('ci.change'), () => openProfileAt('profDiet')];
+  }
   function renderStart() {
-    const chips = [t('start.eu')];
-    if (state.avoid.length) chips.push(t('start.list', { n: state.avoid.length }));
+    const chips = [['eu', t('start.eu')]];
+    if (state.avoid.length) chips.push(['list', t('start.list', { n: state.avoid.length })]);
     const alg = state.allergens.food.length + state.allergens.cos.length;
-    if (alg) chips.push(t('start.alg', { n: alg }));
-    if (state.avoidFragrance) chips.push(t('start.frag'));
-    if (state.vegan) chips.push(t('start.vegan'));
+    if (alg) chips.push(['alg', t('start.alg', { n: alg })]);
+    if (state.avoidFragrance) chips.push(['frag', t('start.frag')]);
+    if (state.vegan) chips.push(['vegan', t('start.vegan')]);
+    if (!chips.some(c => c[0] === checkOpen)) checkOpen = null;
+    let box = null;
+    if (checkOpen) {
+      const [txt, btn, fn] = checkInfo(checkOpen);
+      box = el('div', { class: 'checkinfo', id: 'checkInfo', role: 'region', 'aria-label': chips.find(c => c[0] === checkOpen)[1] },
+        el('p', { text: txt }), el('button', { class: 'btn btn-ghost', type: 'button', id: 'checkInfoBtn', text: btn, onclick: fn }));
+    }
     $('checking').replaceChildren(el('span', { class: 'lbl', text: t('start.checking') }),
-      ...chips.map(c => el('button', { class: 'cchip', type: 'button', text: c, onclick: () => go('list') })));
+      ...chips.map(([k, c]) => el('button', { class: 'cchip', type: 'button', text: c, 'data-k': k, 'aria-expanded': String(k === checkOpen), 'aria-controls': 'checkInfo',
+        onclick: () => {
+          checkOpen = checkOpen === k ? null : k; renderStart();
+          const b = document.querySelector('#checking .cchip[data-k="' + k + '"]'); if (b) b.focus({ preventScroll: true });
+          if (checkOpen && $('checkInfo')) $('checkInfo').scrollIntoView({ block: 'nearest', behavior: smooth() });   // the box (and its button) above the tab bar
+        } })),
+      ...(box ? [box] : []));
     const items = state.history.slice(0, 3);
     $('recent').hidden = !items.length;
     $('recentList').replaceChildren(...items.map(h => productListItem(h, { start: true, time: h.time })));
@@ -2996,7 +3029,7 @@
         const meta = await packMeta(), db = await packDb(), tx = db.transaction([...new Set(hits.map(h => h.part))]);
         found = (await Promise.all(hits.map(async h => {
           const rec = await idbReq(tx.objectStore(h.part).get(h.code));
-          return rec ? { p: packProduct(h.code, rec, meta[h.part] && meta[h.part].date), where: 'pack' } : null;
+          return rec ? { p: applyName(packProduct(h.code, rec, meta[h.part] && meta[h.part].date)), where: 'pack' } : null;   // v2.58: your own name wins
         }))).filter(Boolean);
       } catch (e) { found = []; }
     }
@@ -5120,15 +5153,15 @@
   // The barcode number box opens from a link (it is not needed often).
   function showCodeForm(focus, fromHistory) {
     $('manualForm').hidden = false;
-    $('codeLink').setAttribute('aria-expanded', 'true');
-    $('codeLink').parentElement.hidden = true;
+    ['codeLink', 'codeLinkCam'].forEach(id => $(id).setAttribute('aria-expanded', 'true'));
+    $('camLinks').hidden = true;                    // v2.58: the tile stays; the links under the camera hide
     if (focus && !fromHistory && !(history.state && history.state.view === 'code')) pushState({ tab: 'scan', view: 'code' });   // v2.15: Back closes the box
     if (focus) $('codeInput').focus();
   }
   function hideCodeForm() {
     $('manualForm').hidden = true;
-    $('codeLink').setAttribute('aria-expanded', 'false');
-    $('codeLink').parentElement.hidden = false;
+    ['codeLink', 'codeLinkCam'].forEach(id => $(id).setAttribute('aria-expanded', 'false'));
+    $('camLinks').hidden = false;
     $('codeInput').blur();
   }
   function closeCodeForm() {                        // the ✕ button: go back one step so the history stays tidy
@@ -5230,8 +5263,8 @@
     $('cardLabel').addEventListener('click', () => openLabel(null));
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
     $('topSearch').addEventListener('click', () => { stopCamera(); if (currentTab !== 'scan') go('scan'); openSearch(); });
-    $('codeLink').addEventListener('click', () => showCodeForm(true));
-    $('nameLink').addEventListener('click', () => { stopCamera(); openSearch(); });   // v2.53
+    ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
+    ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53
     $('nfSearch').addEventListener('click', () => openSearch());
     $('codeClose').addEventListener('click', closeCodeForm);
     $('againPhoto').addEventListener('click', () => { prevPart = null; openCam(); });
@@ -5720,13 +5753,15 @@
     const row = $('toCheckRow');
     if (!row) return;
     // v2.47 (user 28 Nov): after "Send to Claude" the row leaves the start screen; History keeps it (send again, import the answer)
-    const all = toCheck(), wait = all.filter(p => !p.sent).length;
+    const all = toCheck(), wait = all.filter(p => !p.sent).length, sent = all.length - wait;
+    // v2.58 (user: "it should show how many are sent ... but also new ones that I haven't sent yet"): both numbers
+    const sub = !sent ? tn('chk.rowSub', wait) : t('chk.newSent', { n: wait, m: sent }) + (wait ? '' : ' · ' + t('chk.importHere'));
     row.hidden = !wait;
-    if (wait) $('toCheckSub').textContent = tn('chk.rowSub', wait);
+    if (wait) $('toCheckSub').textContent = sub;
     const h = $('histCheckRow');
     if (h) {
       h.hidden = !all.length;
-      if (all.length) $('histCheckSub').textContent = wait ? tn('chk.rowSub', wait) : tn('chk.sentSub', all.length);
+      if (all.length) $('histCheckSub').textContent = sub;
     }
   }
   function openCheck() {
@@ -5737,7 +5772,8 @@
   }
   async function renderCheck() {
     const list = toCheck(), waiting = list.filter(p => !p.sent);
-    $('chkCount').textContent = '(' + list.length + ')';
+    const nSent = list.length - waiting.length;
+    $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: waiting.length, m: nSent }) : list.length) + ')';
     $('chkEmpty').hidden = list.length > 0;
     const nPh = await Promise.all(list.map(p => getPhotos(p.code).then(l => l.length)));
     $('chkList').replaceChildren(...list.map((p, i) => el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
