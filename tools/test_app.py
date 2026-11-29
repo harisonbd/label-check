@@ -577,7 +577,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.56' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.57' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1066,7 +1066,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v74')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v75')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1628,16 +1628,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v74'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v75'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v74' not in keys: break
+        if 'label-check-v75' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v74' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v75' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2223,6 +2223,42 @@ with sync_playwright() as p:
     ok('20 * 1024 * 1024' in swsrc and "/^image\\//.test(file.type" in swsrc, 'shared files: only images up to 20 MB are kept')
     ctx.close()
 
+    # ---- v2.57: remove single History items (data stays), Undo, 44 px language buttons, 404 page ----
+    print('v2.57: History remove with Undo, list Undo, language buttons, 404 page')
+    ctx, pg = new_page(b, base, 'en-GB', width=390)
+    for c in ('9001234567890', '9001234500001'):
+        type_code(pg, c); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    n0 = pg.locator('#historyList li').count(); first = pg.inner_text('#historyList li >> nth=0 >> strong'); code0 = pg.evaluate("LC.state.history[0].code")
+    btn = pg.locator('#historyList li >> nth=0 >> button.iconbtn')
+    ok(btn.count() == 1 and first in (btn.get_attribute('aria-label') or ''), 'each History row has a ✕ "Remove … from History" button (%s)' % btn.get_attribute('aria-label'))
+    btn.click(); pg.wait_for_timeout(200)
+    ok(pg.locator('#historyList li').count() == n0 - 1 and pg.is_visible('#toast .toastbtn') and 'stays in your data' in pg.inner_text('#toast')
+       and pg.evaluate("!!LC.state.products['%s']" % code0) and pg.evaluate("JSON.parse(localStorage.getItem('lc.history')).length") == n0 - 1,
+       'a tap removes the scan from History only; the product data stays on the phone (%s)' % pg.inner_text('#toast').replace('\n', ' '))
+    pg.click('#toast .toastbtn'); pg.wait_for_timeout(200)
+    ok(pg.locator('#historyList li').count() == n0 and pg.evaluate("LC.state.history[0].code") == code0 and pg.is_hidden('#toast'), '"Undo" puts it back in the same place')
+    pg.locator('#historyList li >> nth=0 >> button.iconbtn').click(); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+    ok(code0 not in pg.evaluate("[...document.querySelectorAll('#recentList li')].map(l => l.innerText).join()") or pg.locator('#recentList li').count() == n0 - 1, 'the start screen "Recent" follows History')
+    ok(no_side_scroll(pg), 'no sideways scroll')
+    # My list: Remove + Undo
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
+    pg.evaluate("LC.state.avoid.push({ id: 'u1', text: 'palm oil' }, { id: 'u2', text: 'carrageenan' }); localStorage.setItem('lc.avoid', JSON.stringify(LC.state.avoid))")
+    reload_ready(pg); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200); open_card(pg, 'avoidCard')
+    pg.click('#avoidList li:has-text("palm oil") button'); pg.wait_for_timeout(200)
+    ok(pg.locator('#avoidList li:has-text("palm oil")').count() == 0 and 'Removed: palm oil' in pg.inner_text('#toast'), 'My list: "Remove" shows "Removed: palm oil" with Undo')
+    pg.click('#toast .toastbtn'); pg.wait_for_timeout(200)
+    ok(pg.evaluate("LC.state.avoid.map(i => i.id).join()").startswith('u1') or pg.evaluate("LC.state.avoid.map(i => i.id).join()").endswith('u1,u2'), 'Undo brings it back in its place (%s)' % pg.evaluate("LC.state.avoid.map(i => i.id).join()"))
+    # language buttons: same look, 44 px to tap
+    pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(100)
+    r = pg.evaluate("(() => { const b = document.querySelector('#langSwitch button'), r = b.getBoundingClientRect(); return [r.height, document.elementFromPoint(r.left + r.width / 2, r.top - 4) === b, document.elementFromPoint(r.left + r.width / 2, r.bottom + 4) === b]; })()")
+    ok(r[0] < 40 and r[1] and r[2], 'EN/BG buttons look the same (%d px) but a tap 4 px above or below still hits them (44 px)' % r[0])
+    ctx.close()
+    ctx = b.new_context(viewport={'width': 360, 'height': 800}, service_workers='block'); pg = ctx.new_page()
+    pg.goto(base.split('index.html')[0].rstrip('/') + '/404.html')
+    ok(pg.title().startswith('Page not found') and pg.get_attribute('a.btn', 'href') == '/label-check/' and no_side_scroll(pg), '404.html: "Page not found" with a link back to the app')
+    ctx.close()
+
     # ---- v2.56: fixes from the fresh review (user 29 Nov: all four groups) ----
     print('v2.56: review fixes (camera, long names, search codes, drinks, test hook)')
     CAM_INIT = """window.__streams = [];
@@ -2363,6 +2399,9 @@ with sync_playwright() as p:
     ok('Offline pack' in row and 'Example' in row and pg.inner_text('#searchList li.sechead >> nth=0') == 'PRODUCTS', 'offline pack product found by a part of its name, with brand and source (%s)' % row.replace('\n', ' | '))
     pg.fill('#searchInput', 'лютеница тест'); pg.wait_for_selector('#searchList li:has-text("Лютеница Тест")', timeout=5000)
     ok(pg.locator('#searchList li:has(.row-btn):has-text("Лютеница Тест")').count() == 1, 'Bulgarian name, two words')
+    for q in ('lutenitsa test', 'lyutenitsa', 'ljutenica'):
+        pg.fill('#searchInput', q); pg.wait_for_timeout(500)
+        ok(pg.locator('#searchList li:has(.row-btn):has-text("Лютеница Тест")').count() == 1, 'v2.57: "%s" (Latin letters) finds "Лютеница Тест"' % q)
     pg.fill('#searchInput', 'only name'); pg.wait_for_timeout(500)
     pg.fill('#searchInput', 'само име'); pg.wait_for_selector('#searchList li:has-text("Само име")', timeout=5000)
     ok('No ingredients yet' in pg.inner_text('#searchList li:has-text("Само име")'), 'a pack product without ingredients says so')
@@ -2392,6 +2431,8 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(300)
     pg.fill('#searchInput', 'daim'); pg.wait_for_selector('#searchList li:has-text("Milka Daim")', timeout=5000)
     ok('Saved' in pg.inner_text('#searchList li:has-text("Milka Daim") >> nth=0'), 'next time it is found offline as "Saved"')
+    pg.fill('#searchInput', 'милка даим'); pg.wait_for_timeout(500)
+    ok(pg.locator('#searchList li:has(.row-btn):has-text("Milka Daim")').count() == 1, 'v2.57: "милка даим" (Cyrillic) finds the saved "Milka Daim"')
     NAME_SEARCH['fail'] = 4; NAME_SEARCH['calls'].clear()
     pg.fill('#searchInput', 'milka haselnuss'); pg.press('#searchInput', 'Enter')
     pg.wait_for_selector('#searchList li[role=alert]', timeout=12000)
@@ -2626,6 +2667,12 @@ with sync_playwright() as p:
     ok(pg.inner_text('#ghOkTitle') == 'Свързано: harisonbd/label-check-backup' and code in js and 'photos/%s.jpg' % code in GH['puts'],
        'connected (a full GitHub address also works): first backup + the product photo are on GitHub (%s)' % GH['puts'])
     ok(KEY not in js and 'github_pat' not in js and pg.input_value('#ghToken') == '', 'the key is never in the backup, and the field is emptied')
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(200)
+    if pg.locator('#historyList li button.iconbtn').count():
+        pg.locator('#historyList li >> nth=0 >> button.iconbtn').click(); pg.wait_for_timeout(200)
+        ok('резервното копие в GitHub' in pg.inner_text('#toast'), 'v2.57: with the GitHub backup, removing from History says the product stays in the GitHub backup too')
+        pg.click('#toast .toastbtn'); pg.wait_for_timeout(200)
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
     ok('Автоматично в GitHub' in pg.inner_text('#ghSub') and 'продукти: ' in pg.inner_text('#ghOkSub') and 'снимки: 1' in pg.inner_text('#ghOkSub'), 'the card says when and what (%s)' % pg.inner_text('#ghOkSub'))
     n = len(GH['puts'])
     pg.evaluate("LC.ghMaybe()"); pg.wait_for_timeout(500)

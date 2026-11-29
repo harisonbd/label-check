@@ -2080,11 +2080,30 @@
     }, el('b', { text: String(vs.filter(x => x === v).length) }), el('span', { text: t('hist.c.' + v) }))));
     const q = (state.histQ || '').trim().toLowerCase();
     const list = state.history.filter((h, i) => (!state.histV || vs[i] === state.histV) && (!q || [productBy(h.code) || h].some(p => ((p.name || '') + ' ' + (p.brand || '')).toLowerCase().includes(q))));
-    $('historyList').replaceChildren(...list.map(h => productListItem(h, { time: h.time })));
+    $('historyList').replaceChildren(...list.map(h => productListItem(h, { time: h.time, remove: histRemoveBtn(h) })));
     $('historyEmpty').hidden = list.length > 0;
     $('historyEmpty').textContent = state.history.length ? t('hist.none') : t('hist.empty');
     $('clearHistory').hidden = state.history.length === 0;
     renderStart();
+  }
+
+  // v2.57 (user: "delete added or scanned items … without deleting the data for the databank"): ✕ takes the scan
+  // out of History (and Recent) only. The product, its photo, your own reads and the "To check" data all stay,
+  // also in the GitHub backup (backupData() keeps all products).
+  function histRemoveBtn(h) {
+    const p = productBy(h.code) || h, name = p.name || t('ph.unnamed');
+    return el('button', { class: 'iconbtn', type: 'button', 'aria-label': t('hist.remove', { name }), onclick: () => {
+      const at = state.history.indexOf(h);
+      if (at < 0) return;
+      state.history.splice(at, 1);
+      store.set('history', state.history);
+      renderHistory();
+      toast(t(ghCfg() ? 'hist.removedGh' : 'hist.removed', { name }), { label: t('undo.btn'), run: () => {
+        if (state.history.includes(h)) return;
+        state.history.splice(Math.min(at, state.history.length), 0, h);
+        store.set('history', state.history); renderHistory();
+      } });
+    } }, icon(ICON.close));
   }
 
   // Start screen: what is being checked, and the last 3 products.
@@ -2932,7 +2951,17 @@
   // (their search allows about 10 searches a minute).
   const prodState = { q: null, pack: [], busy: false, prep: false, more: false };
   let online = { q: null, state: '', rows: [] };
-  const nameWords = q => LCDB.norm(q).split(' ').filter(w => w.length >= 2 || /\d/.test(w));
+  // v2.57: one spelling for Latin and Cyrillic names, so "lutenitsa" finds "Лютеница" and "шоколад" finds "Schokolade".
+  // Cyrillic -> Latin (Bulgarian way), then sounds that are written in different ways become one (zh/ch/sh/ts/yu/ya …).
+  const CYR_LAT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p',
+    р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sht', ъ: 'a', ь: '', ю: 'yu', я: 'ya', ё: 'e', э: 'e', ы: 'i', і: 'i', ї: 'i', є: 'e', ґ: 'g' };
+  function searchKey(s) {
+    return LCDB.norm(s).replace(/[а-яёіїєґ]/g, c => (CYR_LAT[c] !== undefined ? CYR_LAT[c] : c))
+      .replace(/sch/g, 's').replace(/sht/g, 'st').replace(/zh/g, 'z').replace(/ch/g, 'c').replace(/sh/g, 's').replace(/t[sz]/g, 'c')
+      .replace(/([bcdfghklmnprstvz])[jy]([au])/g, '$1$2').replace(/[jy]/g, 'i').replace(/ck/g, 'k').replace(/ph/g, 'f')
+      .replace(/w/g, 'v').replace(/q/g, 'k').replace(/([a-z])\1+/g, '$1');
+  }
+  const nameWords = q => searchKey(q).split(' ').filter(w => w.length >= 2 || /\d/.test(w));
   function productHits(q) {
     const words = nameWords(q);
     if (!words.length) return [];
@@ -2940,7 +2969,7 @@
     const seen = new Set(), out = [];
     const add = (p, where) => {
       if (!p || !p.code || seen.has(p.code)) return;
-      const txt = ' ' + LCDB.norm([p.brand, p.name].join(' '));
+      const txt = ' ' + searchKey([p.brand, p.name].join(' '));
       if (!words.every(w => txt.includes(w))) return;
       seen.add(p.code);
       out.push({ p, where, starts: words.filter(w => txt.includes(' ' + w)).length });
@@ -2983,7 +3012,7 @@
   async function loadNames() {
     const meta = await packMeta(), parts = PACK_PARTS.filter(p => meta[p]);
     if (!parts.length) return [];
-    const stamp = parts.map(p => p + ':' + meta[p].date + ':' + (meta[p].n || '')).join(',');
+    const stamp = 'k2|' + parts.map(p => p + ':' + meta[p].date + ':' + (meta[p].n || '')).join(',');   // k2: v2.57 name key (old index is made again)
     if (nameIdx && nameIdx.stamp === stamp) return nameIdx.parts;
     const db = await packDb();
     let saved = null;
@@ -2998,7 +3027,7 @@
     nameIdx = { stamp, parts: list };
     return list;
   }
-  // One line per product: code, "+" (has ingredients) or "-", then brand + name in search form.
+  // One line per product: code, "+" (has ingredients) or "-", then brand + name in search form (searchKey).
   async function buildNames(db, part) {
     const out = [], N = 5000;
     let last = null;
@@ -3008,7 +3037,7 @@
       for (let i = 0; i < keys.length; i++) {
         const r = vals[i];
         if (!r || !r[1]) continue;
-        const txt = LCDB.norm((r[2] || '') + ' ' + r[1]);
+        const txt = searchKey((r[2] || '') + ' ' + r[1]);
         if (txt) out.push(keys[i] + (r[3] ? '+' : '-') + txt);
       }
       if (keys.length < N) break;
@@ -3086,7 +3115,7 @@
     const res = await Promise.allSettled([one('food', OFF), one('cosmetic', OBF)]);
     if (online.q !== q) return;
     const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value);
-    const words = nameWords(q), nameOk = p => { const txt = LCDB.norm([p.brand, p.name].join(' ')); return words.every(w => txt.includes(w)); };
+    const words = nameWords(q), nameOk = p => { const txt = searchKey([p.brand, p.name].join(' ')); return words.every(w => txt.includes(w)); };
     const all = ok.flat().filter(p => p.name || p.brand);
     online = { q, state: ok.length ? 'done' : 'fail', rows: all.filter(nameOk).concat(all.filter(p => !nameOk(p))) };
     if (document.getElementById('searchInput').value.trim() === q) renderSearch();
@@ -4440,7 +4469,7 @@
           el('strong', { text: parts[0] }),
           parts.length > 1 ? el('span', { class: 'sub', text: t('list.also') + parts.slice(1).join(', ') }) : null
         ),
-        el('button', { class: 'btn btn-ghost', type: 'button', text: t('list.remove'), 'aria-label': t('list.remove') + ': ' + parts[0], onclick: () => removeAvoid(item.id) })
+        el('button', { class: 'btn btn-ghost', type: 'button', text: t('list.remove'), 'aria-label': t('list.remove') + ': ' + parts[0], onclick: () => removeAvoid(item.id, true) })
       );
     }));
     $('avoidEmpty').hidden = state.avoid.length > 0;
@@ -4482,11 +4511,18 @@
     toast(t('toast.added', { name: clean.split(',')[0] }));
   }
 
-  function removeAvoid(id) {
+  function removeAvoid(id, undo) {
+    const at = state.avoid.findIndex(i => i.id === id), item = state.avoid[at];
     state.avoid = state.avoid.filter(i => i.id !== id);
     store.set('avoid', state.avoid);
     renderAvoid();
     settingsChanged();
+    // v2.57 (review): "Remove" in My list can be undone for a few seconds
+    if (undo && item) toast(t('undo.removed', { name: termsOf(item)[0] }), { label: t('undo.btn'), run: () => {
+      if (state.avoid.some(i => i.id === item.id)) return;
+      state.avoid.splice(Math.min(at, state.avoid.length), 0, item);
+      store.set('avoid', state.avoid); renderAvoid(); settingsChanged();
+    } });
   }
 
   // ---------- v2.41: profile chips (top of the Profile tab) ----------
@@ -5158,12 +5194,15 @@
   });
 
   let toastTimer = null;
-  function toast(text) {
+  // v2.57: an optional button in the toast ("Undo"); the toast then stays a little longer.
+  function toast(text, action) {
     const tt = $('toast');
     tt.textContent = text;
+    tt.classList.toggle('hasact', !!action);
+    if (action) tt.append(' ', el('button', { class: 'toastbtn', type: 'button', text: action.label, onclick: () => { tt.hidden = true; clearTimeout(toastTimer); action.run(); } }));
     tt.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { tt.hidden = true; }, 3800);
+    toastTimer = setTimeout(() => { tt.hidden = true; }, action ? 7000 : 3800);
   }
 
   // ---------- Start ----------

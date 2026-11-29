@@ -377,6 +377,7 @@ window.LC_TEXT = {
     'hist.title': 'History',
     'hist.empty': 'No scans yet. Scan a product and it shows up here.',
     'hist.clear': 'Clear history',
+    'hist.remove': "Remove {name} from History", 'hist.removed': "Removed from History. The product stays in your data on this phone.", 'hist.removedGh': "Removed from History. The product stays in your data and in your GitHub backup.", 'undo.btn': "Undo", 'undo.removed': "Removed: {name}",
     'confirm.clearHist': 'Clear the scan history? Saved products and favourites stay.',
 
     'share.checked': 'Checked with Label Check (official EU lists).',
@@ -761,6 +762,7 @@ window.LC_TEXT = {
     'hist.title': 'Verlauf',
     'hist.empty': 'Noch keine Scans. Scanne ein Produkt, dann erscheint es hier.',
     'hist.clear': 'Verlauf löschen',
+    'hist.remove': "{name} aus dem Verlauf entfernen", 'hist.removed': "Aus dem Verlauf entfernt. Das Produkt bleibt in deinen Daten auf diesem Handy.", 'hist.removedGh': "Aus dem Verlauf entfernt. Das Produkt bleibt in deinen Daten und in deinem GitHub-Backup.", 'undo.btn': "Rückgängig", 'undo.removed': "Entfernt: {name}",
     'confirm.clearHist': 'Scan-Verlauf löschen? Gespeicherte Produkte und Favoriten bleiben.',
 
     'share.checked': 'Geprüft mit Label Check (offizielle EU-Listen).',
@@ -1145,6 +1147,7 @@ window.LC_TEXT = {
     'hist.title': 'История',
     'hist.empty': 'Още няма сканирания. Сканирай продукт и той ще се появи тук.',
     'hist.clear': 'Изчисти историята',
+    'hist.remove': "Премахни {name} от историята", 'hist.removed': "Премахнато от историята. Продуктът остава в данните ти на този телефон.", 'hist.removedGh': "Премахнато от историята. Продуктът остава в данните ти и в резервното копие в GitHub.", 'undo.btn': "Отмени", 'undo.removed': "Премахнато: {name}",
     'confirm.clearHist': 'Да се изчисти ли историята? Запазените продукти и любимите остават.',
 
     'share.checked': 'Проверено с Label Check (официални списъци на ЕС).',

@@ -514,6 +514,8 @@ details.fold input[type="search"] { margin: 6px 0 10px; }
 
 /* ---------- Toast ---------- */
 
+.toast.hasact { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; padding-bottom: 6px; }   /* v2.57 */
+.toastbtn { font: inherit; font-weight: 750; color: var(--bg); background: none; border: 0; text-decoration: underline; min-height: 44px; padding: 0 4px; cursor: pointer; flex: none; }
 .toast {
   position: fixed; left: 16px; right: 16px;
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
@@ -984,7 +986,9 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 /* Top bar and tab bar */
 .topbar h1 { font-size: 1.25rem; font-weight: 750; }
 .langsw { border: 0; border-radius: 12px; padding: 3px; gap: 2px; }
-.langsw button { border-radius: 9px; min-height: 34px; }
+.langsw button { border-radius: 9px; min-height: 34px; position: relative; }
+.langsw { overflow: visible; }
+.langsw button::before { content: ''; position: absolute; inset: -5px -1px; }   /* v2.57 (review): 44 px to tap, same look */
 .langsw button + button { border-left: 0; }
 .tabbar { background: var(--bar); border-top: 1px solid var(--line); }
 .btn { border-radius: var(--soft); }
@@ -1387,3 +1391,10 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 .setup-warn span { color: var(--ink); }
 #setupGo { min-height: 52px; margin-top: 8px; position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); box-shadow: 0 -12px 18px var(--bg); }   /* always in reach */
 body.setup-open { overflow: hidden; }
+
+/* v2.57 (review): 404.html */
+.notfound { max-width: 420px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 48px) 24px 24px; text-align: center; }
+.notfound img { border-radius: 18px; }
+.notfound h1 { font-size: 1.5rem; margin: 16px 0 8px; }
+.notfound p { color: var(--muted); }
+.notfound .btn { display: inline-flex; margin-top: 12px; text-decoration: none; }
