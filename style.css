@@ -867,7 +867,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 
 /* ---------- v2.17/v2.18: in-app camera on one screen ---------- */
 #photoCam { margin-top: 0; }
-#labelPanel.camon .panel-back, #labelPanel.camon #labelTitle { display: none; }
+#labelPanel.camon .appbar { display: none; }
 .camview { position: relative; height: min(46vh, 340px); min-height: 230px; border-radius: 18px; overflow: hidden; background: #000; touch-action: manipulation; }
 .camview video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .camtop { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -901,7 +901,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .camlight[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .camlight[hidden], .camzoom[hidden] { display: none; }
 .camzoom { position: absolute; right: 12px; bottom: 34px; width: min(34%, 130px); margin: 0; accent-color: var(--accent); }
-#labelPanel.photomode .panel-back, #labelPanel.photomode #labelTitle { display: none; }
+#labelPanel.photomode .appbar { display: none; }
 #labelPanel.photomode .cropwrap { margin: 6px 0 8px; }
 #labelPanel.photomode #oneNote { display: none; }
 #labelPanel.photomode .ocrstatus { margin: 6px 0; padding: 8px 12px; }
@@ -1187,7 +1187,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 #typeList .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--dc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dc) 30%, transparent); margin: 0 4px 0 2px; }
 
 /* v2.36 (user 26 Nov: "while typing the screen becomes very small"): typing mode = only the result, the field and the suggestions */
-#typePanel.typing > .panel-back, #typePanel.typing > h2, #typePanel.typing #typeLead, #typePanel.typing #typeKind, #typePanel.typing #typeBar { display: none; }
+#typePanel.typing > .appbar, #typePanel.typing #typeLead, #typePanel.typing #typeKind, #typePanel.typing #typeBar { display: none; }
 #typePanel.typing .tlive { margin-top: 4px; scroll-margin-top: 8px; }
 body.kbtype .topbar, body.kbtype .tabbar { display: none; }
 body.kbtype main { padding-top: 8px; }
@@ -1413,3 +1413,18 @@ body.setup-open { overflow: hidden; }
 .checkinfo { flex: 1 0 100%; margin: 4px 0 0; scroll-margin-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
 .checkinfo p { margin: 0 0 10px; }
 .checkinfo .btn { min-height: 44px; }
+
+/* ---------- v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on") ---------- */
+/* Every screen from the start tiles (and To check, Type the ingredients): no card; a slim top bar "‹ Title" that stays on top. */
+.panel { margin-top: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.appbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 12px; margin: 0 -16px 12px; padding: 8px 16px;
+  background: var(--bg); border-bottom: 1px solid var(--line); }
+.appbar h2 { margin: 0; font-size: 1.15rem; line-height: 1.25; min-width: 0; overflow-wrap: break-word; }
+.appbar .panel-back.round { margin: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; flex: none; }
+/* The camera and the number box are screens of their own: the start screen hides around them. */
+#scanner:not(.scanning):not(.typing) #scanBar { display: none; }
+#scanner.scanning :is(#bkNote, .startq, .startcards, #toCheckRow, .recent, .checking),
+#scanner.typing :is(#bkNote, .startq, .startcards, #toCheckRow, .recent, .checking, .viewfinder, .camlinks) { display: none !important; }
+#scanner.typing .manual { margin-top: 0; }
+#scanner.typing .manual label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.viewfinder { aspect-ratio: auto; height: 360px; margin-top: 0; }

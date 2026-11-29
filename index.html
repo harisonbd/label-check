@@ -22,7 +22,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.59</span></h1>
+    <h1>Label Check <span class="ver">v2.60</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -38,6 +38,8 @@
       <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
       <div id="scanner">
+        <!-- v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on"): camera and number box are their own screens -->
+        <div class="appbar" id="scanBar"><button class="iconbtn panel-back round" id="scanBack" type="button" data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="scanTitle"></h2></div>
         <div class="bknote" id="bkNote" hidden>
           <p><strong id="bkTitle"></strong> <span data-t="bk.why">Your list, history and saved products are only on this phone.</span></p>
           <div class="row2"><button class="btn btn-primary" id="bkSave" type="button">Save backup</button><button class="linkbtn" id="bkLater" type="button" data-t="bk.later">Later</button></div>
@@ -71,13 +73,11 @@
             <p class="vf-hint" data-t="cam.hint">Point it at the barcode. The scan starts by itself.</p>
           </div>
           <button class="torch" id="torchBtn" type="button" hidden aria-pressed="false" data-t-aria="cam.torch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 6H9zM9 9l1 12h4l1-12M12 13v2"/></svg></button>
-          <button class="btn btn-ghost vf-stop" id="stopCam" type="button" hidden data-t="cam.stop">Stop camera</button>
         </div>
 
         <!-- v2.58: while the camera runs, the tiles are hidden; these two links stay under the camera -->
         <p class="codelink camlinks" id="camLinks"><button class="linkbtn" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="manual.link">Type the barcode numbers</button><button class="linkbtn" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button></p>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
-          <button class="codeclose" id="codeClose" type="button" data-t-aria="manual.close" aria-label="Close">✕</button>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
           <div class="row">
             <input id="codeInput" inputmode="numeric" pattern="[0-9 ]*" data-t-ph="manual.ph" placeholder="e.g. 9001234567890" aria-describedby="codeHelp">
@@ -104,10 +104,9 @@
 
       <!-- Read a label -->
       <section id="labelPanel" class="panel" hidden>
-        <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="labelTitle">Read a label</h2></div>
         <section class="pick" id="pickBox" hidden></section>
         <p class="codelink nfsearch" id="nfSearchRow" hidden><button class="linkbtn" id="nfSearch" type="button" data-t="search.byName">Search by name</button></p>
-        <h2 id="labelTitle">Read a label</h2>
         <p class="lead" id="labelLead"></p>
         <div id="photoStart">
           <div class="photocards three">
@@ -201,8 +200,7 @@
       <!-- v2.35: Type the ingredients (suggestions from the names the app knows, checked at once, offline) -->
       <!-- v2.40: "To check": photo reads -> one file to Claude -> import the answer -->
       <section id="checkPanel" class="panel" hidden>
-        <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
-        <h2><span data-t="chk.title">To check</span> <span class="count" id="chkCount"></span></h2>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">To check</span> <span class="count" id="chkCount"></span></h2></div>
         <p class="lead" data-t="chk.lead"></p>
         <ul class="qlist chklist" id="chkList"></ul>
         <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
@@ -225,8 +223,7 @@
       </section>
 
       <section id="typePanel" class="panel" hidden>
-        <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
-        <h2 data-t="type.title">Type the ingredients</h2>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="type.title">Type the ingredients</h2></div>
         <p class="lead" id="typeLead"></p>
         <div class="segs typekind" id="typeKind" role="group" data-t-aria="label.kind">
           <button type="button" class="seg" data-k="food" aria-pressed="true" data-t="kind.food">Food</button>
@@ -252,8 +249,7 @@
 
       <!-- Find one ingredient (offline) -->
       <section id="searchPanel" class="panel" hidden>
-        <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
-        <h2 data-t="search.title">Search</h2>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="search.title">Search</h2></div>
         <p class="lead" data-t="search.lead"></p>
         <label class="sr-only" for="searchInput" data-t="search.title"></label>
         <input id="searchInput" type="search" data-t-ph="search.ph" autocomplete="off" enterkeyhint="search">

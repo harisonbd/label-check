@@ -1032,7 +1032,8 @@
     try {
       const cur = history.state || {};
       // v2.49 (user 28 Nov): a result after "Read a label" / "Type the list" takes that step's place, so one Back = the start screen
-      if (st.view === 'result' && !st.detail && ((cur.view === 'result' && !cur.detail) || cur.view === 'label' || cur.view === 'type')) history.replaceState(st, '');
+      // v2.60: the camera screen and the number box too
+      if (st.view === 'result' && !st.detail && ((cur.view === 'result' && !cur.detail) || ['label', 'type', 'scan', 'code'].includes(cur.view))) history.replaceState(st, '');
       else history.pushState(st, '', hash || undefined);
     } catch (e) { /* ignore */ }
   }
@@ -1905,9 +1906,8 @@
     showScanner();
   }
   function scanNext() {
-    try { history.replaceState({ tab: 'scan' }, ''); } catch (e) { /* ignore */ }
     showScanner();
-    startCamera();
+    openScan(true);                                  // v2.60: "Scan next" takes the result's place
   }
 
   // ---------- Share ----------
@@ -4324,7 +4324,7 @@
     showScanner();
     showStatus(t('link.scanNow', { name: state.names[p.code] || p.name || t('chk.noName') }),
       [el('button', { class: 'btn btn-ghost', type: 'button', text: t('link.cancel'), onclick: () => { linkFor = null; $('status').hidden = true; openSaved(p.code); } })]);
-    startCamera();
+    openScan();
   }
   async function linkToBarcode(p, code) {
     const old = p.code;
@@ -4393,11 +4393,27 @@
   // v2.56 (review): one camera at a time. camGen changes on every stop, so a start that is still waiting for the
   // camera knows it was cancelled (Stop, other tab, app in the background) and closes the camera it got.
   let camGen = 0, camStarting = false;
+  // v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on"): the barcode camera is its own
+  // screen: top bar "‹ Scan barcode", phone Back or ‹ stops it. If the camera does not start, the step is taken back.
+  function openScan(replace) {
+    try {
+      if (replace) history.replaceState({ tab: 'scan', view: 'scan' }, '');
+      else if (!(history.state && history.state.view === 'scan')) pushState({ tab: 'scan', view: 'scan' });
+    } catch (e) { /* ignore */ }
+    if (!$('manualForm').hidden) hideCodeForm();
+    $('scanTitle').textContent = t('scan.title');
+    $('scanner').classList.add('scanning');
+    window.scrollTo({ top: 0 });
+    // only when the camera could not start (not when a code was already found: that lookup takes the step back itself)
+    return startCamera().then(r => {
+      if (r === 'fail' && history.state && history.state.view === 'scan') { try { history.back(); } catch (e) { /* ignore */ } }
+    });
+  }
   async function startCamera() {
-    if (stream || camStarting) return;                                   // a second quick tap does nothing
+    if (stream || camStarting) return 'busy';                            // a second quick tap does nothing
     camStarting = true;
     const gen = ++camGen;
-    try { await openCamera(gen); } finally { if (gen === camGen) camStarting = false; }
+    try { return await openCamera(gen); } finally { if (gen === camGen) camStarting = false; }   // v2.60: 'ok' | 'fail' | 'cancel' | 'code'
   }
   const camCancelled = gen => gen !== camGen || currentTab !== 'scan' || document.hidden;
   async function openCamera(gen) {
@@ -4411,24 +4427,24 @@
         formats = wanted.filter(f => supported.includes(f));
         if (!formats.length) own = true;
       } catch (e) { /* use the default list */ }
-      if (camCancelled(gen)) return;
+      if (camCancelled(gen)) return 'cancel';
     }
     if (own && !window.LCBarcode) {
       toast(t('toast.noBarcodeApi'));
       showCodeForm(true);
-      return;
+      return 'code';
     }
     let got;
     try {
       const video = own ? { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: { ideal: 'environment' } };
       got = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     } catch (e) {
-      if (camCancelled(gen)) return;
+      if (camCancelled(gen)) return 'cancel';
       stopCamera();
       toast(e && e.name === 'NotAllowedError' ? t('toast.camBlocked') : t('toast.camFail'));
-      return;
+      return 'fail';
     }
-    if (camCancelled(gen)) { got.getTracks().forEach(tr2 => tr2.stop()); return; }   // stopped or left while the camera opened
+    if (camCancelled(gen)) { got.getTracks().forEach(tr2 => tr2.stop()); return 'cancel'; }   // stopped or left while the camera opened
     stream = got;
     detector = own ? LCBarcode.detector() : new BarcodeDetector({ formats });
     const v = $('video');
@@ -4436,7 +4452,6 @@
     v.hidden = false;
     $('vfIdle').hidden = true;
     $('scanner').classList.add('scanning');
-    $('stopCam').hidden = false;
     try { await v.play(); } catch (e) { /* autoplay is allowed for muted video */ }
     // Torch button only when the phone camera has a light that the browser can switch.
     try {
@@ -4444,6 +4459,7 @@
       $('torchBtn').hidden = !caps.torch;
     } catch (e) { $('torchBtn').hidden = true; }
     scanLoop();
+    return 'ok';
   }
 
   async function toggleTorch() {
@@ -4468,7 +4484,7 @@
           if (navigator.vibrate) navigator.vibrate(60);
           stopCamera();
           buzzNext = true;
-          lookup(hit.rawValue);
+          lookupFromScreen(hit.rawValue);
           return;
         }
       }
@@ -4485,7 +4501,6 @@
     const v = $('video');
     v.srcObject = null;
     v.hidden = true;
-    $('stopCam').hidden = true;
     $('torchBtn').hidden = true;
     $('torchBtn').setAttribute('aria-pressed', 'false');
     $('torchBtn').classList.remove('on');
@@ -5152,6 +5167,9 @@
 
   // The barcode number box opens from a link (it is not needed often).
   function showCodeForm(focus, fromHistory) {
+    if (stream || camStarting || $('scanner').classList.contains('scanning')) stopCamera();   // v2.60: from the camera screen: camera off
+    $('scanner').classList.add('typing');
+    $('scanTitle').textContent = t('start.type');
     $('manualForm').hidden = false;
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).setAttribute('aria-expanded', 'true'));
     $('camLinks').hidden = true;                    // v2.58: the tile stays; the links under the camera hide
@@ -5160,13 +5178,16 @@
   }
   function hideCodeForm() {
     $('manualForm').hidden = true;
+    $('scanner').classList.remove('typing');
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).setAttribute('aria-expanded', 'false'));
     $('camLinks').hidden = false;
     $('codeInput').blur();
   }
-  function closeCodeForm() {                        // the ✕ button: go back one step so the history stays tidy
-    if (history.state && history.state.view === 'code') { try { history.back(); return; } catch (e) { /* fall through */ } }
-    hideCodeForm();
+  // v2.60: ‹ on the camera screen and on the number box: one step back (like the phone Back key)
+  function scanBack() {
+    const v = history.state && history.state.view;
+    if (v === 'scan' || v === 'code') { try { history.back(); return; } catch (e) { /* fall through */ } }
+    stopCamera(); hideCodeForm();
   }
 
   function setTab(tab) {
@@ -5196,11 +5217,27 @@
     setTab(tab);
   }
 
+  // v2.60: a barcode from the camera screen or the number box: first that screen's step is taken back, then the lookup
+  // starts from the start screen (so Back from the result, "Not found" or "No connection" is always the start screen).
+  let lookupAfterBack = null;
+  function lookupFromScreen(raw) {
+    const v = history.state && history.state.view, digits = String(raw || '').replace(/\D/g, '');
+    if ((v === 'scan' || v === 'code') && digits.length >= 8 && digits.length <= 14) {
+      lookupAfterBack = digits;
+      try { history.back(); return; } catch (e) { lookupAfterBack = null; }
+    }
+    lookup(raw);
+  }
   window.addEventListener('popstate', e => {
+    onPop(e);
+    if (lookupAfterBack) { const c = lookupAfterBack; lookupAfterBack = null; lookup(c); }
+  });
+  function onPop(e) {
     if (moreBack) { const done = moreBack; moreBack = null; done(); return; }   // v2.34: the ⋯ menu took its step back
     closeMore(true);
     const st = e.state || { tab: 'scan' };
     if (st.view !== 'code' && !$('manualForm').hidden) hideCodeForm();
+    if (st.view !== 'scan' && (stream || camStarting || $('scanner').classList.contains('scanning'))) stopCamera();   // v2.60
     if (!st.detail) hideDetail();
     if (st.tab !== currentTab) setTab(st.tab);
     if (st.tab !== 'scan') { if (!$('result').hidden) showScanner(); return; }   // v2.49: Back past a product closes it (Scan shows the start screen again)
@@ -5221,10 +5258,14 @@
     } else if (st.view === 'label' || st.view === 'cam') {
       showPanel('labelPanel');
       if (st.view === 'label' && camUiOn()) closeCam(true);
+    } else if (st.view === 'scan') {                 // v2.60: Back from a screen opened from the camera: the camera again
+      showScanner(); if (!lookupAfterBack) openScan(true);
+    } else if (st.view === 'code') {
+      showScanner(); showCodeForm(false, true);
     } else if ($('scanner').hidden) {
       showScanner();
     }
-  });
+  }
 
   let toastTimer = null;
   // v2.57: an optional button in the toast ("Undo"); the toast then stays a little longer.
@@ -5251,7 +5292,8 @@
     syncSettingsControls();
 
     document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
-    $('cardScan').addEventListener('click', startCamera);
+    $('cardScan').addEventListener('click', () => openScan());
+    $('scanBack').addEventListener('click', scanBack);
     $('setupGo').addEventListener('click', closeSetup);
   let packT;   // re-pack the allergen chips when the width changes (turn the phone, resize the window)
   window.addEventListener('resize', () => { if ($('setup').hidden) return; clearTimeout(packT); packT = setTimeout(() => packChips($('setupAlg')), 120); });
@@ -5259,14 +5301,12 @@
     $('setupInfoBtn').addEventListener('click', () => { const box = $('setupInfo'), open = box.hidden; box.hidden = !open; $('setupInfoBtn').setAttribute('aria-expanded', String(open)); });
     renderLegal();
     dbReady.then(() => { if (DBINFO && needsSetup()) openSetup(); }).catch(() => {});
-    $('stopCam').addEventListener('click', stopCamera);
     $('cardLabel').addEventListener('click', () => openLabel(null));
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
     $('topSearch').addEventListener('click', () => { stopCamera(); if (currentTab !== 'scan') go('scan'); openSearch(); });
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
     ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53
     $('nfSearch').addEventListener('click', () => openSearch());
-    $('codeClose').addEventListener('click', closeCodeForm);
     $('againPhoto').addEventListener('click', () => { prevPart = null; openCam(); });
     $('secondPhoto').addEventListener('click', () => secondPhoto(null));
     initCam();
@@ -5316,7 +5356,7 @@
     $('manualForm').addEventListener('submit', e => {
       e.preventDefault();
       stopCamera();
-      lookup($('codeInput').value);
+      lookupFromScreen($('codeInput').value);
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
@@ -5385,7 +5425,10 @@
     });
     $('detailBack').addEventListener('click', closeDetail);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('moreMenu')) closeMore(); else if (e.key === 'Escape' && !$('detail').hidden) closeDetail(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopCamera();
+      else if (currentTab === 'scan' && history.state && history.state.view === 'scan' && !$('scanner').hidden && !stream) openScan(true);   // v2.60
+    });
     try { history.replaceState({ tab: 'scan' }, '', location.pathname + location.search); } catch (e) { /* ignore */ }
 
     renderAvoid();
@@ -5910,7 +5953,7 @@
   function openFromUrl() {
     const q = new URLSearchParams(location.search);
     const goTo = q.get('go'), shared = q.get('shared');
-    if (!goTo && !shared) { if (store.get('camStart', false)) startCamera(); return; }   // v2.37: setting "Open on the barcode camera"
+    if (!goTo && !shared) { if (store.get('camStart', false)) openScan(); return; }   // v2.37: setting "Open on the barcode camera"
     try { history.replaceState({ tab: 'scan' }, '', location.pathname); } catch (e) { /* ignore */ }
     if (shared && 'caches' in window) {
       caches.open('lc-share').then(async c => {
@@ -5923,7 +5966,7 @@
       }).catch(() => {});
     } else if (goTo === 'label') openLabel(null);
     else if (goTo === 'search') openSearch();
-    else if (goTo === 'scan') startCamera();
+    else if (goTo === 'scan') openScan();
   }
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
