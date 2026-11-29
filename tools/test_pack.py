@@ -34,6 +34,13 @@ with tempfile.TemporaryDirectory() as d:
         row(code='8590000000028', product_name='Tatranky', countries_tags='en:czech-republic', ingredients_text='pšeničná mouka, cukr'),
         row(code='3850000000019', product_name='Ajvar', countries_tags='en:croatia', ingredients_text='paprika, patlidžan, ulje'),
         row(code='8000000000023', product_name='Pasta AT IT', countries_tags='en:austria,en:italy', ingredients_text='semola di grano duro'),
+        # v2.59: more countries; the USA only for sports food and supplements
+        row(code='3830000000015', product_name='Kekse SI', countries_tags='en:slovenia', ingredients_text='pšenična moka, sladkor'),
+        row(code='5200000000017', product_name='Feta', countries_tags='en:greece', ingredients_text='γάλα, αλάτι'),
+        row(code='8690000000011', product_name='Lokum', countries_tags='en:turkiye', ingredients_text='şeker, nişasta'),
+        row(code='0631656703405', product_name='Whey Protein', countries_tags='en:united-states', categories_tags='en:dietary-supplements,en:bodybuilding-supplements,en:protein-powders',
+            ingredients_text='whey protein isolate, cocoa, sucralose'),
+        row(code='0044000000001', product_name='US Cookies', countries_tags='en:united-states', categories_tags='en:snacks,en:biscuits', ingredients_text='flour, sugar'),
         'only\tthree\tfields',
     ]
     with gzip.open(off, 'wt', encoding='utf-8') as f:
@@ -64,8 +71,12 @@ with tempfile.TemporaryDirectory() as d:
     _, it = load('pack-it.ndjson.gz'); _, hu = load('pack-hu.ndjson.gz'); _, cz = load('pack-cz.ndjson.gz'); _, hr = load('pack-hr.ndjson.gz')
     ok(sorted(it) == ['8000000000016'] and sorted(hu) == ['5990000000013'] and sorted(cz) == ['8590000000028'] and sorted(hr) == ['3850000000019'],
        'v2.44: one file per country; a product sold in IT and DE is in both; AT+IT only in main; no name-only products (%s %s %s %s)' % (sorted(it), sorted(hu), sorted(cz), sorted(hr)))
-    ok('8000000000023' in main and sorted(info['parts']) == ['cz', 'de', 'hr', 'hu', 'it', 'main'] and info['parts']['it']['file'] == 'pack-it.ndjson.gz',
-       'v2.44: pack-info.json lists all 6 parts (%s)' % sorted(info['parts']))
+    ok('8000000000023' in main and sorted(info['parts']) == ['ch', 'cz', 'de', 'gr', 'hr', 'hu', 'it', 'main', 'pl', 'rs', 'si', 'tr', 'us'] and info['parts']['it']['file'] == 'pack-it.ndjson.gz',
+       'v2.44/v2.59: pack-info.json lists all 13 parts (%s)' % sorted(info['parts']))
+    _, si = load('pack-si.ndjson.gz'); _, gr = load('pack-gr.ndjson.gz'); _, tr = load('pack-tr.ndjson.gz'); _, us = load('pack-us.ndjson.gz'); _, pl = load('pack-pl.ndjson.gz')
+    ok(sorted(si) == ['3830000000015'] and sorted(gr) == ['5200000000017'] and gr['5200000000017'][4] == 'γάλα, αλάτι' and sorted(tr) == ['8690000000011'] and sorted(pl) == ['5900000000000'],
+       'v2.59: Slovenia, Greece (Greek letters kept), Turkey (en:turkiye), Poland each in their own file')
+    ok(sorted(us) == ['0631656703405'], 'v2.59: USA: only sports food and supplements (the protein powder), not the cookies (%s)' % sorted(us))
     ok(info['parts']['main']['n'] == 7 and info['parts']['main']['ni'] == 6 and info['parts']['main']['bytes'] > 0 and info['parts']['main']['cosmetic'] == 1, 'pack-info counts (%s)' % info['parts']['main'])
     ok('"bad": 1' in r.stdout, 'a broken line is counted and skipped')
     ok('ODbL' in open(os.path.join(out, 'README.md')).read(), 'README.md names the licence')

@@ -5415,13 +5415,14 @@
   // one store per part ("main" = AT, BG, RO, SK; "de" = Germany, optional). Lookup order: your own products -> pack -> online.
   // v2.44: more countries (hu, cz, hr, it); one switch per part; the parts you switched on update by themselves once a week.
   const PACK_BASE = 'https://raw.githubusercontent.com/harisonbd/label-check/pack/';
-  const PACK_PARTS = ['main', 'de', 'hu', 'cz', 'hr', 'it'];
+  // v2.59 (user 29 Nov): Slovenia, Serbia, Greece, Poland, Switzerland, Turkey + USA (only sports food and supplements)
+  const PACK_PARTS = ['main', 'de', 'hu', 'cz', 'hr', 'it', 'si', 'rs', 'gr', 'pl', 'ch', 'tr', 'us'];
   let packDbP = null, packInfoCache = null, packBusy = null, packMetaCache = null;
   function packDb() {
     if (!packDbP) {
       packDbP = new Promise((res, rej) => {
         if (!('indexedDB' in window)) { rej(new Error('no indexedDB')); return; }
-        const rq = indexedDB.open('lc-pack', 2);   // v2.44: version 2 adds the stores of the new countries; the data of version 1 stays
+        const rq = indexedDB.open('lc-pack', 3);   // v2.44: version 2 adds the stores of the new countries; v2.59: version 3 (7 more); old data stays
         rq.onupgradeneeded = () => { const db = rq.result; for (const p of PACK_PARTS.concat('meta')) if (!db.objectStoreNames.contains(p)) db.createObjectStore(p); };
         rq.onsuccess = () => res(rq.result);
         rq.onerror = () => rej(rq.error);

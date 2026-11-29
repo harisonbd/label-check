@@ -7,7 +7,8 @@ Input: the CSV exports (gzip, tab separated, UTF-8), see https://world.openfoodf
 Output (in out/):
     pack-main.ndjson.gz  products sold in Austria, Bulgaria, Romania or Slovakia (with and without ingredients)
     pack-de.ndjson.gz    products sold in Germany and not in the main pack (only those with ingredients, to keep it small)
-    pack-hu/cz/hr/it.ndjson.gz  the same for Hungary, Czechia, Croatia, Italy (v2.44). A product sold in two of these countries is
+    pack-hu/cz/hr/it.ndjson.gz  the same for Hungary, Czechia, Croatia, Italy (v2.44); v2.59: si/rs/gr/pl/ch/tr (Slovenia, Serbia,
+                         Greece, Poland, Switzerland, Turkey) and us (USA, only sports food and supplements). A product sold in two of these countries is
                          in both files, so each country file is complete without the others.
     pack-info.json       date, file sizes and counts (the app reads this first)
     README.md            source and licence (ODbL)
@@ -23,7 +24,13 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 MAIN = {'en:austria', 'en:bulgaria', 'en:romania', 'en:slovakia'}
 # v2.44: one file per extra country (only products with ingredients, and not those already in the main pack)
-EXTRA = {'de': {'en:germany'}, 'hu': {'en:hungary'}, 'cz': {'en:czech-republic', 'en:czechia'}, 'hr': {'en:croatia'}, 'it': {'en:italy'}}
+EXTRA = {'de': {'en:germany'}, 'hu': {'en:hungary'}, 'cz': {'en:czech-republic', 'en:czechia'}, 'hr': {'en:croatia'}, 'it': {'en:italy'},
+         # v2.59 (user 29 Nov): more countries; the USA only for sports food and supplements (all US food = about 460,000 products)
+         'si': {'en:slovenia'}, 'rs': {'en:serbia'}, 'gr': {'en:greece'}, 'pl': {'en:poland'}, 'ch': {'en:switzerland'},
+         'tr': {'en:turkey', 'en:turkiye'}, 'us': {'en:united-states'}}
+# a part with a category list keeps only products in one of these categories (categories_tags has the parent categories too)
+ONLY_CATS = {'us': {'en:dietary-supplements', 'en:bodybuilding-supplements', 'en:protein-powders', 'en:protein-bars',
+                    'en:sports-nutrition', 'en:protein-shakes'}}
 MAX_INGR = 3000
 CODE_RE = re.compile(r'^\d{8,14}$')
 TAG_RE = re.compile(r'en:([a-z0-9-]+)')
@@ -110,7 +117,9 @@ def read_export(path, kind, packs, stats):
                 continue
             countries = set(TAG_RE.findall(get(row, 'countries')))
             countries = {'en:' + x for x in countries}
-            parts = ['main'] if countries & MAIN else [p for p, tags_ in EXTRA.items() if tags_ & countries]
+            cats = set(get(row, 'cats').split(','))
+            parts = ['main'] if countries & MAIN else [p for p, tags_ in EXTRA.items()
+                                                       if tags_ & countries and (p not in ONLY_CATS or ONLY_CATS[p] & cats)]
             if not parts:
                 continue
             code = get(row, 'code').strip()
