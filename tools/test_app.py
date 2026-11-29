@@ -42,6 +42,9 @@ def serve():
 # v2.29: products with categories and the search answer ("Instead" from the same category)
 ALT_SEARCHES = []
 ALT_FAIL = {'n': 0}   # the next n searches answer 503, like Open Food Facts under load
+NAME_SEARCH = {'fail': 0, 'calls': []}   # v2.53: name search (cgi/search.pl); 'fail' = the next n answers are 503
+NAME_PRODUCTS = [{'code': '7622210951724', 'product_name': 'Milka Daim', 'brands': 'Milka', 'ingredients_text': 'Zucker, Kakaobutter, Magermilchpulver, Weizenmehl'},
+                 {'code': '7622300441937', 'product_name': 'Haselnuss', 'brands': 'Milka', 'ingredients_text': 'Zucker, Haselnüsse, Kakaobutter'}]
 def alt_prod(code, name, text, cats, extra=None):
     d = {'code': code, 'product_name': name, 'brands': 'Example', 'ingredients_text': text, 'categories_tags': cats}
     d.update(extra or {}); return d
@@ -58,6 +61,17 @@ ALT_PRODUCTS = {
 }
 def fake_api(route):
     url = route.request.url
+    if '/cgi/search.pl' in url:
+        from urllib.parse import urlparse, parse_qs
+        q = (parse_qs(urlparse(url).query).get('search_terms') or [''])[0].lower()
+        NAME_SEARCH['calls'].append((urlparse(url).hostname, q))
+        if NAME_SEARCH['fail'] > 0:
+            NAME_SEARCH['fail'] -= 1
+            route.fulfill(status=503, content_type='text/html', body='<h1>Page temporarily unavailable</h1>')
+            return
+        hits = [p for p in NAME_PRODUCTS if all(w in (p['brands'] + ' ' + p['product_name']).lower() for w in q.split())] if 'openfoodfacts' in url else []
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'count': len(hits), 'page': 1, 'page_size': 10, 'products': hits}))
+        return
     if '/api/v2/search' in url:
         from urllib.parse import urlparse, parse_qs
         q = parse_qs(urlparse(url).query)
@@ -299,9 +313,10 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB')
     pg.click('#topSearch')
     pg.fill('#searchInput', 'magne'); pg.wait_for_timeout(400)
-    first = pg.inner_text('#searchList li:first-child')
-    ok('MLO Magne Amino Armour' in first and 'Our list' in first and 'Avoid' in first, 'search "magne" shows our product first, Avoid')
-    pg.click('#searchList li:first-child .row-btn')
+    first = pg.inner_text('#searchList li:has(.row-btn) >> nth=0')
+    ok('Magne Amino Armour' in first and 'MLO' in first and 'Our list' in first and 'Avoid' in first and pg.inner_text('#searchList li >> nth=0') == 'PRODUCTS',
+       'search "magne" shows our product first, under "Products", Avoid (v2.53 layout)')
+    pg.click('#searchList li:has(.row-btn) >> nth=0 >> .row-btn')
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(word(pg) == 'Avoid', 'MLO: Avoid (E171)')
     open_details(pg)
@@ -562,7 +577,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.52' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.53' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1050,7 +1065,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v70')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v71')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1598,7 +1613,7 @@ with sync_playwright() as p:
     # A real update: serve a copy of the app, change its sw.js (as a push does), ask the browser to check.
     import shutil, tempfile
     tmp = tempfile.mkdtemp()
-    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'app.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
+    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'barcode.js', 'app.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
     shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(tmp, 'data'))
     class Quiet2(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args): pass
@@ -1612,16 +1627,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v70'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v71'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v70' not in keys: break
+        if 'label-check-v71' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v70' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v71' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2205,6 +2220,102 @@ with sync_playwright() as p:
        'Settings: privacy text; the owner line stays hidden until name and place are filled in; photo credit CC BY-SA')
     swsrc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sw.js'), encoding='utf-8').read()
     ok('20 * 1024 * 1024' in swsrc and "/^image\\//.test(file.type" in swsrc, 'shared files: only images up to 20 MB are kept')
+    ctx.close()
+
+    # ---- v2.53: own barcode reader + search by name (user 28 Nov: "1 and 3") ----
+    print('v2.53: own barcode reader when the browser has none')
+    import io as _io, tempfile as _tf
+    from PIL import Image as _Im, ImageDraw as _Dr
+    import numpy as _np
+    _L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+    _R = [''.join('1' if c == '0' else '0' for c in x) for x in _L]; _G = [x[::-1] for x in _R]
+    _F = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
+    bc_code = '4006381333931'
+    bits = '101' + ''.join((_L if _F[int(bc_code[0])][i] == 'L' else _G)[int(bc_code[1 + i])] for i in range(6)) + '01010' + ''.join(_R[int(c)] for c in bc_code[7:]) + '101'
+    base_im = _Im.new('RGB', (640, 480), (205, 205, 200)); dr = _Dr.Draw(base_im); mod = 4; x0 = (640 - 95 * mod) // 2
+    dr.rectangle([x0 - 40, 120, x0 + 95 * mod + 40, 360], fill=(235, 235, 230))
+    for i, bit in enumerate(bits):
+        if bit == '1': dr.rectangle([x0 + i * mod, 140, x0 + i * mod + mod - 1, 340], fill=(30, 30, 30))
+    mj = os.path.join(_tf.mkdtemp(), 'code.mjpeg'); buf = b''
+    for i in range(30):
+        fr = _Im.fromarray(_np.clip(_np.asarray(base_im).astype(float) + _np.random.randn(480, 640, 3) * 4, 0, 255).astype('uint8')); bb = _io.BytesIO(); fr.save(bb, 'JPEG', quality=80); buf += bb.getvalue()
+    open(mj, 'wb').write(buf)
+    def bc_api(route):
+        if '/product/' + bc_code in route.request.url and 'openfoodfacts' in route.request.url:
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'product_name': 'Test Sticks', 'brands': 'Example', 'ingredients_text': 'Wheat flour, salt, palm oil'}}))
+        else: fake_api(route)
+    bcm = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + mj]))
+    for init, what in (("delete window.BarcodeDetector;", 'no built-in reader (iPhone Safari, Firefox)'),
+                       ("window.BarcodeDetector = class { static async getSupportedFormats() { return []; } async detect() { return []; } };", 'a built-in reader without product codes')):
+        ctx = bcm.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', permissions=['camera'])
+        ctx.add_init_script(init)
+        ctx.route('https://world.openfoodfacts.org/**', bc_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.goto(base); pg.evaluate('LC.dbReady'); pg.click('#cardScan')
+        try: pg.wait_for_function("() => LC.state.current && LC.state.current.p && LC.state.current.p.code === '%s'" % bc_code, timeout=20000); got = True
+        except Exception: got = False
+        ok(got and 'Test Sticks' in pg.inner_text('#answer') and pg.is_hidden('#video'),
+           '%s: the camera reads the barcode with the app\'s own reader and opens the product; the camera stops' % what)
+        ctx.close()
+    bcm.close()
+
+    print('v2.53: search by name (our list, saved, offline pack, online)')
+    ctx, pg = new_page(b, base, 'en-GB', dark=True, width=390)
+    files = pack_files(); pack_route(ctx, files)
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    open_card(pg, 'packCard'); pg.wait_for_function("() => document.getElementById('packState-main').textContent.includes('MB')")
+    pg.click('#packSw-main'); pg.wait_for_function("() => document.getElementById('packState-main').textContent.includes('products')", timeout=15000)
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+    ok(pg.is_visible('#codeLink') and pg.is_visible('#nameLink') and pg.inner_text('#nameLink') == 'Search by name', 'start screen: "Type the barcode numbers" and "Search by name"')
+    pg.click('#nameLink'); pg.wait_for_timeout(200)
+    ok(pg.is_visible('#searchPanel') and pg.inner_text('#searchPanel h2') == 'Search' and pg.evaluate("document.activeElement.id") == 'searchInput', '"Search by name" opens the search with the cursor in the box')
+    pg.fill('#searchInput', 'geflügel'); pg.wait_for_selector('#searchList li:has-text("Bio Geflügelwurst")', timeout=8000)
+    row = pg.inner_text('#searchList li:has-text("Bio Geflügelwurst")')
+    ok('Offline pack' in row and 'Example' in row and pg.inner_text('#searchList li.sechead >> nth=0') == 'PRODUCTS', 'offline pack product found by a part of its name, with brand and source (%s)' % row.replace('\n', ' | '))
+    pg.fill('#searchInput', 'лютеница тест'); pg.wait_for_selector('#searchList li:has-text("Лютеница Тест")', timeout=5000)
+    ok(pg.locator('#searchList li:has(.row-btn):has-text("Лютеница Тест")').count() == 1, 'Bulgarian name, two words')
+    pg.fill('#searchInput', 'only name'); pg.wait_for_timeout(500)
+    pg.fill('#searchInput', 'само име'); pg.wait_for_selector('#searchList li:has-text("Само име")', timeout=5000)
+    ok('No ingredients yet' in pg.inner_text('#searchList li:has-text("Само име")'), 'a pack product without ingredients says so')
+    pg.fill('#searchInput', 'geflügel'); pg.wait_for_selector('#searchList li:has-text("Bio Geflügelwurst")', timeout=5000)
+    pg.click('#searchList li:has-text("Bio Geflügelwurst") .row-btn'); pg.wait_for_timeout(600)
+    ok(pg.evaluate("LC.state.current.p.code") == '9001234500003' and pg.is_visible('#resBack'), 'a tap opens the product (from the pack)')
+    pg.go_back(); pg.wait_for_timeout(400)
+    ok(pg.is_visible('#searchPanel') and pg.input_value('#searchInput') == 'geflügel', 'Back returns to the search with the same words')
+    pg.fill('#searchInput', 'milka'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#searchList li.onlinerow') and NAME_SEARCH['calls'] == [], 'typing does not search online; a "Search online" button is there')
+    pg.press('#searchInput', 'Enter'); pg.wait_for_selector('#searchList li.online', timeout=8000)
+    on = pg.inner_text('#searchList li.online')
+    ok('Milka Daim' in on and 'Open Food Facts' in on and sorted(h for h, q in NAME_SEARCH['calls']) == ['world.openbeautyfacts.org', 'world.openfoodfacts.org'],
+       'Enter searches online: Open Food Facts and Open Beauty Facts, once each (%s)' % on.replace('\n', ' | '))
+    pg.click('#searchList li.online li:has-text("Milka Daim") .row-btn'); pg.wait_for_timeout(600)
+    ok(pg.evaluate("LC.state.current.p.code") == '7622210951724' and pg.evaluate("!!LC.state.products['7622210951724']"), 'an online result opens and is saved on the phone')
+    pg.go_back(); pg.wait_for_timeout(300)
+    pg.fill('#searchInput', 'daim'); pg.wait_for_selector('#searchList li:has-text("Milka Daim")', timeout=5000)
+    ok('Saved' in pg.inner_text('#searchList li:has-text("Milka Daim") >> nth=0'), 'next time it is found offline as "Saved"')
+    NAME_SEARCH['fail'] = 4; NAME_SEARCH['calls'].clear()
+    pg.fill('#searchInput', 'milka haselnuss'); pg.press('#searchInput', 'Enter')
+    pg.wait_for_selector('#searchList li[role=alert]', timeout=12000)
+    ok('did not answer' in pg.inner_text('#searchList li[role=alert]') and len(NAME_SEARCH['calls']) == 4, 'online search busy twice: one try again by itself, then a clear message (%d calls)' % len(NAME_SEARCH['calls']))
+    NAME_SEARCH['fail'] = 0
+    pg.click('#searchList li[role=alert] button'); pg.wait_for_selector('#searchList li.online li:has-text("Haselnuss")', timeout=8000)
+    ok(True, '"Try again" brings the results')
+    pg.fill('#searchInput', '4006381333931'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#searchList li >> nth=0') == 'Look up barcode 4006381333931', 'digits in the search: "Look up barcode …" on top')
+    pg.fill('#searchInput', 'phenoxyethanol'); pg.wait_for_timeout(500)
+    lis = pg.evaluate("[...document.querySelectorAll('#searchList > li')].map(l => l.className + ':' + l.innerText)")
+    ok(lis and 'Phenoxyethanol' in lis[0] and lis[-1].startswith('onlinerow:') and not any(x.startswith('sechead') for x in lis),
+       'no product with that name: the ingredients come first (no headings), "Search online" at the end (%s)' % [x[:30] for x in lis])
+    pg.fill('#searchInput', 'milka'); pg.wait_for_timeout(500)
+    ok('INGREDIENTS AND E-NUMBERS' in pg.inner_text('#searchList') and 'Milk Amino Acids' in pg.inner_text('#searchList'), 'products and ingredients together: each under its own heading')
+    ctx.close()
+    ctx, pg = new_page(b, base, 'bg-BG', width=320)
+    ok(pg.is_visible('#codeLink') and pg.is_visible('#nameLink') and '·' not in pg.inner_text('#scanner .codelink') and no_side_scroll(pg),
+       'BG 320 px: both links fit, no loose dot, no sideways scroll')
+    pg.click('#codeLink'); pg.fill('#codeInput', '4006381333931'); pg.press('#codeInput', 'Enter'); pg.wait_for_selector('#nfSearchRow:not([hidden])', timeout=8000)
+    ok(pg.inner_text('#nfSearch') == 'Търси по име', 'not found: "Търси по име" under the barcode message')
+    pg.click('#nfSearch'); pg.wait_for_timeout(200)
+    ok(pg.is_visible('#searchPanel') and pg.inner_text('#searchPanel h2') == 'Търсене', 'it opens the search')
     ctx.close()
 
     # ---- v2.41: Profile tab (user 27 Nov: allergens and things to avoid, "like seed oils, gluten", easy to open) ----

@@ -239,10 +239,6 @@
     const o = OWN.find(x => ownCode(x) === code);
     return o ? ownProduct(o) : null;
   }
-  function ownSearch(q) {
-    const nq = LCDB.norm(q);
-    return OWN.filter(o => LCDB.norm([o.brand, o.name].join(' ')).includes(nq)).map(ownProduct);
-  }
   // A saved product; for products from our list, the newest copy of the list.
   function productBy(code) {
     const p = state.products[code];
@@ -1773,6 +1769,7 @@
     showStatus(t('status.notFound', { code }));
     openLabel({ code }, true);
     renderPick(code);
+    $('nfSearchRow').hidden = false;   // v2.53
     window.scrollTo({ top: 0 });
   }
 
@@ -2517,6 +2514,7 @@
     $('searchInput').value = pickFor.from;
     renderSearch();
     $('searchInput').focus();
+    packNames().catch(() => {});   // v2.53: ready before the first letters
   }
   // Only cosmetic names. A food additive name in another language leads to its cosmetic name
   // ("Bienenwachs" = E901, whose English name "beeswax" is the cosmetic name BEESWAX).
@@ -2634,6 +2632,7 @@
     showPanel('labelPanel');
     pickCode = null;
     $('pickBox').hidden = true;
+    $('nfSearchRow').hidden = true;
     setLabelTitle();
     if (keep) $('status').hidden = false;
     if (!history.state || history.state.view !== 'label') pushState({ tab: 'scan', view: 'label' });
@@ -2824,6 +2823,7 @@
     if (!history.state || history.state.view !== 'search') pushState({ tab: 'scan', view: 'search' });
     renderSearch();
     $('searchInput').focus();
+    packNames().catch(() => {});   // v2.53: ready before the first letters
   }
 
   // One result -> the same row the result screen uses, with your settings applied.
@@ -2847,9 +2847,7 @@
     if (q.length < 2) { info.textContent = t('search.hint'); list.replaceChildren(); return; }
     const hits = LCDB.search(q, 30);
     const rows = (pickFor ? pickHits(hits) : hits).map(h => { const r = searchRow(h); if (r) r.hitName = h.name; return r; }).filter(Boolean);
-    const own = pickFor ? [] : ownSearch(q);
-    info.textContent = rows.length || own.length ? '' : t('search.none');
-    list.replaceChildren(...own.map(ownRow), ...rows.map(r => {
+    const ingr = rows.map(r => {
       const chip = chipOf(r);
       const kind = t(r.kind === 'cosmetic' ? 'search.kindCosShort' : 'search.kindFoodShort');
       const detail = r.kind === 'food' && r.additives && r.additives[0] ? (r.additives[0].classes || []).join(', ') : whyOf(r);
@@ -2862,7 +2860,200 @@
             el('strong', { text: r.label }),
             el('span', { class: 'why', text: why })),
           icon(ICON.chev, 'chev')));
-    }));
+    });
+    if (pickFor) {
+      info.textContent = rows.length ? '' : t('search.none');
+      list.replaceChildren(...ingr);
+      return;
+    }
+    // v2.53: products by name: our list + saved products + the offline pack; online after "Search"
+    const prods = productHits(q);
+    const code = q.replace(/\s/g, '');
+    const items = [];
+    if (/^\d{8,14}$/.test(code)) items.push(el('li', {}, el('button', { class: 'row-btn', type: 'button', onclick: () => lookup(code) },
+      el('span', { class: 'dot g-grey', 'aria-hidden': 'true' }), el('span', { class: 'main' }, el('strong', { text: t('search.code', { code }) })), icon(ICON.chev, 'chev'))));
+    if (prods.length || prodState.prep) {
+      items.push(el('li', { class: 'sechead', text: t('search.products') }));
+      const shown = prodState.more ? prods.slice(0, 30) : prods.slice(0, 6);
+      items.push(...shown.map(prodRow));
+      if (prods.length > shown.length) items.push(el('li', { class: 'morerow' }, el('button', { class: 'linkbtn', type: 'button', text: t('search.more', { n: prods.length - shown.length }), onclick: () => { prodState.more = true; renderSearch(); } })));
+      if (prodState.prep) items.push(el('li', { class: 'note', text: t('search.prep') }));
+    }
+    if (prods.length || prodState.prep || online.q === q) {
+      items.push(onlineBlock(q));
+      if (ingr.length) items.push(el('li', { class: 'sechead', text: t('search.ingr') }), ...ingr);
+    } else {                                                            // only ingredients (e.g. "E 250"): they come first
+      items.push(...ingr);
+      if (nameWords(q).some(w => /\p{L}{3}/u.test(w))) items.push(onlineBlock(q));   // no online product search for "E 250"
+    }
+    info.textContent = prods.length || rows.length || online.q === q ? '' : t('search.none');
+    list.replaceChildren(...items);
+  }
+
+  // ---------- v2.53: products by name ----------
+  // Offline: our list, saved products and the offline pack (a name index is made once per pack update
+  // and kept with the pack). Online: Open Food Facts + Open Beauty Facts, only when you tap Search
+  // (their search allows about 10 searches a minute).
+  const prodState = { q: null, pack: [], busy: false, prep: false, more: false };
+  let online = { q: null, state: '', rows: [] };
+  const nameWords = q => LCDB.norm(q).split(' ').filter(w => w.length >= 2 || /\d/.test(w));
+  function productHits(q) {
+    const words = nameWords(q);
+    if (!words.length) return [];
+    if (prodState.q !== q) { prodState.q = q; prodState.pack = []; prodState.more = false; findInPack(q, words); }
+    const seen = new Set(), out = [];
+    const add = (p, where) => {
+      if (!p || !p.code || seen.has(p.code)) return;
+      const txt = ' ' + LCDB.norm([p.brand, p.name].join(' '));
+      if (!words.every(w => txt.includes(w))) return;
+      seen.add(p.code);
+      out.push({ p, where, starts: words.filter(w => txt.includes(' ' + w)).length });
+    };
+    OWN.forEach(o => add(ownProduct(o), 'own'));
+    Object.values(state.products).forEach(p => add(applyName(Object.assign({}, p)), 'saved'));
+    const local = out.sort((a, b) => b.starts - a.starts);
+    return local.concat(prodState.pack.filter(x => !seen.has(x.p.code)));
+  }
+  async function findInPack(q, words) {
+    let idx;
+    try {
+      const timer = setTimeout(() => { if (prodState.q === q && !nameIdx) { prodState.prep = true; renderSearch(); } }, 300);
+      idx = await packNames();
+      clearTimeout(timer);
+    } catch (e) { idx = []; }
+    const was = prodState.prep;
+    prodState.prep = false;
+    if (prodState.q !== q) return;
+    const hits = searchNames(idx, words, 30);
+    let found = [];
+    if (hits.length) {
+      try {
+        const meta = await packMeta(), db = await packDb(), tx = db.transaction([...new Set(hits.map(h => h.part))]);
+        found = (await Promise.all(hits.map(async h => {
+          const rec = await idbReq(tx.objectStore(h.part).get(h.code));
+          return rec ? { p: packProduct(h.code, rec, meta[h.part] && meta[h.part].date), where: 'pack' } : null;
+        }))).filter(Boolean);
+      } catch (e) { found = []; }
+    }
+    if (prodState.q !== q) return;
+    prodState.pack = found;
+    if (found.length || was) renderSearch();
+  }
+  let nameIdx = null, nameIdxP = null;
+  function packNames() {
+    if (!nameIdxP) nameIdxP = loadNames().finally(() => { nameIdxP = null; });
+    return nameIdxP;
+  }
+  async function loadNames() {
+    const meta = await packMeta(), parts = PACK_PARTS.filter(p => meta[p]);
+    if (!parts.length) return [];
+    const stamp = parts.map(p => p + ':' + meta[p].date + ':' + (meta[p].n || '')).join(',');
+    if (nameIdx && nameIdx.stamp === stamp) return nameIdx.parts;
+    const db = await packDb();
+    let saved = null;
+    try { saved = await idbReq(db.transaction('meta').objectStore('meta').get('names')); } catch (e) { /* none yet */ }
+    let list = saved && saved.stamp === stamp ? saved.parts : null;
+    if (!list) {
+      list = [];
+      for (const part of parts) list.push({ part, hay: await buildNames(db, part) });
+      try { db.transaction('meta', 'readwrite').objectStore('meta').put({ stamp, parts: list }, 'names'); } catch (e) { /* kept in memory only */ }
+    }
+    list = list.map(x => ({ part: x.part, hay: x.hay, starts: lineStarts(x.hay) }));
+    nameIdx = { stamp, parts: list };
+    return list;
+  }
+  // One line per product: code, "+" (has ingredients) or "-", then brand + name in search form.
+  async function buildNames(db, part) {
+    const out = [], N = 5000;
+    let last = null;
+    for (;;) {
+      const st = db.transaction(part).objectStore(part), range = last === null ? null : IDBKeyRange.lowerBound(last, true);
+      const [keys, vals] = await Promise.all([idbReq(st.getAllKeys(range, N)), idbReq(st.getAll(range, N))]);
+      for (let i = 0; i < keys.length; i++) {
+        const r = vals[i];
+        if (!r || !r[1]) continue;
+        const txt = LCDB.norm((r[2] || '') + ' ' + r[1]);
+        if (txt) out.push(keys[i] + (r[3] ? '+' : '-') + txt);
+      }
+      if (keys.length < N) break;
+      last = keys[keys.length - 1];
+    }
+    return '\n' + out.join('\n') + '\n';
+  }
+  function lineStarts(h) {
+    const a = [];
+    for (let i = h.indexOf('\n'); i >= 0; i = h.indexOf('\n', i + 1)) a.push(i);
+    return Int32Array.from(a);
+  }
+  function searchNames(list, words, max) {
+    const anchor = words.reduce((a, b) => (b.length > a.length ? b : a), '');
+    const out = [];
+    for (const x of list) {
+      const h = x.hay, st = x.starts;
+      for (let pos = h.indexOf(anchor); pos >= 0 && out.length < 400;) {
+        let lo = 0, hi = st.length - 1;
+        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (st[mid] < pos) lo = mid; else hi = mid - 1; }
+        const a = st[lo] + 1, b = st[lo + 1], line = h.slice(a, b), m = line.search(/[+-]/);
+        const txt = ' ' + line.slice(m + 1);
+        if (m > 0 && pos > a + m && words.every(w => txt.includes(w))) {
+          const score = words.filter(w => txt.includes(' ' + w)).length * 2 + (line[m] === '+' ? 3 : 0) - txt.length / 200;
+          out.push({ code: line.slice(0, m), part: x.part, score });
+        }
+        pos = h.indexOf(anchor, b);
+      }
+    }
+    return out.sort((p, q) => q.score - p.score).slice(0, max);
+  }
+  function prodRow(x) {
+    const p = x.p, has = !!(p.ingredientsText || (p.texts && p.texts.length));
+    const v = has ? analyze(p).verdict : 'unknown';
+    const where = x.where === 'own' ? t('src.ownShort') : x.where === 'saved' ? t('pick.saved') : x.where === 'pack' ? t('search.pack') : t(p.source === 'obf' ? 'src.obf' : 'src.off');
+    const open = () => {
+      if (x.where === 'online') { saveProduct(p); showProduct(p); }
+      else if (x.where === 'own' || !isBarcode(p.code)) showProduct(x.where === 'own' ? p : (productBy(p.code) || p));
+      else lookup(p.code);
+    };
+    return el('li', { class: x.where === 'own' ? 'own' : null },
+      el('button', { class: 'row-btn', type: 'button', onclick: open },
+        el('span', { class: 'dot ' + VERDICT_DOT[v], 'aria-hidden': 'true' }),
+        el('span', { class: 'main' },
+          el('strong', { text: p.name || p.brand || t('ph.unnamed') }),
+          el('span', { class: 'why', text: [brandOf(p), where, has ? t('v.' + v) : t('search.noText')].filter(Boolean).join(' · ') })),
+        icon(ICON.chev, 'chev')));
+  }
+  // The brand, unless the name already says it ("Milka Haselnuss" by Milka).
+  const brandOf = p => (p.name && p.brand && !LCDB.norm(p.name).includes(LCDB.norm(p.brand).split(' ')[0]) ? p.brand : '');
+  function onlineBlock(q) {
+    if (online.q !== q) {
+      return el('li', { class: 'onlinerow' }, el('button', { class: 'btn btn-ghost', type: 'button', text: t('search.online', { q }), onclick: () => searchOnline(q) }));
+    }
+    if (online.state === 'busy') return el('li', { class: 'note', role: 'status', text: t('search.onlineBusy') });
+    if (online.state === 'fail') return el('li', { class: 'note', role: 'alert' }, t('search.onlineFail') + ' ',
+      el('button', { class: 'linkbtn', type: 'button', text: t('search.again'), onclick: () => searchOnline(q) }));
+    const rows = online.rows.slice(0, 12);
+    return el('li', { class: 'online' },
+      el('ul', { class: 'rows' }, el('li', { class: 'sechead', text: t('search.onlineHead') }),
+        rows.length ? rows.map(p => prodRow({ p, where: 'online' })) : el('li', { class: 'note', text: t('search.onlineNone') })));
+  }
+  async function searchOnline(q) {
+    online = { q, state: 'busy', rows: [] };
+    renderSearch();
+    const url = base => base + '/cgi/search.pl?search_terms=' + encodeURIComponent(q) + '&search_simple=1&action=process&json=1&page_size=10&fields=' + FIELDS;
+    const one = async (kind, base) => {
+      for (let i = 0; ; i++) {
+        try {
+          const d = await fetchJson(url(base), 12000);
+          return (d.products || []).filter(p => p && p.code).map(p => fromApi(p, kind, base, String(p.code)));
+        } catch (e) { if (i) throw e; await new Promise(r => setTimeout(r, 1500)); }   // their search often says "busy" once
+      }
+    };
+    const res = await Promise.allSettled([one('food', OFF), one('cosmetic', OBF)]);
+    if (online.q !== q) return;
+    const ok = res.filter(r => r.status === 'fulfilled').map(r => r.value);
+    const words = nameWords(q), nameOk = p => { const txt = LCDB.norm([p.brand, p.name].join(' ')); return words.every(w => txt.includes(w)); };
+    const all = ok.flat().filter(p => p.name || p.brand);
+    online = { q, state: ok.length ? 'done' : 'fail', rows: all.filter(nameOk).concat(all.filter(p => !nameOk(p))) };
+    if (document.getElementById('searchInput').value.trim() === q) renderSearch();
   }
 
   // A product from our list, on top of the search results.
@@ -4103,20 +4294,26 @@
   let stream = null, detector = null, scanTimer = null;
 
   async function startCamera() {
-    if (!('BarcodeDetector' in window)) {
+    // v2.53: browsers without a built-in barcode reader (iPhone Safari, Firefox, phones without it)
+    // use the app's own reader (barcode.js). It reads EAN-13, EAN-8, UPC-A and UPC-E, also offline.
+    const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+    let own = !('BarcodeDetector' in window), formats = wanted;
+    if (!own) {
+      try {
+        const supported = await BarcodeDetector.getSupportedFormats();
+        formats = wanted.filter(f => supported.includes(f));
+        if (!formats.length) own = true;
+      } catch (e) { /* use the default list */ }
+    }
+    if (own && !window.LCBarcode) {
       toast(t('toast.noBarcodeApi'));
       showCodeForm(true);
       return;
     }
     try {
-      const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
-      let formats = wanted;
-      try {
-        const supported = await BarcodeDetector.getSupportedFormats();
-        formats = wanted.filter(f => supported.includes(f));
-      } catch (e) { /* use the default list */ }
-      detector = new BarcodeDetector({ formats: formats.length ? formats : wanted });
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      detector = own ? LCBarcode.detector() : new BarcodeDetector({ formats });
+      const video = own ? { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: { ideal: 'environment' } };
+      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     } catch (e) {
       stopCamera();
       toast(e && e.name === 'NotAllowedError' ? t('toast.camBlocked') : t('toast.camFail'));
@@ -4937,6 +5134,8 @@
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
     $('topSearch').addEventListener('click', () => { stopCamera(); if (currentTab !== 'scan') go('scan'); openSearch(); });
     $('codeLink').addEventListener('click', () => showCodeForm(true));
+    $('nameLink').addEventListener('click', () => { stopCamera(); openSearch(); });   // v2.53
+    $('nfSearch').addEventListener('click', () => openSearch());
     $('codeClose').addEventListener('click', closeCodeForm);
     $('againPhoto').addEventListener('click', () => { prevPart = null; openCam(); });
     $('secondPhoto').addEventListener('click', () => secondPhoto(null));
@@ -4983,6 +5182,7 @@
     ['langSelect', 'themeSelect', 'bigSwitch'].forEach(id => $(id).addEventListener('change', () => setTimeout(renderListCards, 0)));
     $('typePhoto').addEventListener('click', () => openLabel(typeFor));
     $('searchInput').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderSearch, 120); });
+    $('searchInput').addEventListener('keydown', e => { const q = $('searchInput').value.trim(); if (e.key === 'Enter' && q.length >= 2 && !pickFor) { e.preventDefault(); clearTimeout(searchTimer); searchOnline(q); } });   // v2.53
     $('manualForm').addEventListener('submit', e => {
       e.preventDefault();
       stopCamera();

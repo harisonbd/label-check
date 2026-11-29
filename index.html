@@ -22,7 +22,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.52</span></h1>
+    <h1>Label Check <span class="ver">v2.53</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -65,7 +65,7 @@
           <button class="btn btn-ghost vf-stop" id="stopCam" type="button" hidden data-t="cam.stop">Stop camera</button>
         </div>
 
-        <p class="codelink"><button class="linkbtn" id="codeLink" type="button" aria-expanded="false" aria-controls="manualForm" data-t="manual.link">Type the barcode numbers</button></p>
+        <p class="codelink"><button class="linkbtn" id="codeLink" type="button" aria-expanded="false" aria-controls="manualForm" data-t="manual.link">Type the barcode numbers</button><button class="linkbtn" id="nameLink" type="button" data-t="search.byName">Search by name</button></p>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
           <button class="codeclose" id="codeClose" type="button" data-t-aria="manual.close" aria-label="Close">✕</button>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
@@ -96,6 +96,7 @@
       <section id="labelPanel" class="panel" hidden>
         <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
         <section class="pick" id="pickBox" hidden></section>
+        <p class="codelink nfsearch" id="nfSearchRow" hidden><button class="linkbtn" id="nfSearch" type="button" data-t="search.byName">Search by name</button></p>
         <h2 id="labelTitle">Read a label</h2>
         <p class="lead" id="labelLead"></p>
         <div id="photoStart">
@@ -242,7 +243,7 @@
       <!-- Find one ingredient (offline) -->
       <section id="searchPanel" class="panel" hidden>
         <button class="iconbtn panel-back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span data-t="d.back">Back</span></button>
-        <h2 data-t="search.title">Find one ingredient</h2>
+        <h2 data-t="search.title">Search</h2>
         <p class="lead" data-t="search.lead"></p>
         <label class="sr-only" for="searchInput" data-t="search.title"></label>
         <input id="searchInput" type="search" data-t-ph="search.ph" autocomplete="off" enterkeyhint="search">
@@ -500,6 +501,7 @@
   </section>
   <script src="i18n.js"></script>
   <script src="db.js"></script>
+  <script src="barcode.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
