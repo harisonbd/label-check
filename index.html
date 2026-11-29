@@ -22,7 +22,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.55</span></h1>
+    <h1>Label Check <span class="ver">v2.56</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -327,6 +327,7 @@
           <div id="ghOn" hidden>
             <div class="ghok"><b id="ghOkTitle"></b><small id="ghOkSub"></small></div>
             <p class="ghwarn" id="ghErr" role="alert" hidden></p>
+            <p class="ghwarn" id="ghClassic" hidden data-t="gh.classic">This is an old-style key: it can open all your repositories. Better: a fine-grained key (github_pat_…) for this one repository only, with an end date.</p>
             <p class="minor" data-t="gh.auto">It runs by itself: at most once a day, only after a change.</p>
             <div class="ghbtns"><button class="btn btn-ghost" id="ghNow" type="button" data-t="gh.now">Back up now</button><button class="btn btn-ghost" id="ghRestore" type="button" data-t="gh.restore">Restore from the backup</button><button class="linkbtn" id="ghOff" type="button" data-t="gh.off">Turn off</button></div>
           </div>

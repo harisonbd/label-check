@@ -2,7 +2,8 @@
 import gzip, json, os, subprocess, sys, tempfile
 HEAD = ['code', 'url', 'creator', 'created_t', 'product_name', 'abbreviated_product_name', 'generic_name', 'quantity', 'brands', 'brands_tags',
         'categories', 'categories_tags', 'countries', 'countries_tags', 'countries_en', 'ingredients_text', 'ingredients_tags', 'allergens', 'allergens_en',
-        'traces', 'traces_tags', 'traces_en', 'additives_n', 'additives', 'additives_tags', 'additives_en', 'main_category']
+        'traces', 'traces_tags', 'traces_en', 'additives_n', 'additives', 'additives_tags', 'additives_en', 'main_category',
+        'energy-kj_100g', 'energy-kcal_100g', 'energy_100g', 'fat_100g', 'saturated-fat_100g', 'carbohydrates_100g', 'sugars_100g', 'proteins_100g', 'salt_100g']
 def row(**k):
     return '\t'.join(k.get(h, '') for h in HEAD)
 fails = []
@@ -16,6 +17,11 @@ with tempfile.TemporaryDirectory() as d:
             ingredients_text='Weizenmehl, Zucker,\n Palmfett, Emulgator: Lecithine (Soja)', allergens='en:gluten,en:soybeans', traces_tags='en:milk,en:nuts',
             additives_tags='en:e322,en:e322i'),
         row(code='3800123456789', product_name='Лютеница', countries_tags='en:bulgaria'),                                  # name only
+        # v2.56: nutrition per 100 g (kcal, or kJ / 4.184; impossible values left out)
+        row(code='9001234567906', product_name='Haferkekse', countries_tags='en:austria', ingredients_text='Haferflocken, Zucker', **{
+            'energy-kcal_100g': '472', 'fat_100g': '19.50', 'saturated-fat_100g': '9.8', 'carbohydrates_100g': '63.24', 'sugars_100g': '21.4', 'proteins_100g': '8.1', 'salt_100g': '0.625'}),
+        row(code='9001234567913', product_name='Saft', quantity='1,5 l', countries_tags='en:austria', ingredients_text='Apfelsaft', **{
+            'energy-kj_100g': '192', 'carbohydrates_100g': '10.5', 'sugars_100g': '150', 'fat_100g': 'abc'}),
         row(code='4000000000017', product_name='Brot', countries_tags='en:germany', ingredients_text='Roggenmehl, Wasser, Salz'),
         row(code='4000000000024', product_name='Nur Name DE', countries_tags='en:germany'),                               # DE without ingredients: left out
         row(code='12ab', product_name='bad code', countries_tags='en:austria', ingredients_text='x'),
@@ -44,6 +50,11 @@ with tempfile.TemporaryDirectory() as d:
             lines = [json.loads(l) for l in f if l.strip()]
         return lines[0], {x[0]: x for x in lines[1:]}
     hm, main = load('pack-main.ndjson.gz'); hd, de = load('pack-de.ndjson.gz')
+    ok(main['9001234567906'][8] == '472,19.5,9.8,63.2,21.4,8.1,0.63' and main['9001234567913'][8] == '46,,,10.5,,,,ml',
+       'v2.56: nutrition per 100 g at the end; kcal from kJ; impossible (150 g sugar) and non-numbers left out; a drink (1,5 l) gets ",ml" (%s / %s)' % (main['9001234567906'][8], main['9001234567913'][8]))
+    ok(len(main['9001234567890']) == 8 and info['parts']['main']['nn'] == 2, 'no nutrition: no extra field; pack-info counts products with nutrition (%s)' % info['parts']['main'].get('nn'))
+    for c in ('9001234567906', '9001234567913'): del main[c]
+    hm['n'] -= 2
     ok(hm == {'v': 1, 'part': 'main', 'date': '2026-12-02', 'n': 5} and sorted(main) == ['3800123456789', '5940000000001', '8000000000023', '9001234567890', '9008700000000'], 'main pack: AT, BG, RO + the cosmetic (%s)' % sorted(main))
     k = main['9001234567890']
     ok(k == ['9001234567890', 'f', 'Kekse Vollkorn', 'Manner', 'Weizenmehl, Zucker, Palmfett, Emulgator: Lecithine (Soja)', 'gluten,soybeans', 'milk,nuts', 'e322,e322i'], 'record: spaces tidied, first brand, allergens, traces, additives (%s)' % k)
@@ -55,7 +66,7 @@ with tempfile.TemporaryDirectory() as d:
        'v2.44: one file per country; a product sold in IT and DE is in both; AT+IT only in main; no name-only products (%s %s %s %s)' % (sorted(it), sorted(hu), sorted(cz), sorted(hr)))
     ok('8000000000023' in main and sorted(info['parts']) == ['cz', 'de', 'hr', 'hu', 'it', 'main'] and info['parts']['it']['file'] == 'pack-it.ndjson.gz',
        'v2.44: pack-info.json lists all 6 parts (%s)' % sorted(info['parts']))
-    ok(info['parts']['main']['n'] == 5 and info['parts']['main']['ni'] == 4 and info['parts']['main']['bytes'] > 0 and info['parts']['main']['cosmetic'] == 1, 'pack-info counts (%s)' % info['parts']['main'])
+    ok(info['parts']['main']['n'] == 7 and info['parts']['main']['ni'] == 6 and info['parts']['main']['bytes'] > 0 and info['parts']['main']['cosmetic'] == 1, 'pack-info counts (%s)' % info['parts']['main'])
     ok('"bad": 1' in r.stdout, 'a broken line is counted and skipped')
     ok('ODbL' in open(os.path.join(out, 'README.md')).read(), 'README.md names the licence')
 print('ALL PASSED' if not fails else '%d FAILED' % len(fails))

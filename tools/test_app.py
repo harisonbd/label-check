@@ -176,9 +176,9 @@ def pack_files(date='2026-12-03'):
         body = json.dumps({'v': 1, 'part': part, 'date': date, 'n': len(recs)}) + '\n' + ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in recs)
         return _gz.compress(body.encode('utf-8'))
     main = [['0123456789012', 'f', 'UPC product', 'Ex', 'water, sugar'],
-            ['3800000000017', 'f', 'Лютеница Тест', 'Тест', 'печени чушки, домати, пшенично брашно, сол', 'gluten'],
+            ['3800000000017', 'f', 'Лютеница Тест', 'Тест', 'печени чушки, домати, пшенично брашно, сол', 'gluten', '', '', '112,3.5,1.2,0.5,0.2,19.8,2.1'],   # v2.56: nutrition
             ['3800000000024', 'f', 'Само име'],
-            ['9001234500003', 'f', 'Bio Geflügelwurst', 'Example', 'Putenfleisch 92 %, Wasser, Meersalz'],
+            ['9001234500003', 'f', 'Bio Geflügelwurst', 'Example', 'Putenfleisch 92 %, Wasser, Meersalz', '', '', '', '200,12,4,1,1,20,2'],   # v2.56: the online copy has no nutrition
             ['9008700000000', 'c', 'Duschgel Test', 'Ex', 'Aqua, Sodium Laureth Sulfate, Parfum, Limonene', '', '', '']]
     de = [['4000000000017', 'f', 'Brot', 'Bäcker', 'Roggenmehl, Wasser, Salz']]
     files = {'pack-main.ndjson.gz': nd('main', main), 'pack-de.ndjson.gz': nd('de', de)}
@@ -577,7 +577,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.55' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.56' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1066,7 +1066,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v73')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v74')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1628,16 +1628,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v73'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v74'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v73' not in keys: break
+        if 'label-check-v74' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v73' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v74' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2223,13 +2223,55 @@ with sync_playwright() as p:
     ok('20 * 1024 * 1024' in swsrc and "/^image\\//.test(file.type" in swsrc, 'shared files: only images up to 20 MB are kept')
     ctx.close()
 
+    # ---- v2.56: fixes from the fresh review (user 29 Nov: all four groups) ----
+    print('v2.56: review fixes (camera, long names, search codes, drinks, test hook)')
+    CAM_INIT = """window.__streams = [];
+      const _gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async c => { await new Promise(r => setTimeout(r, 300)); const st = await _gum(c); window.__streams.push(st); return st; };
+      window.__live = () => window.__streams.reduce((n, st) => n + st.getTracks().filter(t => t.readyState === 'live').length, 0);"""
+    bcam = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    for case in ('double', 'leave'):
+        ctx = bcam.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', permissions=['camera'])
+        ctx.add_init_script(CAM_INIT); ctx.route('https://**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        if case == 'double':
+            pg.click('#cardScan'); pg.click('#cardScan', force=True); pg.wait_for_timeout(1200)
+            one = pg.evaluate('window.__streams.length'); pg.click('#stopCam'); pg.wait_for_timeout(400)
+            ok(one == 1 and pg.evaluate('window.__live()') == 0, 'two quick taps on "Barcode" open one camera; Stop turns it off (%d opened)' % one)
+        else:
+            pg.click('#cardScan'); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(1200)
+            ok(pg.evaluate('window.__live()') == 0, '"Barcode" then "Profile" at once: no camera stays on in the background')
+            pg.click('.tabbar button[data-go=scan]'); pg.click('#cardScan'); pg.wait_for_timeout(1200)
+            ok(pg.evaluate('window.__live()') == 1 and pg.is_visible('#stopCam'), 'after that the camera still starts normally')
+        ctx.close()
+    bcam.close()
+    ctx, pg = new_page(b, base, 'en-GB', width=360)
+    pg.evaluate("""() => { LC.state.products['4006381333931'] = { code: '4006381333931', kind: 'food', source: 'off', name: 'Superlongproductnamewithoutanyspaces' + 'x'.repeat(40),
+        brand: 'Brandnamewithoutspaces'.repeat(3), ingredientsText: 'sugar, water', texts: ['sugar, water'], tags: [], allergens: [], traces: [], analysis: [] }; }""")
+    pg.click('#topSearch'); pg.fill('#searchInput', 'superlong'); pg.wait_for_timeout(500)
+    ok(pg.locator('#searchList li:has(.row-btn)').count() == 1 and no_side_scroll(pg), 'a very long name without spaces breaks inside the row (no sideways scroll)')
+    NAME_PRODUCTS.extend([{'code': '__proto__', 'product_name': 'Milka Bad', 'brands': 'Milka', 'ingredients_text': 'x'}, {'code': 'abc123', 'product_name': 'Milka Bad Two', 'brands': 'Milka', 'ingredients_text': 'x'}])
+    pg.fill('#searchInput', 'milka bad'); pg.press('#searchInput', 'Enter'); pg.wait_for_selector('#searchList li.online', timeout=8000)
+    ok('Milka Bad' not in pg.inner_text('#searchList') and pg.evaluate("Object.keys(LC.state.products).every(k => /^\\d{8,14}$/.test(k))"),
+       'online results without a real barcode are left out ("__proto__", "abc123")')
+    del NAME_PRODUCTS[-2:]; NAME_SEARCH['calls'].clear()
+    ctx.close()
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block')
+    ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); localStorage.setItem('lc.setupDone', 'true')")
+    ctx.route('https://**', fake_api)
+    pg = ctx.new_page(); pg.goto(base); pg.wait_for_selector('#cardScan'); pg.wait_for_timeout(800)
+    ok(pg.evaluate("typeof window.LC") == 'undefined' and pg.is_visible('#cardScan'), 'on a real phone (no test robot) there is no test hook; the app works')
+    ctx.close()
+
     # ---- v2.54: kcal, carbs, sugars, salt (user 29 Nov: "Yes, build it") ----
     print('v2.54: nutrition table per 100 g')
     NUT = {'4006381333931': {'product_name': 'Haferkekse', 'brands': 'Example', 'ingredients_text': 'Haferflocken 45%, Weizenmehl, Zucker, Butter 12%, Salz',
                              'nutriments': {'energy-kcal_100g': 472, 'fat_100g': 19.5, 'saturated-fat_100g': 9.8, 'carbohydrates_100g': 63.24, 'sugars_100g': 21.4, 'proteins_100g': 8.1, 'salt_100g': 0.625}},
            '4000417025005': {'product_name': 'Saft', 'brands': 'Example', 'ingredients_text': 'Apfelsaft',
                              'nutriments': {'energy-kj_100g': 192, 'carbohydrates_100g': 10.5, 'sugars_100g': 10.1, 'fat_100g': '', 'proteins_100g': None}},
-           '4000417025012': {'product_name': 'Wasser', 'brands': 'Example', 'ingredients_text': 'Mineralwasser', 'nutriments': {'salt_100g': 0.02}}}
+           '4000417025012': {'product_name': 'Wasser', 'brands': 'Example', 'ingredients_text': 'Mineralwasser', 'nutriments': {'salt_100g': 0.02}},
+           '4000417025029': {'product_name': 'Cola', 'brands': 'Example', 'quantity': '1,5 l', 'ingredients_text': 'Wasser, Zucker',
+                             'nutriments': {'energy-kcal_100g': 42, 'carbohydrates_100g': 10.6, 'sugars_100g': 10.6, 'fat_100g': 310}}}
     def nut_api(route):
         for c, prod in NUT.items():
             if '/product/' + c in route.request.url and 'openfoodfacts' in route.request.url:
@@ -2261,6 +2303,10 @@ with sync_playwright() as p:
     type_code(pg, '4000417025005'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
     pg.click('#nutHead'); nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
     ok('Energy\n46 kcal' in nb and 'Carbs\n10.5 g\nsugars 10.1 g' in nb and 'Fat' not in nb and 'Protein' not in nb, 'only kJ given: kcal from kJ (192 / 4.184 = 46); empty fat/protein left out (%s)' % nb.replace('\n', ' | '))
+    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '4000417025012'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
+    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '4000417025029'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
+    nh = pg.inner_text('#nutHead').replace('\u00a0', ' '); pg.click('#nutHead'); nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
+    ok('100 ml: 42 kcal' in nh and 'Fat' not in nb and 'Carbs\n10.6 g' in nb, 'v2.56: a drink (1,5 l) says "100 ml"; an impossible value (fat 310 g) is left out (%s)' % nh.replace('\n', ' | '))
     pg.click('.tabbar button[data-go=scan]'); type_code(pg, '4000417025012'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
     pg.click('#nutHead'); ok(pg.locator('.nutcell').count() == 1 and 'Salt\n0.02 g' in pg.inner_text('.nutbox').replace(' ', ' '), 'only salt: just the salt cell')
     ctx.close()
@@ -2323,8 +2369,18 @@ with sync_playwright() as p:
     pg.fill('#searchInput', 'geflügel'); pg.wait_for_selector('#searchList li:has-text("Bio Geflügelwurst")', timeout=5000)
     pg.click('#searchList li:has-text("Bio Geflügelwurst") .row-btn'); pg.wait_for_timeout(600)
     ok(pg.evaluate("LC.state.current.p.code") == '9001234500003' and pg.is_visible('#resBack'), 'a tap opens the product (from the pack)')
+    pg.wait_for_timeout(800); open_details(pg)
+    ok(pg.locator('#nutHead').count() == 1 and '200 kcal' in pg.inner_text('#nutHead').replace('\u00a0', ' '),
+       'v2.56: the online update has no nutrition: the pack values stay (%s)' % (pg.inner_text('#nutHead').replace('\n', ' | ') if pg.locator('#nutHead').count() else '-'))
     pg.go_back(); pg.wait_for_timeout(400)
     ok(pg.is_visible('#searchPanel') and pg.input_value('#searchInput') == 'geflügel', 'Back returns to the search with the same words')
+    pg.fill('#searchInput', 'лютеница тест'); pg.wait_for_selector('#searchList li:has(.row-btn):has-text("Лютеница Тест")', timeout=5000)
+    pg.click('#searchList li:has(.row-btn):has-text("Лютеница Тест") .row-btn'); pg.wait_for_timeout(600); open_details(pg)
+    nh = pg.inner_text('#nutHead').replace('\u00a0', ' ') if pg.locator('#nutHead').count() else ''
+    if nh: pg.click('#nutHead')
+    nb = pg.inner_text('.nutbox').replace('\u00a0', ' ') if nh else ''
+    ok('112 kcal · protein 19.8 g' in nh and 'Salt\n2.1 g' in nb and 'sugars 0.2 g' in nb, 'v2.56: nutrition comes from the offline pack (%s)' % nh.replace('\n', ' | '))
+    pg.go_back(); pg.wait_for_timeout(400)
     pg.fill('#searchInput', 'milka'); pg.wait_for_timeout(300)
     ok(pg.is_visible('#searchList li.onlinerow') and NAME_SEARCH['calls'] == [], 'typing does not search online; a "Search online" button is there')
     pg.press('#searchInput', 'Enter'); pg.wait_for_selector('#searchList li.online', timeout=8000)
@@ -2357,6 +2413,10 @@ with sync_playwright() as p:
        'BG 320 px: both links fit, no loose dot, no sideways scroll')
     pg.click('#codeLink'); pg.fill('#codeInput', '4006381333931'); pg.press('#codeInput', 'Enter'); pg.wait_for_selector('#nfSearchRow:not([hidden])', timeout=8000)
     ok(pg.inner_text('#nfSearch') == 'Търси по име', 'not found: "Търси по име" under the barcode message')
+    pk = pg.evaluate("""(() => { const li = document.querySelector('#pickBox li'), s = li.querySelector('.nm strong'), b = li.querySelector('button');
+        return { h: Math.round(s.getBoundingClientRect().height), below: b.getBoundingClientRect().top > s.getBoundingClientRect().bottom, wrap: getComputedStyle(document.querySelector('#pickBox h3')).textWrap }; })()""")
+    ok(pk['h'] < 30 and pk['below'] and 'balance' in (pk['wrap'] or '') and '\u00a0е?' in pg.inner_text('#pickBox h3'),
+       'v2.56: 320 px: "Magne Amino Armour" on one line, the button under it; the title keeps "ли е?" together (%s)' % pk)
     pg.click('#nfSearch'); pg.wait_for_timeout(200)
     ok(pg.is_visible('#searchPanel') and pg.inner_text('#searchPanel h2') == 'Търсене', 'it opens the search')
     ctx.close()
@@ -2527,7 +2587,7 @@ with sync_playwright() as p:
         parts = rq.url.split('api.github.com/repos/')[1].split('?')[0].split('/')
         repo, rest = parts[0] + '/' + parts[1], '/'.join(parts[2:])
         if repo not in ('harisonbd/label-check-backup', 'harisonbd/public-one'): route.fulfill(status=404, headers=H, body='{}'); return
-        if not rest: route.fulfill(status=200, headers=H, content_type='application/json', body=json.dumps({'full_name': repo, 'private': repo != 'harisonbd/public-one'})); return
+        if not rest: route.fulfill(status=200, headers=H, content_type='application/json', body=json.dumps({'full_name': repo, 'private': repo != 'harisonbd/public-one' and not GH.get('pub')})); return
         fp = _up.unquote(rest[len('contents/'):])
         if rq.method == 'GET':
             GH['gets'] += 1
@@ -2590,6 +2650,16 @@ with sync_playwright() as p:
     pg.click('#ghNow'); pg.wait_for_timeout(800)
     ok(pg.is_visible('#ghErr') and 'не работи' in pg.inner_text('#ghErr') and 'Не работи' in pg.inner_text('#ghSub'), 'the key ended: the card says what to do (%s)' % pg.inner_text('#ghErr'))
     GH['key'] = KEY
+    # v2.56 (review): the repo is checked before every backup; old-style keys get a warning
+    GH['pub'] = True; n2 = len(GH['puts'])
+    pg.click('#ghNow'); pg.wait_for_timeout(800)
+    ok(len(GH['puts']) == n2 and 'публично' in pg.inner_text('#ghErr'), 'v2.56: the repository was made public later: the next backup stops and says so (nothing sent)')
+    GH['pub'] = False
+    ok(pg.is_hidden('#ghClassic'), 'a fine-grained key: no warning')
+    pg.evaluate("(() => { const g = JSON.parse(localStorage.getItem('lc.gh')); g.token = 'ghp_' + 'a'.repeat(36); localStorage.setItem('lc.gh', JSON.stringify(g)); })()")
+    reload_ready(pg); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200); open_card(pg, 'ghCard')
+    ok(pg.is_visible('#ghClassic') and 'стар вид' in pg.inner_text('#ghClassic'), 'v2.56: an old-style key (ghp_) keeps working but the card warns: it opens all repositories')
+    pg.evaluate("(() => { const g = JSON.parse(localStorage.getItem('lc.gh')); g.token = '%s'; localStorage.setItem('lc.gh', JSON.stringify(g)); })()" % KEY)
     ok(no_side_scroll(pg), 'no sideways scroll')
     pg.screenshot(path=os.path.join(SHOTS, 'v244-github-bg.png'), full_page=True)
     ctx.close()

@@ -12,7 +12,7 @@
     'image_front_small_url', 'image_small_url',
     'ingredients_text', 'ingredients_text_de', 'ingredients_text_en', 'ingredients_text_bg',
     'ingredients_tags', 'additives_tags', 'allergens_tags', 'traces_tags', 'ingredients_analysis_tags',
-    'nutriscore_grade', 'nova_group', 'last_modified_t', 'nutriments', 'categories_tags'
+    'nutriscore_grade', 'nova_group', 'last_modified_t', 'nutriments', 'categories_tags', 'quantity'
   ].join(',');
   const CACHE_DAYS = 7;
   const MAX_PRODUCTS = 1000;     // v2.28 (was 300)
@@ -774,7 +774,7 @@
       analysis: p.ingredients_analysis_tags || [],
       nutriscore: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : null,
       nova: p.nova_group || null,
-      nut: kind === 'food' ? nutOf(p.nutriments) : null,
+      nut: kind === 'food' ? nutOf(p.nutriments, isLiquid(p.quantity, p.categories_tags)) : null,
       cats: catsOf(p.categories_tags),
       updated: p.last_modified_t ? p.last_modified_t * 1000 : null,
       fetchedAt: Date.now(),
@@ -790,14 +790,25 @@
 
   // Per 100 g (only when Open Food Facts has them): energy (kcal), fat, saturated fat, carbohydrates, sugars,
   // protein, salt (v2.54: kcal, carbs, sugar and salt added).
-  function nutOf(n) {
+  // v2.56 (review): values that cannot be (more than 100 g in 100 g, more than 1000 kcal) are left out;
+  // drinks (sold in ml / l) are per 100 ml.
+  function nutOf(n, liquid) {
     if (!n || typeof n !== 'object') return null;
-    const num = (k, d = 10) => { const v = Number(n[k]); return n[k] !== '' && n[k] !== null && n[k] !== undefined && isFinite(v) && v >= 0 ? Math.round(v * d) / d : null; };
-    let kcal = num('energy-kcal_100g');
-    if (kcal === null && num('energy-kj_100g') !== null) kcal = num('energy-kj_100g') / 4.184;
+    const num = (k, d = 10, most = 100) => { const v = Number(n[k]); return n[k] !== '' && n[k] !== null && n[k] !== undefined && isFinite(v) && v >= 0 && v <= most ? Math.round(v * d) / d : null; };
+    let kcal = num('energy-kcal_100g', 10, 1000);
+    if (kcal === null && num('energy-kj_100g', 10, 4200) !== null) kcal = num('energy-kj_100g', 10, 4200) / 4.184;
     const o = { kcal: kcal === null ? null : Math.round(kcal), fat: num('fat_100g'), sat: num('saturated-fat_100g'), carb: num('carbohydrates_100g'),
       sugar: num('sugars_100g'), prot: num('proteins_100g'), salt: num('salt_100g', 100) };
-    return Object.values(o).every(v => v === null) ? null : o;
+    if (Object.values(o).every(v => v === null)) return null;
+    if (liquid) o.ml = true;
+    return o;
+  }
+  // Sold in ml / cl / l (or a drinks category when the amount is not known).
+  function isLiquid(quantity, cats) {
+    const q = String(quantity || '');
+    if (/\d\s*(?:ml|cl|dl|l|ltr|liter|litre|мл|л)(?!\p{L})/iu.test(q)) return true;
+    if (/\d\s*(?:g|kg|gr|гр|г|кг)(?!\p{L})/iu.test(q)) return false;
+    return (Array.isArray(cats) ? cats : []).some(c => /^en:(?:beverages|drinks|waters|juices|sodas|soft-drinks|plant-based-beverages)$/.test(c));
   }
 
   // Asks both databases at the same time. Returns a product, null (not found) or throws (no connection).
@@ -1660,7 +1671,7 @@
     ].filter(Boolean);
     if (!cells.length) return null;
     const open = !!(state.open && state.open.nut);
-    const desc = t('nut.perS') + ' ' + [has(n.kcal) ? f(n.kcal) + '\u00a0kcal' : null, has(n.prot) ? t('nut.protS', { g: f(n.prot) }) : null].filter(Boolean).join(' · ');
+    const desc = t(n.ml ? 'nut.perMl' : 'nut.perS') + ' ' + [has(n.kcal) ? f(n.kcal) + '\u00a0kcal' : null, has(n.prot) ? t('nut.protS', { g: f(n.prot) }) : null].filter(Boolean).join(' · ');
     const body = el('div', { class: 'nutbox', id: 'nutBody', hidden: !open }, el('dl', { class: 'nutgrid' }, ...cells));
     const head = el('button', { class: 'grp-head', id: 'nutHead', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'nutBody',
       onclick: () => {
@@ -3068,7 +3079,7 @@
       for (let i = 0; ; i++) {
         try {
           const d = await fetchJson(url(base), 12000);
-          return (d.products || []).filter(p => p && p.code).map(p => fromApi(p, kind, base, String(p.code)));
+          return (d.products || []).filter(p => p && isBarcode(String(p.code))).map(p => fromApi(p, kind, base, String(p.code)));   // v2.56 (review): real barcodes only
         } catch (e) { if (i) throw e; await new Promise(r => setTimeout(r, 1500)); }   // their search often says "busy" once
       }
     };
@@ -4317,8 +4328,17 @@
 
   // ---------- Camera ----------
   let stream = null, detector = null, scanTimer = null;
-
+  // v2.56 (review): one camera at a time. camGen changes on every stop, so a start that is still waiting for the
+  // camera knows it was cancelled (Stop, other tab, app in the background) and closes the camera it got.
+  let camGen = 0, camStarting = false;
   async function startCamera() {
+    if (stream || camStarting) return;                                   // a second quick tap does nothing
+    camStarting = true;
+    const gen = ++camGen;
+    try { await openCamera(gen); } finally { if (gen === camGen) camStarting = false; }
+  }
+  const camCancelled = gen => gen !== camGen || currentTab !== 'scan' || document.hidden;
+  async function openCamera(gen) {
     // v2.53: browsers without a built-in barcode reader (iPhone Safari, Firefox, phones without it)
     // use the app's own reader (barcode.js). It reads EAN-13, EAN-8, UPC-A and UPC-E, also offline.
     const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
@@ -4329,21 +4349,26 @@
         formats = wanted.filter(f => supported.includes(f));
         if (!formats.length) own = true;
       } catch (e) { /* use the default list */ }
+      if (camCancelled(gen)) return;
     }
     if (own && !window.LCBarcode) {
       toast(t('toast.noBarcodeApi'));
       showCodeForm(true);
       return;
     }
+    let got;
     try {
-      detector = own ? LCBarcode.detector() : new BarcodeDetector({ formats });
       const video = own ? { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: { ideal: 'environment' } };
-      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      got = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     } catch (e) {
+      if (camCancelled(gen)) return;
       stopCamera();
       toast(e && e.name === 'NotAllowedError' ? t('toast.camBlocked') : t('toast.camFail'));
       return;
     }
+    if (camCancelled(gen)) { got.getTracks().forEach(tr2 => tr2.stop()); return; }   // stopped or left while the camera opened
+    stream = got;
+    detector = own ? LCBarcode.detector() : new BarcodeDetector({ formats });
     const v = $('video');
     v.srcObject = stream;
     v.hidden = false;
@@ -4390,6 +4415,7 @@
   }
 
   function stopCamera() {
+    camGen++; camStarting = false;                                       // cancels a start that is still waiting
     if (camOpen || camStream) closeCam(true);
     clearTimeout(scanTimer);
     if (stream) stream.getTracks().forEach(tr2 => tr2.stop());
@@ -4886,6 +4912,7 @@
   }
   function ghText(e) {
     const st = e && e.status;
+    if (e && e.gh === 'public') return t('gh.public');
     return st === 401 ? t('gh.e401') : st === 403 || st === 404 ? t('gh.e403') : st === 422 || st === 409 ? t('gh.eBusy') : t('gh.eNet');
   }
   const frontCodes = () => [...frontUrls.keys()].filter(c => state.products[c]);
@@ -4896,6 +4923,10 @@
     ghBusy = true; renderGh();
     g.tried = Date.now(); store.set('gh', g);
     try {
+      // v2.56 (review): the repo must still be private before every backup (someone may have made it public)
+      const ri = await ghFetch(g, '');
+      if (!ri.ok) throw ghErr(ri);
+      if ((await ri.json()).private !== true) { const e = new Error(t('gh.public')); e.gh = 'public'; throw e; }
       const data = backupData(); data.frontCodes = frontCodes();
       const text = JSON.stringify(data, null, 1), h = await hashOf(JSON.stringify(Object.assign({}, data, { exportedAt: '' })));
       g.photos = g.photos || {};
@@ -4978,6 +5009,7 @@
         if (!confirm(t('gh.askReplace'))) return;
       }
       $('ghToken').value = ''; ghSave(g);
+      if (/^ghp_/.test(token)) toast(t('gh.classic'));
       await ghBackup(true, true);
     } catch (e) {
       say(e && e.status ? 'gh.noRepo' : 'gh.eNetKey');
@@ -5022,6 +5054,7 @@
     $('ghOkTitle').textContent = t('gh.on', { repo: g.repo });
     $('ghOkSub').textContent = g.ok ? t('gh.onSub', { when: fmtWhen(g.ok), n: g.n || 0, p: g.np || 0 }) : t('gh.subWait');
     $('ghErr').hidden = !g.err; $('ghErr').textContent = g.err ? g.err.text : '';
+    $('ghClassic').hidden = !/^ghp_/.test(g.token || '');                // v2.56 (review): an old-style key opens all repos
     $('ghNow').disabled = $('ghRestore').disabled = ghBusy;
   }
 
@@ -5349,6 +5382,16 @@
     return null;
   }
   // [kind, name, brand, ingredients, allergens, traces, additives] -> the same shape as a product from the online database
+  // v2.56: the pack's nutrition field "kcal,fat,saturated,carbohydrates,sugars,protein,salt[,ml]" (per 100 g or ml, empty = unknown).
+  function nutFromPack(f) {
+    if (typeof f !== 'string' || !f) return null;
+    const v = f.split(',').map(x => (x === '' ? null : Number(x)));
+    const o = { kcal: v[0], fat: v[1], sat: v[2], carb: v[3], sugar: v[4], prot: v[5], salt: v[6] };
+    for (const k in o) if (o[k] === undefined || (o[k] !== null && !(isFinite(o[k]) && o[k] >= 0 && o[k] <= (k === 'kcal' ? 1000 : 100)))) o[k] = null;
+    if (!Object.values(o).some(x => x !== null)) return null;
+    if (f.split(',')[7] === 'ml') o.ml = true;                          // a drink: per 100 ml
+    return o;
+  }
   function packProduct(code, r, date) {
     const kind = r[0] === 'c' ? 'cosmetic' : 'food', text = r[3] || '';
     const list = (s, pre) => String(s || '').split(',').filter(Boolean).map(x => pre + x);
@@ -5357,7 +5400,7 @@
       name: r[1] || '', brand: r[2] || '', image: '',
       ingredientsText: text, texts: text ? [text] : [],
       tags: list(r[6], 'en:'), allergens: list(r[4], 'en:'), traces: list(r[5], 'en:'), analysis: [],
-      nutriscore: null, nova: null, nut: null, updated: null, fetchedAt: Date.now(),
+      nutriscore: null, nova: null, nut: nutFromPack(r[7]), updated: null, fetchedAt: Date.now(),
       url: (kind === 'food' ? OFF : OBF) + '/product/' + code
     };
   }
@@ -5367,8 +5410,9 @@
     fetchProduct(code).then(p => {
       if (!p) return;
       const before = state.products[code];
-      saveProduct(p);
       const cur = state.current && state.current.p;
+      if (!p.nut && cur && cur.code === code && cur.nut) p.nut = cur.nut;   // v2.56: keep the pack's nutrition when the online copy has none
+      saveProduct(p);
       if (!cur || cur.code !== code || $('result').hidden) return;
       if (before && p.ingredientsText === before.ingredientsText && p.kind === before.kind && (!p.nut || before.nut)) return;   // same answer: no jump on the screen (v2.54: unless nutrition came)
       const a = renderResult(p, t('status.updated'));
@@ -5806,8 +5850,9 @@
     else if (goTo === 'scan') startCamera();
   }
 
-  // Small test hook (used only by automated checks).
-  window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
+  // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
+  if (navigator.webdriver) window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     buildReport, tsvPieces, listPieces, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();

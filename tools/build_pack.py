@@ -12,10 +12,14 @@ Output (in out/):
     pack-info.json       date, file sizes and counts (the app reads this first)
     README.md            source and licence (ODbL)
 File format: line 1 = {"v":1,"part":...,"date":...,"n":...}; every other line = one product:
-    [code, kind ("f" food / "c" cosmetic), name, brand, ingredients, allergens, traces, additives]
+    [code, kind ("f" food / "c" cosmetic), name, brand, ingredients, allergens, traces, additives, nutrition]
     allergens / traces = tag ids without "en:" (milk,gluten), additives = e-numbers (e330,e322). Empty fields at the end are left out.
+    nutrition (v2.56) = per 100 g "kcal,fat,saturated,carbohydrates,sugars,protein,salt", empty where unknown (472,19.5,9.8,63.2,21.4,8.1,0.62);
+    drinks (sold in ml / l) get ",ml" at the end: the values are per 100 ml.
+    Older app versions ignore it.
 """
 import csv, gzip, io, json, os, re, sys, time
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 MAIN = {'en:austria', 'en:bulgaria', 'en:romania', 'en:slovakia'}
 # v2.44: one file per extra country (only products with ingredients, and not those already in the main pack)
@@ -42,6 +46,45 @@ def tags(value, rx=TAG_RE):
     return ','.join(seen)
 
 
+def num(value, most, places):
+    """A number from the export, rounded; '' when empty, not a number or impossible (more than `most`)."""
+    try:
+        v = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return ''
+    if not v.is_finite() or v < 0 or v > most:
+        return ''
+    r = v.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)    # half up, like Math.round in the app
+    return format(r, 'f').rstrip('0').rstrip('.') if places else format(r, 'f')
+
+
+def nutrition(get):
+    """v2.56: "kcal,fat,saturated,carbohydrates,sugars,protein,salt" per 100 g; '' when nothing is known."""
+    kcal = num(get('kcal'), 1000, 0)
+    if kcal == '':
+        kj = num(get('kj'), 4200, 1)
+        kcal = format((Decimal(kj) / Decimal('4.184')).quantize(Decimal(1), rounding=ROUND_HALF_UP), 'f') if kj != '' else ''
+    vals = [kcal, num(get('fat'), 100, 1), num(get('sat'), 100, 1), num(get('carb'), 100, 1), num(get('sugar'), 100, 1),
+            num(get('prot'), 100, 1), num(get('salt'), 100, 2)]
+    if not any(vals):
+        return ''
+    return ','.join(vals) + (',ml' if liquid(get('quantity'), get('cats')) else '')
+
+
+LIQUID = re.compile(r'\d\s*(?:ml|cl|dl|l|ltr|liter|litre|мл|л)(?![^\W\d_])', re.I)
+SOLID = re.compile(r'\d\s*(?:g|kg|gr|гр|г|кг)(?![^\W\d_])', re.I)
+DRINK_CATS = {'en:beverages', 'en:drinks', 'en:waters', 'en:juices', 'en:sodas', 'en:soft-drinks', 'en:plant-based-beverages'}
+
+
+def liquid(quantity, cats):
+    """v2.56: sold in ml / cl / l (or a drinks category when the amount is not known): nutrition is per 100 ml."""
+    if LIQUID.search(quantity or ''):
+        return True
+    if SOLID.search(quantity or ''):
+        return False
+    return bool(DRINK_CATS & set((cats or '').split(',')))
+
+
 def read_export(path, kind, packs, stats):
     csv.field_size_limit(1 << 30)
     with gzip.open(path, 'rt', encoding='utf-8', errors='replace', newline='') as f:
@@ -50,7 +93,11 @@ def read_export(path, kind, packs, stats):
         c = {k: col(header, *v) for k, v in {
             'code': ('code',), 'name': ('product_name',), 'generic': ('generic_name',), 'brand': ('brands',),
             'countries': ('countries_tags', 'countries'), 'ingr': ('ingredients_text',),
-            'allergens': ('allergens_tags', 'allergens'), 'traces': ('traces_tags', 'traces'), 'additives': ('additives_tags', 'additives')}.items()}
+            'allergens': ('allergens_tags', 'allergens'), 'traces': ('traces_tags', 'traces'), 'additives': ('additives_tags', 'additives'),
+            # v2.56: nutrition per 100 g
+            'kcal': ('energy-kcal_100g',), 'kj': ('energy-kj_100g', 'energy_100g'), 'fat': ('fat_100g',), 'sat': ('saturated-fat_100g',),
+            'carb': ('carbohydrates_100g',), 'sugar': ('sugars_100g',), 'prot': ('proteins_100g',), 'salt': ('salt_100g',),
+            'quantity': ('quantity',), 'cats': ('categories_tags',)}.items()}
         missing = [k for k in ('code', 'countries', 'ingr') if c[k] is None]
         if missing:
             sys.exit('%s: columns missing: %s\nHeader: %s' % (path, missing, header))
@@ -76,7 +123,8 @@ def read_export(path, kind, packs, stats):
             if not ingr and not name:
                 continue
             rec = [code, kind, name, get(row, 'brand').split(',')[0].strip()[:60], ingr,
-                   tags(get(row, 'allergens')), tags(get(row, 'traces')), tags(get(row, 'additives'), E_RE)]
+                   tags(get(row, 'allergens')), tags(get(row, 'traces')), tags(get(row, 'additives'), E_RE),
+                   nutrition(lambda k: get(row, k)) if kind == 'f' else '']
             while rec and rec[-1] == '':
                 rec.pop()
             for part in parts:
@@ -112,6 +160,7 @@ def main():
             for r in recs:
                 f.write(json.dumps(r, ensure_ascii=False, separators=(',', ':')) + '\n')
         info['parts'][part] = {'file': fn, 'bytes': os.path.getsize(path), 'n': len(recs), 'ni': sum(1 for r in recs if len(r) > 4 and r[4]),
+                               'nn': sum(1 for r in recs if len(r) > 8 and r[8]),
                                'cosmetic': sum(1 for r in recs if r[1] == 'c')}
     with open(os.path.join(out, 'pack-info.json'), 'w', encoding='utf-8') as f:
         json.dump(info, f, ensure_ascii=False, indent=1)

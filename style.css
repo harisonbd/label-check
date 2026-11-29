@@ -218,16 +218,16 @@ label.btn { margin: 0; font-weight: 650; }
 
 /* Barcode not found: "Is it one you checked before?" */
 .pick { background: var(--card); border-radius: 14px; padding: 12px 14px; margin: 0 0 18px; border: 2px solid var(--accent); }
-.pick h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.pick h3 { margin: 0 0 2px; font-size: 1.05rem; text-wrap: balance; }   /* v2.56: no lone last word ("ли е?") */
 .pick .sub { margin: 0 0 6px; color: var(--muted); font-size: 0.9rem; }
 .pick ul { list-style: none; margin: 0; padding: 0; }
-.pick li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.pick li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .pick li:first-child { border-top: 0; }
-.pick .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-.pick .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pick .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; margin-top: 6px; }   /* next to the name */
+.pick .nm { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }   /* v2.56: narrower than 180 px -> the button goes under the name */
 .pick .nm strong { display: block; }
 .pick .nm small { color: var(--muted); }
-.pick .btn { min-height: 40px; padding: 6px 14px; flex: none; }
+.pick .btn { min-height: 40px; padding: 6px 14px; flex: none; margin-left: auto; align-self: center; }
 .pick .more { margin-top: 6px; }
 .pick input[type="search"] { width: 100%; margin: 4px 0 6px; }
 .pick .none { margin: 6px 0 2px; }
@@ -553,7 +553,7 @@ details.fold input[type="search"] { margin: 6px 0 10px; }
 .row-btn .chev { margin-top: 0; }
 /* The tag floats right inside the text column: a long name moves under the tag instead of breaking mid-word. */
 .row-btn .main > .chip { float: right; margin: 1px 0 4px 8px; }
-.row-btn .main > strong { overflow-wrap: normal; }
+.row-btn .main > strong, .row-btn .main > .why { overflow-wrap: break-word; }   /* v2.56 (review): a very long name breaks instead of pushing the page sideways */
 .chip { flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
 .chip.g-red { background: color-mix(in srgb, var(--red) var(--tint), var(--card)); color: var(--red-ink); }
 .chip.g-orange { background: color-mix(in srgb, var(--orange) var(--tint), var(--card)); color: var(--orange-ink); }
