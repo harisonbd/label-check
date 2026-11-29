@@ -577,7 +577,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.53' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.54' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -648,7 +648,8 @@ with sync_playwright() as p:
     ok(pg.inner_text('#answer .qalt') .startswith('Вместо това:') and 'Овесени ядки' in pg.inner_text('#answer .qalt'), '"Вместо това" shows the saved green food product')
     pg.screenshot(path=os.path.join(SHOTS, 'v28-orange-bg.png'))
     open_details(pg)
-    ok(pg.inner_text('.nutline') == 'На 100 г: мазнини 24 г (наситени 9,5 г) · белтъчини 13 г', 'fat + protein line from Open Food Facts (%s)' % pg.inner_text('.nutline'))
+    nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
+    ok('На 100 г' in nb and 'Мазнини\n24 г\nнаситени 9,5 г' in nb and 'Белтъчини\n13 г' in nb and 'Енергия' not in nb, 'fat + protein from Open Food Facts, in the v2.54 table; no empty cells (%s)' % nb.replace('\n', ' | '))
     rename(pg, 'Моят колбас')
     pg.evaluate("LC.lookup('9001234567890', true)"); pg.wait_for_timeout(500); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(pg.inner_text('#nameBtn') == 'Моят колбас', 'your name wins over the Open Food Facts name after a new lookup')
@@ -1065,7 +1066,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v71')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v72')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1627,16 +1628,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v71'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v72'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v71' not in keys: break
+        if 'label-check-v72' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v71' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v72' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2220,6 +2221,43 @@ with sync_playwright() as p:
        'Settings: privacy text; the owner line stays hidden until name and place are filled in; photo credit CC BY-SA')
     swsrc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sw.js'), encoding='utf-8').read()
     ok('20 * 1024 * 1024' in swsrc and "/^image\\//.test(file.type" in swsrc, 'shared files: only images up to 20 MB are kept')
+    ctx.close()
+
+    # ---- v2.54: kcal, carbs, sugars, salt (user 29 Nov: "Yes, build it") ----
+    print('v2.54: nutrition table per 100 g')
+    NUT = {'4006381333931': {'product_name': 'Haferkekse', 'brands': 'Example', 'ingredients_text': 'Haferflocken 45%, Weizenmehl, Zucker, Butter 12%, Salz',
+                             'nutriments': {'energy-kcal_100g': 472, 'fat_100g': 19.5, 'saturated-fat_100g': 9.8, 'carbohydrates_100g': 63.24, 'sugars_100g': 21.4, 'proteins_100g': 8.1, 'salt_100g': 0.625}},
+           '4000417025005': {'product_name': 'Saft', 'brands': 'Example', 'ingredients_text': 'Apfelsaft',
+                             'nutriments': {'energy-kj_100g': 192, 'carbohydrates_100g': 10.5, 'sugars_100g': 10.1, 'fat_100g': '', 'proteins_100g': None}},
+           '4000417025012': {'product_name': 'Wasser', 'brands': 'Example', 'ingredients_text': 'Mineralwasser', 'nutriments': {'salt_100g': 0.02}}}
+    def nut_api(route):
+        for c, prod in NUT.items():
+            if '/product/' + c in route.request.url and 'openfoodfacts' in route.request.url:
+                route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': prod})); return
+        fake_api(route)
+    for lang, w in (('en-GB', 390), ('de-AT', 320), ('bg-BG', 412)):
+        ctx, pg = new_page(b, base, lang, dark=(lang == 'en-GB'), width=w)
+        ctx.route('https://world.openfoodfacts.org/**', nut_api)
+        type_code(pg, '4006381333931'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
+        nb = pg.inner_text('.nutbox').replace(' ', ' ')
+        cells = pg.evaluate("[...document.querySelectorAll('.nutcell')].map(c => c.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.top)])")
+        if lang == 'en-GB':
+            ok(nb.split('\n')[0] == 'Per 100 g' and 'Energy\n472 kcal' in nb and 'Fat\n19.5 g\nsaturated 9.8 g' in nb and 'Carbs\n63.2 g\nsugars 21.4 g' in nb and 'Protein\n8.1 g' in nb and nb.endswith('Salt\n0.63 g'),
+               'EN: energy, fat (saturated), carbs (sugars), protein, salt (%s)' % nb.replace('\n', ' | '))
+        elif lang == 'de-AT':
+            ok('Energie\n472 kcal' in nb and 'Kohlenhydrate\n63,2 g\nZucker 21,4 g' in nb and 'Salz\n0,63 g' in nb, 'DE: decimal comma, "Zucker" under the carbs')
+        cols, rows = len({c[0] for c in cells}), len({c[1] for c in cells})
+        ok(len(cells) == 5 and (cols, rows) == ((3, 2) if w >= 360 else (2, 3)) and no_side_scroll(pg),
+           '%s %d px: 5 cells in %d columns x %d rows (3 columns on a normal phone, 2 on a narrow one), no sideways scroll' % (lang, w, cols, rows))
+        ok(pg.evaluate("[...document.querySelectorAll('.nutcell dt, .nutcell dd')].every(d => d.scrollWidth <= d.clientWidth + 1 && d.getClientRects().length === 1)"),
+           'no label or value is cut or broken over two lines (a number keeps its unit)')
+        ctx.close()
+    ctx, pg = new_page(b, base, 'en-GB', width=390); ctx.route('https://world.openfoodfacts.org/**', nut_api)
+    type_code(pg, '4000417025005'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
+    nb = pg.inner_text('.nutbox').replace(' ', ' ')
+    ok('Energy\n46 kcal' in nb and 'Carbs\n10.5 g\nsugars 10.1 g' in nb and 'Fat' not in nb and 'Protein' not in nb, 'only kJ given: kcal from kJ (192 / 4.184 = 46); empty fat/protein left out (%s)' % nb.replace('\n', ' | '))
+    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '4000417025012'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
+    ok(pg.locator('.nutcell').count() == 1 and 'Salt\n0.02 g' in pg.inner_text('.nutbox').replace(' ', ' '), 'only salt: just the salt cell')
     ctx.close()
 
     # ---- v2.53: own barcode reader + search by name (user 28 Nov: "1 and 3") ----

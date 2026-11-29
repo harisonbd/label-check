@@ -788,12 +788,16 @@
     return (Array.isArray(tags) ? tags : []).filter(x => typeof x === 'string' && /^en:[a-z0-9-]+$/.test(x)).slice(-8);
   }
 
-  // Fat, saturated fat and protein per 100 g (only when Open Food Facts has them).
+  // Per 100 g (only when Open Food Facts has them): energy (kcal), fat, saturated fat, carbohydrates, sugars,
+  // protein, salt (v2.54: kcal, carbs, sugar and salt added).
   function nutOf(n) {
     if (!n || typeof n !== 'object') return null;
-    const num = k => { const v = Number(n[k]); return n[k] !== '' && n[k] !== null && isFinite(v) ? Math.round(v * 10) / 10 : null; };
-    const o = { fat: num('fat_100g'), sat: num('saturated-fat_100g'), prot: num('proteins_100g') };
-    return o.fat === null && o.prot === null ? null : o;
+    const num = (k, d = 10) => { const v = Number(n[k]); return n[k] !== '' && n[k] !== null && n[k] !== undefined && isFinite(v) && v >= 0 ? Math.round(v * d) / d : null; };
+    let kcal = num('energy-kcal_100g');
+    if (kcal === null && num('energy-kj_100g') !== null) kcal = num('energy-kj_100g') / 4.184;
+    const o = { kcal: kcal === null ? null : Math.round(kcal), fat: num('fat_100g'), sat: num('saturated-fat_100g'), carb: num('carbohydrates_100g'),
+      sugar: num('sugars_100g'), prot: num('proteins_100g'), salt: num('salt_100g', 100) };
+    return Object.values(o).every(v => v === null) ? null : o;
   }
 
   // Asks both databases at the same time. Returns a product, null (not found) or throws (no connection).
@@ -1639,13 +1643,21 @@
     return el('div', {}, chips.length ? el('ul', { class: 'chips' }, chips.map(c => el('li', { text: c }))) : null, allergenLine, nut);
   }
 
-  // "Per 100 g: fat 24 g (saturated 9 g) · protein 13 g"
+  // v2.54: a small table "Per 100 g": Energy · Fat (saturated) · Carbs (sugars) · Protein · Salt.
+  // 3 columns on a normal phone, 2 on a narrow one; a number and its unit never part.
   function nutLine(n) {
+    const has = v => v !== null && v !== undefined;
     const f = x => String(x).replace('.', LANG === 'en' ? '.' : ',');
-    const parts = [];
-    if (n.fat !== null && n.fat !== undefined) parts.push(t('nut.fat', { g: f(n.fat) }) + (n.sat !== null && n.sat !== undefined ? ' ' + t('nut.sat', { g: f(n.sat) }) : ''));
-    if (n.prot !== null && n.prot !== undefined) parts.push(t('nut.prot', { g: f(n.prot) }));
-    return parts.length ? el('p', { class: 'nutline' }, el('strong', { text: t('nut.per') + ' ' }), parts.join(' · ')) : null;
+    const cell = (label, val, sub) => el('div', { class: 'nutcell' }, el('dt', { text: label }), el('dd', { text: val }), sub ? el('dd', { class: 'sub', text: sub }) : null);
+    const cells = [
+      has(n.kcal) ? cell(t('nut.kcalL'), f(n.kcal) + '\u00a0kcal') : null,
+      has(n.fat) ? cell(t('nut.fatL'), t('nut.g', { g: f(n.fat) }), has(n.sat) ? t('nut.satS', { g: f(n.sat) }) : '') : null,
+      has(n.carb) ? cell(t('nut.carbL'), t('nut.g', { g: f(n.carb) }), has(n.sugar) ? t('nut.sugarS', { g: f(n.sugar) }) : '') : null,
+      has(n.prot) ? cell(t('nut.protL'), t('nut.g', { g: f(n.prot) })) : null,
+      has(n.salt) ? cell(t('nut.saltL'), t('nut.g', { g: f(n.salt) })) : null
+    ].filter(Boolean);
+    if (!cells.length) return null;
+    return el('div', { class: 'nutbox' }, el('p', { class: 'nuthead', text: t('nut.per') }), el('dl', { class: 'nutgrid' }, ...cells));
   }
 
   // Only when the EU data is more than 6 months old: one orange line (it changes how far a result can be trusted).
@@ -5345,7 +5357,7 @@
       saveProduct(p);
       const cur = state.current && state.current.p;
       if (!cur || cur.code !== code || $('result').hidden) return;
-      if (before && p.ingredientsText === before.ingredientsText && p.kind === before.kind) return;   // same answer: no jump on the screen
+      if (before && p.ingredientsText === before.ingredientsText && p.kind === before.kind && (!p.nut || before.nut)) return;   // same answer: no jump on the screen (v2.54: unless nutrition came)
       const a = renderResult(p, t('status.updated'));
       addHistory(p, a.verdict);
     }).catch(() => { /* offline: the pack result stays */ });
