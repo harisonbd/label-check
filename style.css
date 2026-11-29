@@ -687,8 +687,12 @@ details.claudebox .steps { margin-top: 2px; }
 .details { margin-top: 10px; }
 .det-head { margin: 4px 0 8px; }
 .det-head p { margin: 0; color: var(--muted); font-size: 0.92rem; }
-.nutbox { margin: 10px 0 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 12px; }   /* v2.54 */
-.nutbox .nuthead { margin: 0 0 4px; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+.grp.g-nut { border-left-color: var(--nut); }   /* v2.55: nutrition, a closed row like the groups */
+.dot.g-nut { background: var(--nut); }
+.nutbox { padding: 0 14px 12px 33px; }
+:root { --nut: #7B5CD6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --nut: #A38BF0; } }
+:root[data-theme=dark] { --nut: #A38BF0; }
 .nutgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px 10px; margin: 0; }   /* 3 columns, 2 on a narrow phone */
 .nutcell { min-width: 0; }
 .nutcell dt { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }

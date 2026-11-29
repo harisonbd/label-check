@@ -577,7 +577,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.54' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.55' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -648,8 +648,8 @@ with sync_playwright() as p:
     ok(pg.inner_text('#answer .qalt') .startswith('Вместо това:') and 'Овесени ядки' in pg.inner_text('#answer .qalt'), '"Вместо това" shows the saved green food product')
     pg.screenshot(path=os.path.join(SHOTS, 'v28-orange-bg.png'))
     open_details(pg)
-    nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
-    ok('На 100 г' in nb and 'Мазнини\n24 г\nнаситени 9,5 г' in nb and 'Белтъчини\n13 г' in nb and 'Енергия' not in nb, 'fat + protein from Open Food Facts, in the v2.54 table; no empty cells (%s)' % nb.replace('\n', ' | '))
+    pg.click('#nutHead'); nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')   # v2.55: closed row, a tap opens it
+    ok('Мазнини\n24 г\nнаситени 9,5 г' in nb and 'Белтъчини\n13 г' in nb and 'Енергия' not in nb, 'fat + protein from Open Food Facts, in the table (v2.54/v2.55); no empty cells (%s)' % nb.replace('\n', ' | '))
     rename(pg, 'Моят колбас')
     pg.evaluate("LC.lookup('9001234567890', true)"); pg.wait_for_timeout(500); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(pg.inner_text('#nameBtn') == 'Моят колбас', 'your name wins over the Open Food Facts name after a new lookup')
@@ -1066,7 +1066,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v72')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v73')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1628,16 +1628,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v72'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v73'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v72' not in keys: break
+        if 'label-check-v73' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v72' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v73' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2239,10 +2239,15 @@ with sync_playwright() as p:
         ctx, pg = new_page(b, base, lang, dark=(lang == 'en-GB'), width=w)
         ctx.route('https://world.openfoodfacts.org/**', nut_api)
         type_code(pg, '4006381333931'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
-        nb = pg.inner_text('.nutbox').replace(' ', ' ')
+        head = pg.inner_text('#nutHead').replace('\u00a0', ' ')
+        ok(pg.get_attribute('#nutHead', 'aria-expanded') == 'false' and pg.is_hidden('.nutbox') and pg.evaluate("getComputedStyle(document.querySelector('.nutgrp')).borderLeftColor") not in ('', pg.evaluate("getComputedStyle(document.querySelector('#groups .grp')).borderLeftColor")),
+           'v2.55: nutrition is a closed row like Info, in its own colour (%s)' % head.replace('\n', ' | '))
+        pg.click('#nutHead'); pg.wait_for_timeout(100)
+        ok(pg.get_attribute('#nutHead', 'aria-expanded') == 'true' and pg.is_visible('.nutbox'), 'a tap opens the table')
+        nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
         cells = pg.evaluate("[...document.querySelectorAll('.nutcell')].map(c => c.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.top)])")
         if lang == 'en-GB':
-            ok(nb.split('\n')[0] == 'Per 100 g' and 'Energy\n472 kcal' in nb and 'Fat\n19.5 g\nsaturated 9.8 g' in nb and 'Carbs\n63.2 g\nsugars 21.4 g' in nb and 'Protein\n8.1 g' in nb and nb.endswith('Salt\n0.63 g'),
+            ok(head.startswith('Nutrition\n100 g: 472 kcal · protein 8.1 g') and 'Energy\n472 kcal' in nb and 'Fat\n19.5 g\nsaturated 9.8 g' in nb and 'Carbs\n63.2 g\nsugars 21.4 g' in nb and 'Protein\n8.1 g' in nb and nb.endswith('Salt\n0.63 g'),
                'EN: energy, fat (saturated), carbs (sugars), protein, salt (%s)' % nb.replace('\n', ' | '))
         elif lang == 'de-AT':
             ok('Energie\n472 kcal' in nb and 'Kohlenhydrate\n63,2 g\nZucker 21,4 g' in nb and 'Salz\n0,63 g' in nb, 'DE: decimal comma, "Zucker" under the carbs')
@@ -2254,10 +2259,10 @@ with sync_playwright() as p:
         ctx.close()
     ctx, pg = new_page(b, base, 'en-GB', width=390); ctx.route('https://world.openfoodfacts.org/**', nut_api)
     type_code(pg, '4000417025005'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
-    nb = pg.inner_text('.nutbox').replace(' ', ' ')
+    pg.click('#nutHead'); nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')
     ok('Energy\n46 kcal' in nb and 'Carbs\n10.5 g\nsugars 10.1 g' in nb and 'Fat' not in nb and 'Protein' not in nb, 'only kJ given: kcal from kJ (192 / 4.184 = 46); empty fat/protein left out (%s)' % nb.replace('\n', ' | '))
     pg.click('.tabbar button[data-go=scan]'); type_code(pg, '4000417025012'); pg.wait_for_selector('#result:not([hidden]) #answer'); open_details(pg)
-    ok(pg.locator('.nutcell').count() == 1 and 'Salt\n0.02 g' in pg.inner_text('.nutbox').replace(' ', ' '), 'only salt: just the salt cell')
+    pg.click('#nutHead'); ok(pg.locator('.nutcell').count() == 1 and 'Salt\n0.02 g' in pg.inner_text('.nutbox').replace(' ', ' '), 'only salt: just the salt cell')
     ctx.close()
 
     # ---- v2.53: own barcode reader + search by name (user 28 Nov: "1 and 3") ----

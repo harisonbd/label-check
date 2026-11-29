@@ -1645,6 +1645,8 @@
 
   // v2.54: a small table "Per 100 g": Energy · Fat (saturated) · Carbs (sugars) · Protein · Salt.
   // 3 columns on a normal phone, 2 on a narrow one; a number and its unit never part.
+  // v2.55 (user: "a drop down menu with a different colour as Info"): a closed violet row like the groups;
+  // the line shows kcal and protein, a tap opens the table. Open/closed is kept like the groups.
   function nutLine(n) {
     const has = v => v !== null && v !== undefined;
     const f = x => String(x).replace('.', LANG === 'en' ? '.' : ',');
@@ -1657,7 +1659,18 @@
       has(n.salt) ? cell(t('nut.saltL'), t('nut.g', { g: f(n.salt) })) : null
     ].filter(Boolean);
     if (!cells.length) return null;
-    return el('div', { class: 'nutbox' }, el('p', { class: 'nuthead', text: t('nut.per') }), el('dl', { class: 'nutgrid' }, ...cells));
+    const open = !!(state.open && state.open.nut);
+    const desc = t('nut.perS') + ' ' + [has(n.kcal) ? f(n.kcal) + '\u00a0kcal' : null, has(n.prot) ? t('nut.protS', { g: f(n.prot) }) : null].filter(Boolean).join(' · ');
+    const body = el('div', { class: 'nutbox', id: 'nutBody', hidden: !open }, el('dl', { class: 'nutgrid' }, ...cells));
+    const head = el('button', { class: 'grp-head', id: 'nutHead', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'nutBody',
+      onclick: () => {
+        const now = head.getAttribute('aria-expanded') !== 'true';
+        if (state.open) state.open.nut = now;
+        head.setAttribute('aria-expanded', String(now));
+        body.hidden = !now;
+      } },
+      el('span', { class: 'dot g-nut' }), el('span', { class: 'ttl', text: t('nut.title') }), el('span', { class: 'desc', text: desc }), icon(ICON.chev, 'chev'));
+    return el('section', { class: 'grp g-nut nutgrp' }, head, body);
   }
 
   // Only when the EU data is more than 6 months old: one orange line (it changes how far a result can be trusted).
