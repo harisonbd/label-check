@@ -33,7 +33,11 @@
     'Keep the answer short. Plain English.\n\n';
 
   const QUICK_PICKS = [
-    'palm oil, palm fat, palm kernel*, palmöl, palmfett, palmkern*, палмово масло, палмова мазнина, палмов*',
+    'palm oil, palm fat, palm kernel*, palmöl, palmfett, palmkern*, палмово масло, палмова мазнина, палмов*' +
+      // v2.69 (user 30 Nov, Tuc: "graisse de palme" was not found): FR IT ES NL PL HR CS SK SL HU RO Nordic FI PT, palm olein / stearin
+      ', palm olein, palmolein, palm stearin, palmstearin, palm nuts, huile de palme, graisse de palme, palmiste*, huile de palmiste, olio di palma, grasso di palma, palmisti, olio di palmisto' +
+      ', aceite de palma, grasa de palma, aceite de palmiste, palmolie, palmvet, palmpitolie, palmpitvet, olej palmowy, tłuszcz palmowy, palmino ulje, palmina mast, palmový olej, palmový tuk' +
+      ', palmovo olje, palmova maščoba, pálmaolaj, pálmazsír, ulei de palmier, grăsime de palmier, palmolja, palmeolie, palmefedt, palmeolje, palmuöljy, palmurasva, óleo de palma, gordura de palma',
     'glucose-fructose syrup, glukose-fruktose-sirup, isoglucose, глюкозо-фруктозен сироп',
     'alcohol denat, alkohol denat',
     'silicones, dimethicone, *methicone, *siloxane',
@@ -1842,8 +1846,10 @@
       // v2.65 (user 30 Nov: "Rosinen are seed oils? Are u sure?"): name the matching part when the name hides it
       // ("40 % Rosinen" from "40 % Rosinen (Rosinen, Sonnenblumenöl)")
       const term = String(r.mine.term || '').replace(/\*/g, '').trim();
-      const hidden = term && !nrm(r.label || '').includes(nrm(term)) && nrm(term) !== nrm(r.mine.name);
-      return t('chip.mine') + ': ' + cap(r.mine.name) + (hidden ? ' (' + cap(term) + ')' : '');
+      // v2.69 (Tuc: "Your list: Glutamate (e621) (E621)"): the group's own name in your language; no term it already shows
+      const ps = PRESETS.food.concat(PRESETS.cos).find(x => x.key === r.mine.item.preset), nm = ps ? (ps.name[LANG] || ps.name.en) : cap(r.mine.name);
+      const hidden = term && !nrm(r.label || '').includes(nrm(term)) && !nrm(nm).includes(nrm(term));
+      return t('chip.mine') + ': ' + nm + (hidden ? ' (' + cap(term) + ')' : '');
     }
     const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
       : r.why === 'fragrance' ? 'chip.frag' : r.why === 'vegan' ? 'chip.vegan' : r.banCos ? 'chip.banCos'
@@ -4754,8 +4760,13 @@
   function refreshPresets() {
     let changed = false;
     for (const it of state.avoid) {
-      const ps = it && it.preset && PRESETS.food.concat(PRESETS.cos).find(x => x.key === it.preset);
+      if (!it || typeof it.text !== 'string') continue;
+      // v2.69: a group from before v2.41 has no key, only its first name ("palm oil"): it gets the key and the new names too
+      const first = (termsOf(it)[0] || '').toLowerCase();
+      if (!first) continue;
+      const ps = PRESETS.food.concat(PRESETS.cos).find(x => x.key === it.preset || (!it.preset && x.legacy && x.legacy === first));
       if (!ps) continue;
+      if (!it.preset) { it.preset = ps.key; changed = true; }
       const want = termsOf(it)[0] + ', ' + ps.terms;
       if (it.text !== want) { it.text = want; changed = true; }
     }

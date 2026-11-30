@@ -334,6 +334,20 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(LCDB.checkFood('регулатор на киселинността: натриев цитрат', 'bg').additives.map(a => a.e).join() === 'E331', '"натриев цитрат" = E331');
   }
 
+  console.log('\n26 v2.69: French and other additive names, "Ce produit", full stops (Tuc, Baileys, 30 Nov)');
+  {
+    const e = t => LCDB.checkFood(t, 'de').additives.map(a => a.e).join(',');
+    ok(e('acide citrique') === 'E330' && e('lactate de calcium') === 'E327' && e('lecitina di soia') === 'E322' && e('goma xantana') === 'E415' && e('citroenzuur') === 'E330'
+      && e('Kohlensäure') === 'E290' && e('Sojalecithin') === 'E322' && e('Johannisbrotkernmehl') === 'E410',
+      'FR / IT / ES / NL additive names are found; the German and Hungarian names stay (' + ['acide citrique', 'Kohlensäure', 'Sojalecithin'].map(e).join(' ') + ')');
+    const ls = LCDB.labelSegments('sel, acidifiants (acide citrique, lactate de calcium).Ce produit peut contenir des traces de soja.');
+    ok(ls.segs.length === 3 && ls.traceFrom === 3 && /^Ce produit/.test(ls.segs[2]), '"Ce produit peut contenir…" is one traces piece, not part of the last name (' + ls.segs.join(' | ') + ')');
+    const sp = t => LCDB.splitIngredients(t).join('|');
+    ok(sp('стабилизатор: гума джелан. Съдържа мляко.') === 'стабилизатор: гума джелан|Съдържа мляко.' && sp('salt. Contains: milk') === 'salt|Contains: milk'
+      && sp('Vit. B12, Zink') === 'Vit. B12|Zink' && sp('Salz. Kühl lagern') === 'Salz. Kühl lagern',
+      'a "contains …" sentence after a full stop is its own piece; other sentences stay where they were');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

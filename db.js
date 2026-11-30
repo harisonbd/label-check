@@ -97,11 +97,34 @@
   // Additive names seen on real labels but missing in the data (move into build_db.py later).
   const EXTRA_ADDITIVE_NAMES = {
     e464: { bg: ['хипромелоза'] }, e551: { bg: ['силиконов диоксид', 'силициев двуокис'] },
-    e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'] },
-    e290: { de: ['kohlensäure'] }, e410: { de: ['johannisbrotkernmehl'] },
+    // e322, e290, e410 (HU / DE names): with the v2.69 languages below
     // v2.67: the data has "Paprikaextrakt (Capsanthin und Capsorubin)", "Kalumlactat" (typo) and plural forms only
     e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] }, e331: { de: ['natriumcitrat', 'natriumcitrate'], bg: ['натриев цитрат', 'тринатриев цитрат'] },
-    e341: { de: ['calciumphosphat', 'calciumorthophosphat', 'calciumorthophosphate'] }, e343: { de: ['magnesiumorthophosphat'] }
+    e341: { de: ['calciumphosphat', 'calciumorthophosphat', 'calciumorthophosphate'] }, e343: { de: ['magnesiumorthophosphat'] },
+    // v2.69 (user 30 Nov, Tuc Cheese with a French list): common additives in FR / IT / ES / NL / PL / HR / PT (the data has EN DE BG HU CS SK SL RO)
+    e330: { fr: ['acide citrique'], it: ['acido citrico'], es: ['ácido cítrico'], nl: ['citroenzuur'], pl: ['kwas cytrynowy'], hr: ['limunska kiselina'], pt: ['ácido cítrico'] },
+    e300: { fr: ['acide ascorbique'], it: ['acido ascorbico'], es: ['ácido ascórbico'], nl: ['ascorbinezuur'], pl: ['kwas askorbinowy'], hr: ['askorbinska kiselina'] },
+    e270: { fr: ['acide lactique'], it: ['acido lattico'], es: ['ácido láctico'], nl: ['melkzuur'], pl: ['kwas mlekowy'], hr: ['mliječna kiselina'] },
+    e296: { fr: ['acide malique'], it: ['acido malico'], es: ['ácido málico'], nl: ['appelzuur'], pl: ['kwas jabłkowy'] },
+    e327: { fr: ['lactate de calcium'], it: ['lattato di calcio'], es: ['lactato cálcico', 'lactato de calcio'], nl: ['calciumlactaat'], pl: ['mleczan wapnia'] },
+    e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'], fr: ['lécithine', 'lécithines', 'lécithine de soja', 'lécithines de soja', 'lécithine de tournesol'], it: ['lecitina', 'lecitine', 'lecitina di soia', 'lecitina di girasole'],
+      es: ['lecitina', 'lecitinas', 'lecitina de soja', 'lecitina de girasol'], nl: ['lecithine', 'sojalecithine', 'zonnebloemlecithine'], pl: ['lecytyna', 'lecytyny', 'lecytyna sojowa', 'lecytyna słonecznikowa'], hr: ['lecitin', 'lecitini', 'sojin lecitin'] },
+    e415: { fr: ['gomme xanthane'], it: ['gomma di xantano', 'gomma xantana'], es: ['goma xantana', 'goma xantano'], nl: ['xanthaangom'], pl: ['guma ksantanowa'], hr: ['ksantan guma', 'ksantan'] },
+    e412: { fr: ['gomme de guar', 'gomme guar'], it: ['gomma di guar', 'farina di semi di guar'], es: ['goma guar', 'goma de guar'], nl: ['guargom'], pl: ['guma guar'], hr: ['guar guma'] },
+    e410: { de: ['johannisbrotkernmehl'], fr: ['farine de graines de caroube', 'gomme de caroube'], it: ['farina di semi di carrube'], es: ['goma garrofín', 'goma de algarrobo'], nl: ['johannesbroodpitmeel'], pl: ['mączka chleba świętojańskiego'] },
+    e414: { fr: ['gomme arabique'], it: ['gomma arabica'], es: ['goma arábiga'], nl: ['arabische gom'], pl: ['guma arabska'], hr: ['arapska guma'] },
+    e440: { fr: ['pectine', 'pectines'], it: ['pectina', 'pectine'], es: ['pectina', 'pectinas'], nl: ['pectine'], pl: ['pektyna', 'pektyny'], hr: ['pektin', 'pektini'] },
+    e407: { fr: ['carraghénanes', 'carraghénane'], it: ['carragenina'], es: ['carragenanos', 'carragenina'], nl: ['carrageen'], pl: ['karagen'], hr: ['karagenan'] },
+    e202: { fr: ['sorbate de potassium'], it: ['sorbato di potassio'], es: ['sorbato potásico', 'sorbato de potasio'], nl: ['kaliumsorbaat'], pl: ['sorbinian potasu'], hr: ['kalijev sorbat'] },
+    e211: { fr: ['benzoate de sodium'], it: ['benzoato di sodio'], es: ['benzoato sódico', 'benzoato de sodio'], nl: ['natriumbenzoaat'], pl: ['benzoesan sodu'], hr: ['natrijev benzoat'] },
+    e471: { fr: ["mono- et diglycérides d'acides gras"], it: ['mono- e digliceridi degli acidi grassi'], es: ['mono- y diglicéridos de ácidos grasos'], nl: ['mono- en diglyceriden van vetzuren'], pl: ['mono- i diglicerydy kwasów tłuszczowych'] },
+    e500: { fr: ['carbonate de sodium', 'carbonates de sodium', 'bicarbonate de sodium', 'carbonate acide de sodium'], it: ['carbonato di sodio', 'carbonati di sodio', 'bicarbonato di sodio', 'carbonato acido di sodio'],
+      es: ['bicarbonato sódico', 'bicarbonato de sodio', 'carbonato sódico', 'carbonatos de sodio'], nl: ['natriumcarbonaat', 'natriumwaterstofcarbonaat'], pl: ['węglany sodu', 'wodorowęglan sodu'], hr: ['natrijevi karbonati'] },
+    e503: { fr: ["carbonates d'ammonium", "carbonate acide d'ammonium"], it: ['carbonati di ammonio', 'carbonato acido di ammonio'], es: ['bicarbonato amónico', 'carbonatos de amonio'], nl: ['ammoniumcarbonaat'], pl: ['węglany amonu'], hr: ['amonijevi karbonati'] },
+    e338: { fr: ['acide phosphorique'], it: ['acido fosforico'], es: ['ácido fosfórico'], nl: ['fosforzuur'], pl: ['kwas fosforowy'], hr: ['fosforna kiselina'] },
+    e290: { de: ['kohlensäure'], fr: ['dioxyde de carbone'], it: ['anidride carbonica'], es: ['dióxido de carbono', 'anhídrido carbónico'], nl: ['koolzuur', 'koolstofdioxide'], pl: ['dwutlenek węgla'], hr: ['ugljični dioksid'] },
+    e621: { fr: ['glutamate monosodique'], it: ['glutammato monosodico'], es: ['glutamato monosódico'], nl: ['mononatriumglutamaat'], pl: ['glutaminian sodu', 'glutaminian monosodowy'], hr: ['mononatrijev glutamat'] },
+    e223: { fr: ['disulfite de sodium', 'métabisulfite de sodium'], it: ['metabisolfito di sodio'], es: ['metabisulfito sódico', 'disulfito sódico'], nl: ['natriummetabisulfiet', 'natriumdisulfiet'], pl: ['pirosiarczyn sodu'], hr: ['natrijev metabisulfit'] }
   };
   // German compound words (v2.9): "Hartweizengrieß", "Vollmilchpulver", "Haselnusskerne" hold an allergen word inside.
   // [stem, words to skip (regex), mode]: 'in' = anywhere in a longer word (default), 'start' = word starts with it,
@@ -229,7 +252,7 @@
     eIndex = new Map(FOOD.additives.map(a => [a.e, a]));
     foodNames = [];
     for (const a of FOOD.additives) {
-      for (const lang of Object.keys(a.n)) {      // all label languages in the data (EN DE BG HU CS SK SL)
+      for (const lang of new Set(Object.keys(a.n).concat(Object.keys(EXTRA_ADDITIVE_NAMES[a.e] || {})))) {   // the data's languages + v2.69 extra ones
         for (const n of additiveNames(a, lang)) {
           const t = norm(n);
           if (t.length >= 4) foodNames.push([t, a]);
@@ -343,6 +366,10 @@
       const atomComma = ch === ',' && /(^|[^\p{L}])[NOS]['’′]?$/u.test(cur) && /^\s?[NOS]['’′]?(,\s?[NOS]['’′]?)*-/.test(s.slice(i + 1));
       // v2.47: "…-hydrogensulfat, Natriumsalz;" (German medicine labels): the salt word belongs to the name before it
       const saltComma = ch === ',' && /^\s*(di|tri)?(natrium|kalium|calcium|magnesium|ammonium|zink)salz\b/i.test(s.slice(i + 1));
+      // v2.69 (Baileys: "стабилизатор: гума джелан. Съдържа мляко."): a "contains …" sentence is its own piece, not part of the
+      // last name (its allergen still counts). Only this sentence: other label sentences are handled where they were.
+      const stop = ch === '.' && depth === 0 && /^\s*(?:contains|enth[äa]lt|съдържа|contient|contiene|bevat|zawiera|sadr[žz]i|obsahuje|vsebuje|tartalmaz|con[tțţ]ine)(?![\p{L}])/iu.test(s.slice(i + 1));
+      if (stop) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
       if (depth === 0 && !digitComma && !atomComma && !saltComma && /[,;•·\n]/.test(ch)) {
         if (cur.trim()) out.push(cur.trim());
         cur = '';
@@ -606,7 +633,10 @@
   // Label -> ingredient pieces. The text from the first "may contain traces" words on is cut off first
   // ("Hartweizengrieß. Kann Spuren von Soja …"), so pieces from traceFrom on are traces. The app uses the same pieces.
   function labelSegments(text) {
-    const s = String(text || ''), m = TRACES_RE.exec(s);
+    const s = String(text || ''), m0 = TRACES_RE.exec(s);
+    // v2.69 (Tuc: "…lactate de calcium).Ce produit peut contenir…"): "Ce produit" / "This product" / "Dieses Produkt" go with the traces
+    const subj = m0 && s.slice(Math.max(0, m0.index - 30), m0.index).match(/(?:ce produit|this product|dieses produkt|das produkt|questo prodotto|il prodotto|este producto|el producto|dit product|ten produkt|ovaj proizvod|proizvod|този продукт|продуктът)\s*$/iu);
+    const m = m0 && subj ? { index: m0.index - subj[0].length } : m0;
     // v2.21.3: a piece that is only an amount ("500 MG", "48%", "100 MG)") is a dose table, no ingredient
     const amount = x => /^[\s(\[]*[\d.,]+\s*(mg|mcg|µg|μg|g|kg|ml|l|kcal|kj|iu|ie|%)?[\s)\]]*$/i.test(x);
     const main = splitIngredients(m ? s.slice(0, m.index) : s).filter(x => !amount(x));
