@@ -12,7 +12,7 @@ Built 2026-11-02 by `tools/build_db.py`. Works offline. Test: `node tools/test_d
 
 ## Sources (all free)
 
-- **names-food.json** (v2.21): plain food ingredient names (about 48,000, 15 languages) from the Open Food Facts taxonomies (ingredients.txt, additives.txt), licence ODbL. Build: `python tools/build_names.py <openfoodfacts-server>/taxonomies data/names-food.json`. Used only to know a name; it adds no warnings.
+- **names-food.json** (v2.21): plain food ingredient names (about 48,000, 15 languages) from the Open Food Facts taxonomies (ingredients.txt, additives.txt), licence ODbL. Build: `python tools/build_names.py <openfoodfacts-server>/taxonomies data/names-food.json`. Used only to know a name; it adds no warnings. v2.66: plus 642 frequent names from the offline pack's product texts (tools/names-food-extra.txt, picked by hand: no allergens, oils, additive classes or cosmetic names).
 
 | Source | Used for | Downloaded |
 |---|---|---|

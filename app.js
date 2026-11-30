@@ -349,10 +349,15 @@
     const total = rows.filter(r => r.pos).length;
     const garbledN = rows.filter(r => r.garbled).length;
     const weak = (p.read && p.read.photo && !noList ? weakRead(text, total + (traces ? traces.n : 0), p.read.conf) : '') || (garbledN >= 2 && garbledN / Math.max(1, total) >= 0.2 ? 'Blur' : '');
-    const verdict = counts.red ? 'avoid' : counts.orange || (traces && traces.mine.length) ? 'check' : rows.length ? (partial || noList || weak ? 'partial' : 'ok') : 'unknown';
+    const verdict0 = counts.red ? 'avoid' : counts.orange || (traces && traces.mine.length) ? 'check' : rows.length ? (partial || noList || weak ? 'partial' : 'ok') : 'unknown';
+    // v2.66 (user 30 Nov, "do all 3"): a photo read with names the app did not recognise is not "Clear" until you fix them,
+    // keep them ("All correct") or Claude checked it (the misread Lindor: 6 of 9 recognised was a green "Clear")
+    const unrec = verdict0 === 'ok' && p.source === 'label' && p.read && p.read.photo && !p.readOk && !p.claude
+      ? readItems(p, { rows }).filter(x => x.state === 'q' || x.state === 'none').length : 0;
+    const verdict = unrec ? 'partial' : verdict0;
     return {
-      verdict, rows, counts, known, unknown, noList, weak, traces, doses, meds, supplement: p.kind !== 'cosmetic' && p.kind !== 'household' && isSupplementText(text),
-      summary: summarize(verdict, rows, counts, { n: known, of: listed.length, noList, weak, total }, traces)
+      verdict, rows, counts, known, unknown, unrec, noList, weak, traces, doses, meds, supplement: p.kind !== 'cosmetic' && p.kind !== 'household' && isSupplementText(text),
+      summary: summarize(verdict, rows, counts, unrec ? { n: total - unrec, of: total, total } : { n: known, of: listed.length, noList, weak, total }, traces)
         + (rows.some(r => r.accepted) ? ' ' + t('sum.accepted', { names: rows.filter(r => r.accepted).map(r => r.label).join(', ') }) : ''),
       total,
       fragrance: rows.filter(r => r.fragrance || r.allergen).length
@@ -761,14 +766,22 @@
     }
   }
 
+  // v2.66 (user 30 Nov: "do all 3"): the brand in front when the database name does not have it ("Original" -> "Almdudler Original")
+  function withBrand(name, brand) {
+    name = String(name || '').trim(); brand = String(brand || '').trim();
+    const k = x => x.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+    if (!name || k(brand).length < 2 || k(name).includes(k(brand))) return name;
+    return (brand + ' ' + name).slice(0, 160);
+  }
   function fromApi(p, kind, base, code) {
     const text = p.ingredients_text || p.ingredients_text_de || p.ingredients_text_bg || p.ingredients_text_en || '';
+    const brand = String(p.brands || '').split(',')[0].trim();
     return {
       code,
       kind,
       source: kind === 'food' ? 'off' : 'obf',
-      name: p.product_name || p.product_name_de || p.product_name_bg || p.product_name_en || p.generic_name || '',
-      brand: String(p.brands || '').split(',')[0].trim(),
+      name: withBrand(p.product_name || p.product_name_de || p.product_name_bg || p.product_name_en || p.generic_name || '', brand),
+      brand,
       image: p.image_front_small_url || p.image_small_url || '',
       ingredientsText: text,
       texts: [text, p.ingredients_text_de, p.ingredients_text_bg, p.ingredients_text_en].filter((x, i, all) => x && all.indexOf(x) === i),
@@ -1100,7 +1113,7 @@
       answerCard(p, a),
       nextSteps(p, a, rc, known),   // v2.65: "Fix N names" · "+ Barcode" · "Ingredients"
       rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v2.35: not for typed lists; v2.65: opened with "Fix N names")
-      grey && photo ? el('div', { class: 'qtip', id: 'capHint' },
+      grey && photo && !a.unrec ? el('div', { class: 'qtip', id: 'capHint' },   // v2.66: not for names to fix ("Fix N names" is the way)
         icon(ICON.scan),
         el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) }),
         a.verdict !== 'unknown' ? el('button', { class: 'btn btn-ghost', id: 'secondBtn', type: 'button', onclick: () => secondPhoto(p) },
@@ -1167,7 +1180,7 @@
     const v = a.verdict, word = t('v.' + v);
     const items = v === 'unknown' ? [] : readItems(p, a);
     // v2.65: the count replaces "N ingredients checked" (green) and "N of M recognised" (grey); other lines stay
-    const fl = items.length && (v === 'ok' || (v === 'partial' && a.unknown && !a.noList && !a.weak)) ? null : frontLine(a);
+    const fl = items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
     const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
       nameRow(p),
       el('div', { class: 'qw' },
@@ -5636,7 +5649,7 @@
     const list = (s, pre) => String(s || '').split(',').filter(Boolean).map(x => pre + x);
     return {
       code, kind, source: kind === 'food' ? 'off' : 'obf', pack: date || true,
-      name: r[1] || '', brand: r[2] || '', image: '',
+      name: withBrand(r[1], r[2]), brand: r[2] || '', image: '',   // v2.66: + brand
       ingredientsText: text, texts: text ? [text] : [],
       tags: list(r[6], 'en:'), allergens: list(r[4], 'en:'), traces: list(r[5], 'en:'), analysis: [],
       nutriscore: null, nova: null, nut: nutFromPack(r[7]), updated: null, fetchedAt: Date.now(),
@@ -6101,7 +6114,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();
 })();

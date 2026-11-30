@@ -1,0 +1,646 @@
+# Extra food names for data/names-food.json (v2.66). One normalised name per line (same rule as norm() in db.js).
+# The most frequent ingredient names (seen 20+ times) in the offline pack (Open Food Facts product texts, ODbL) that the
+# taxonomies did not have. Picked by hand: no allergens, no oils or fats, no additive classes, no cosmetic names, no claims. Plus the vitamin names with numbers (vitamin b6, b12, d3 …).
+# tools/build_names.py adds them to the taxonomy names.
+aardappelzetmeel
+abricots
+acerolakirschmark
+acerolamark
+acerolasaftkonzentrat
+acerolasaftpulver
+acid pantotenic
+acide pantothenique
+ackerbohnenmehl
+acucar
+agavendicksaftpulver
+amidons
+apfelkonzentrat
+apfelpuree
+apfelsaft konzentrat
+apfelstucke getrocknet
+apfelwurfel
+apple juice from apple juice concentrate
+apricots
+aprikosen getrocknet
+arom
+aromaer
+aromastoffe
+aromer
+aromy
+aroniasaftkonzentrat
+artischocken
+azijn
+backhonig
+balsamicoessig
+banana puree
+bananen getrocknet
+bananenchips
+bananenflocken
+bananenmark
+bananenpulver
+bananenpuree
+bananensaft aus bananensaftkonzentrat
+basmatireis gegart
+bibernelle
+birnenmark
+birnensaftkonzentrat
+black olives
+blaubeerpuree
+blaumohn
+brandy vinegar
+branntweinessig weingeistessig
+branntweinessigpulver
+brantweinessig
+brechbohnen
+brombeerblatter
+brombeerpuree
+brombeersaft aus brombeersaftkonzentrat
+cacao cu continut redus de grasime
+cacao mass
+cacao powder
+cacao pudra cu continut redus de grasime
+cacaomassa
+calcium d pantothenat
+caramelized sugar
+caramelized sugar syrup
+carrots
+cesnak
+champignonextrakt
+champignonsaftkonzentrat
+chicory root fibre
+chili extrakt
+chiliextrakt
+chiliflocken
+chilipulver
+chilis
+chilli powder
+chipotlepulver
+cholin
+cholinbitartrat
+cholinchlorid
+chrom chlorid
+chromchlorid
+cibula
+citrus fiber
+cloves
+coconut extract
+coffee extract
+courgettes
+cranberries getrocknet
+cumin powder
+d alpha tocopherylacetat
+d biotin
+datteln gemahlen
+datteln getrocknet
+dattelpaste
+dattelpulver
+dattelsirup
+dehydrated garlic
+dehydrated onions
+dehydrated potatoes
+dehydrated vegetables
+dillextrakt
+dillspitzen
+dl alpha tocopherylacetat
+doppelt konzentriertes tomatenmark
+dried dates
+dried onions
+dried parsley
+eddik
+edelholzrauch
+ehrenpreis und andorn
+eibisch
+eingelegte gurken
+eingelegte kapern
+eisen
+eisendiphosphat
+eisenfumarat
+eisenpyrophosphat
+erbsenproteinpulver
+erbsenschrot
+erdbeeren gefriergetrocknet
+erdbeermark
+essbare hulle
+essbare hulle aus rinderkollagen
+extract de ceai negru
+extrait d epices
+extrait de cafe
+extrait de noix de coco
+farbende lebensmittel
+farbende lebensmittelkonzentrate
+farbende pflanzenkonzentrate
+farbender karamellzuckersirup
+farbender karottenextrakt
+farbender kurkuma auszug
+farbender paprikaextrakt
+farbendes karottensaftkonzentrat
+farbendes konzentrat aus karotte
+farbendes lebensmittel
+farbendes lebensmittel karamellzuckersirup
+farbendes lebensmittel karottenextrakt
+farbendes lebensmittel karottenkonzentrat
+farbendes lebensmittel kurkuma extrakt
+farbendes lebensmittel paprikaextrakt
+farbendes lebensmittel rote beete pulver
+farbendes lebensmittel rote bete saftkonzentrat
+farbendes lebensmittel rote betesaftkonzentrat
+farbendes lebensmittel saflorkonzentrat
+farbendes lebensmittel spirulinakonzentrat
+farbendes pflanzenkonzentrat
+farbendes pflanzenkonzentrat karotte
+farbendes rote beetesaftkonzentrat
+farbendes rote bete pulver
+farbendes rote bete saftkonzentrat
+farbendes rote betesaftkonzentrat
+farbendes schwarze karottenkonzentrat
+farbendes schwarzes karottensaftkonzentrat
+farbendes spirulinakonzentrat
+feigen getrocknet
+feigenpaste
+flohsamen
+flohsamenschalenpulver
+folsaure
+fraises
+fraktioniertes erbsenmehl
+framboises
+frauenmantel
+frittierte zwiebeln
+frucht und pflanzenkonzentrate karotte
+frucht und pflanzenkonzentrate saflor
+frucht und pflanzenkonzentrate spirulina
+fruchtsaft aus fruchtsaftkonzentrat apfel
+fruchtsaftkonzentrate
+fuszerek
+gefriergetrocknete blaubeeren
+gefriergetrocknete erdbeeren
+gefriergetrocknete erdbeerstucke
+gefriergetrocknete himbeeren
+gefriergetrocknete himbeerstucke
+gefriergetrocknete schwarze johannisbeeren
+gegarter reis
+gegartes huhnerfleisch
+gegrillte paprika
+gegrillte rote paprika
+gekochter reis
+gemahlene bourbon vanilleschoten
+gemahlene paprika
+gemahlener rostkaffee
+gember
+gemuse in veranderlichen gewichtsanteilen
+geraucherte dextrose
+gerauchertes maltodextrin
+gerauchertes paprikapulver
+gerauchertes salz
+gerauchertes speisesalz
+gerostete zwiebeln
+getrocknete apfelstucke
+getrocknete aprikosenstucke
+getrocknete cranberries
+getrocknete datteln
+getrocknete dattelstucke
+getrocknete feigen
+getrocknete feigenstucke
+getrocknete fruhlingszwiebeln
+getrocknete kartoffeln
+getrocknete petersilie
+getrocknete tomaten
+getrocknete zwiebel
+getrocknete zwiebeln
+getrockneter glucosesirup
+getrockneter reissirup
+gewurze und krauter
+gewurzgurken
+ginger puree
+ginseng aromaextrakt
+ginsengextrakt
+ginsengwurzel extrakt
+gist
+gistextract
+gj r
+gj rekstrakt
+glucose fructosesirup
+glucose fructosestroop
+glucosestroop
+glukose fructose sirup
+glukossirap
+goldleinsaat
+goldleinsamen
+granatapfelsaftkonzentrat
+grapefruitsaftkonzentrat
+grapes
+grated coconut
+ground black pepper
+grune paprika
+gruner paprika
+grunteeextrakt
+guavenmark
+hagebuttenschalen
+hanfprotein
+havsalt
+hefeflocken
+heidelbeerpuree
+heidelbeersaft
+heidelbeersaftkonzentrat
+herbs
+himbeeren gefriergetrocknet
+himbeermark
+himbeerpulver
+himbeerpuree
+himbeersaftkonzentrat
+holunderbeersaft
+holunderbeersaft aus holunderbeersaftkonzentrat
+holunderbeersaftkonzentrat
+honigpulver
+huhnerfleisch gegart
+hvitl k
+ingwer extrakt
+ingwer gemahlen
+ingwerextrakt
+ingwerpuree
+ingwersaft
+ingwerwurzel
+inosit
+invert zuckersirup
+inverted sugar syrup
+invertzucker sirup
+iodized cooking salt
+iodized table salt
+iron
+jalapeno
+jalapeno chili
+jalapeno peppers
+jalapenos
+jamaica rum
+jodiertes salz
+johannisbeersaftkonzentrat
+jus de citron a base de concentre
+kaffee extrakt
+kaffeeextrakt
+kakao w proszku o obnizonej zawartosci t uszczu
+kakaokerne
+kakaomassa
+kakaopaste
+kakaopulver fettarm
+kakaoschalen
+kakaosm r
+kakaovy prasek se snizenym obsahem tuku
+kaliumjodid
+kandierter ingwer
+kandisfarin
+kaneel
+karamellpulver
+karamellzucker sirup
+karamelzuckersirup
+karottenpuree
+karottenwurfel
+kartoffel starke
+kartoffelgranulat
+kartoffelpulver
+kartoffelpureepulver
+kichererbsen gegart
+kichererbsenschrot
+kirschsaftkonzentrat
+kiwimark
+knoblauchgranulat
+knoblauchraspeln
+knoflook
+kochsalz jodiert
+kochsalzersatz
+kokosnussextrakt
+kokosnussfruchtfleisch
+kokosnusssaft
+kokosraspel
+kokosraspeln
+konzentrierte fruchtsafte
+konzentrierter apfelsaft
+konzentrierter citrusextrakt
+konzentrierter zitronenextrakt
+konzentrierter zitronensaft
+koreniny
+koriander gemahlen
+korianderpulver
+krauseminze
+krauteressig
+krautermischung
+kreuzkummelpulver
+kruiden
+krumelkandiszucker
+krydder
+krydderier
+kryddor
+kultur lactobacillus casei
+kurkuma extrakt
+kurkumasaft
+l carnitin
+l carnitin l tartrat
+l glutamine
+l isoleucin
+l isoleucine
+l tryptophan
+l tyrosin
+l valin
+lauchpulver
+lauchzwiebeln
+lean cocoa powder
+lebkuchengewurz
+leeks
+leinsamenmehl
+lemon juice from lemon juice concentrate
+lemon juice powder
+lemongras
+linsen gekocht
+linsen rot
+losliche maisfaser
+losliche maisfasern
+loslicher bohnenkaffee
+magere cacaopoeder
+mais starke
+maisgranulat
+maisstivelse
+maiszetmeel
+mandarin orangen
+mandarinensaft aus mandarinensaftkonzentrat
+mango chutney
+mango getrocknet
+mangosaft aus mangosaftkonzentrat
+mangosaftkonzentrat
+maracujapuree
+maracujasaftkonzentrat
+marillen
+matcha grunteepulver
+meerrettichpulver
+meersalz unjodiert
+mehrfruchtsaft aus fruchtsaftkonzentraten
+microbial rennet substitute
+mikroorganismenkulturen
+mu err pilze
+mungobohnensprossen
+mushrooms
+myrtilles
+natriumchlorid
+natriummolybdat
+natriumselenat
+natriumselenit
+natural and artificial flavor
+natural vanilla flavor
+natural vanilla flavoring
+natural vanilla flavour
+naturliches apfelsaftaroma
+naturliches citrusaroma mit anderen naturlichen aromen
+naturliches grapefruitaroma mit anderen naturlichen aromen
+naturliches ingweraroma mit anderen naturlichen aromen
+naturliches orangenaroma mit anderen naturlichen aromen
+naturliches vanille aroma mit anderen naturlichen aromen
+naturliches vanillearoma mit anderen naturlichen aromen
+naturliches zitronen und limettenaroma
+naturliches zitronenaroma mit anderen naturlichen aromen
+naturlig arom
+naturlig aroma
+naturreis
+natuurazijn
+natuurlijk aroma
+noix de coco rapee
+obst in veranderlichen gewichtsanteilen
+olive extract
+olivenextrakt
+orange juice from orange juice concentrate
+orangenlikor
+pantothenat
+pantothensaure
+paprika extrakt
+paprika gemahlen
+paprika gerauchert
+paprika grun
+paprikaflocken
+paprikagranulat
+paprikamark
+paprikapulver
+paprikawurfel
+passionsfruchtsaft aus passionsfruchtsaftkonzentrat
+pea fibre
+peppers
+persille
+petersilie gerebelt
+pfeffer schwarz gemahlen
+pfefferonen
+pfirsichmark
+pfirsichsaftkonzentrat
+pflaumen getrocknet
+phyllochinon
+physalis
+poivrons rouges
+potato powder
+provitamin a
+psyllium husks
+pteroylmonoglutaminsaure
+pudra de cacao cu continut redus de grasime
+pumpkin seeds
+putenbrustfilet
+pyridoxine hydrochloride
+pyridoxinhydrochlorid
+quinoa gepufft
+raisins secs
+red pepper powder
+red peppers
+reifekultur
+reis gegart
+reis gekocht
+reispulver
+reissiruppulver
+reiszubereitung
+retinylacetat
+rettichkonzentrat
+rindfleisch gegart
+rindfleischpulver
+ringelblumenbluten
+ripening cultures
+rismel
+rohzucker
+rosenbluten
+rostzwiebel
+rostzwiebelpulver
+rote beete pulver
+rote beete saftkonzentrat
+rote beetesaftkonzentrat
+rote bete extrakt
+rote bete pulver
+rote bete saftpulver
+rote chili
+rote chilischoten
+rote gemusepaprika
+rote kidney bohnen
+rote kidneybohnen
+roter gemusepaprika
+salat gemusemischung
+salatmischung
+salbeiextrakt
+sale da cucina iodato
+sanddornmark
+sauerkirschmark
+sauerkirschsaftkonzentrat
+schafgarbe
+schlusselblume
+schwarzer johannisbeersaft
+schwarzer johannisbeersaft aus schwarzem johannisbeersaftkonzentrat
+schwarzes johannisbeersaftkonzentrat
+schwarzkirschen
+schweine und rindfleisch
+schweinefleisch gegart
+schweinehinterschinken
+schweinesaitling
+schweineschinken
+seker
+sel comestible iode
+smoke flavor
+socker
+sokeri
+sommertruffel
+sonnengetrocknete tomaten
+specerijen
+speise salz
+speisesalz jodiert
+spice extracts
+spinatpulver
+spirulina extrakt
+stark entolter kakao
+starterkultur
+steinsalz unjodiert
+suc de mere
+sugars
+suiker
+sukker
+suola
+surhetsregulerende middel
+sussblatter
+susse brombeerblatter
+sussholzsaft
+sussholzwurzeln
+susskartoffelkonzentrat
+susskraut
+tannenholzrauch
+taurin
+taurina
+texturiertes erbsenprotein
+thiamin
+thiamin mononitrate
+thiamine
+thiamine mononitrate
+thiaminhydrochlorid
+thiaminmononitrat
+tiamina
+tomat
+tomaten getrocknet
+tomaten passiert
+tomatenflocken
+tomatengranulat
+tomatenmark dreifach konzentriert
+tomatenmark zweifach konzentriert
+tomatenpaprika
+tomatenpulpe
+tomatenpulver
+tomatensaft aus tomatensaftkonzentrat
+tomatensaftkonzentrat
+tomatensosse
+tomatenstucke
+tomater
+tomates sechees
+tomatpure
+trockenglucosesirup
+trockenglukose
+trockenglukosesirup
+unraffinierter rohrzucker
+usturoi granulat
+usturoi pudra
+vand
+vann
+vatten
+vegetable fibre
+vesi
+vitamin a
+vitamin a palmitate
+vitamin b
+vitamin b1
+vitamin b12
+vitamin b2
+vitamin b3
+vitamin b5
+vitamin b6
+vitamin b7
+vitamin b9
+vitamin c
+vitamin d
+vitamin d2
+vitamin d3
+vitamin e
+vitamin k
+vitamin k1
+vitamin k2
+vitamina a
+vitamina b1
+vitamina b12
+vitamina b2
+vitamina b3
+vitamina b5
+vitamina b6
+vitamina b7
+vitamina b9
+vitamina c
+vitamina d
+vitamina d2
+vitamina d3
+vitamina e
+vitamina k
+vitamina k1
+vitamina k2
+vitamine a
+vitamine b1
+vitamine b12
+vitamine b2
+vitamine b3
+vitamine b5
+vitamine b6
+vitamine b7
+vitamine b9
+vitamine c
+vitamine d
+vitamine d2
+vitamine d3
+vitamine e
+vitamine k
+vitamine k1
+vitamine k2
+vitlok
+wasabipulver
+weinbeeren
+weinbeeren getrocknet
+weisse riesenbohnen
+weisser hibiskus
+weisser traubensaft
+weisskohlpulver
+zeezout
+zetmeel
+zichorienwurzeln gerostet
+zimt gemahlen
+zinkcitrat
+zinkgluconat
+zitronat
+zitronen saftkonzentrat
+zitronenmyrte
+zitronensaft aus konzentrat
+zitronensaft konzentrat
+zout
+zwarte peper
+zwiebelgranulat
+zwiebelwurfel
+ароматизатор
+вода питьевая
+какао на прах с намалено маслено съдържание
+натриев цитрат
+пастьоризиран яичен меланж
+печен белен патладжан
+сахар
+соль
+цукор
+чесън на прах
+чубрица
+яичен меланж

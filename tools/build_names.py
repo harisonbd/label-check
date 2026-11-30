@@ -22,6 +22,9 @@ def read(path):
 src, dst = sys.argv[1], sys.argv[2]
 names = read(os.path.join(src, 'food', 'ingredients.txt')) if os.path.exists(os.path.join(src, 'food', 'ingredients.txt')) else read(os.path.join(src, 'ingredients.txt'))
 names |= read(os.path.join(src, 'additives.txt'))
+extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'names-food-extra.txt')   # v2.66: frequent names from product texts
+if os.path.exists(extra):
+    names |= {norm(l) for l in open(extra, encoding='utf-8') if l.strip() and not l.startswith('#')}
 names = sorted(names)
-json.dump({'v': 1, 'source': 'Open Food Facts ingredients and additives taxonomies (ODbL)', 'n': len(names), 'names': names}, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'v': 1, 'source': 'Open Food Facts ingredients and additives taxonomies, plus frequent names from Open Food Facts product texts (ODbL)', 'n': len(names), 'names': names}, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(len(names), 'names', os.path.getsize(dst), 'bytes')

@@ -161,10 +161,29 @@
   function knownFood(seg) {
     if (!FOODNAMES) return false;
     const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
-    return (base.length >= 4 || SHORT_FOOD_N.has(base)) && FOODNAMES.has(base);
+    return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base));
+  }
+  // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
+  // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
+  // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
+  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
+  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
+  const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
+    'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
+  function knownCore(base) {
+    let b = base, prev;
+    do { prev = b; b = b.replace(WRAP_HEAD, '').replace(WRAP_TAIL, ''); } while (b !== prev && b);
+    if (b !== base && b.length >= 4 && FOODNAMES.has(b)) return true;
+    if (!/^[a-z]{9,}$/.test(b)) return false;
+    for (const w of new Set([b, b.replace(/(?:en|e|n|s)$/, '')])) for (let i = 3; i <= w.length - 6; i++) {
+      const tail = w.slice(i);
+      if (FOODNAMES.has(tail)) { if (!GENERIC_END.has(tail)) return true; break; }
+    }
+    return false;
   }
   // v2.35: common food words shorter than 4 letters (the names file has none): salt, honey, yeast, onion, soy, oil, tea, egg …
-  const SHORT_FOOD = ['сол', 'мед', 'мая', 'лук', 'соя', 'чай', 'öl', 'ei', 'tee', 'oil', 'tea', 'egg', 'soy', 'rye', 'apă', 'ouă', 'unt', 'ou', 'soľ', 'med', 'čaj', 'sůl', 'sol', 'só'];
+  const SHORT_FOOD = ['сол', 'мед', 'мая', 'лук', 'соя', 'чай', 'öl', 'ei', 'tee', 'oil', 'tea', 'egg', 'soy', 'rye', 'apă', 'ouă', 'unt', 'ou', 'soľ', 'med', 'čaj', 'sůl', 'sol', 'só',
+    'eau', 'sel', 'sal', 'ail', 'riz'];   // v2.66: water, salt, garlic, rice (French, Spanish)
   let SHORT_FOOD_N = new Set();
 
   // ---------- label splitting
@@ -183,8 +202,11 @@
   // v2.50: medicine labels: "Wirkstoff: X 50 mg/g. Sonstige Bestandteile: A, B" -> "X 50 mg/g; A, B" (the headings are no names)
   const MED_HEAD_RE = /(^|[.;]\s*)(?:wirkstoff(?:e)?|arzneilich wirksame bestandteile|active (?:substance|ingredient)s?|активн(?:о|ото|и|ите) веществ(?:о|а)|sonstige bestandteile|hilfsstoffe|excipients?|помощни вещества|други съставки)\s*[:：]\s*/giu;
   const medHeads = t => String(t || '').replace(MED_HEAD_RE, (m, pre, off) => (off === 0 && !pre ? '' : '; '));
+  // v2.66: "Sonnenblumenöl&quot;" in some Open Food Facts texts: the ";" of an HTML code is no separator
+  const ENT = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ', '#39': "'" };
+  const unEnt = t => String(t || '').replace(/&(quot|amp|lt|gt|apos|nbsp|#39);?/g, (m, k) => ENT[k]);
   function splitIngredients(text) {
-    const s = stripClaims(medHeads(stripLabelWord(text))), out = [];
+    const s = stripClaims(medHeads(stripLabelWord(unEnt(text)))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
     const subEnd = new Set();   // v2.51: "flavouring blend [sugar, salt, spices (…)]" -> the blend and each of its names are pieces

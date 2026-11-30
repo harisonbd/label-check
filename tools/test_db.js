@@ -287,6 +287,16 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(it.traceFrom === 4 && it2.traceFrom === 3, '"Può contenere" (also read as "Puc contenere") starts the traces: they are not a name (' + it.traceFrom + ', ' + it2.traceFrom + ')');
   }
 
+  console.log('\n23 v2.66: names the app did not know (Almdudler, 30 Nov)');
+  {
+    const k = s => LCDB.knownFood(s);
+    ok(['Alpenkräuterextrakte', 'Kräuter* aus biologischer Landwirtschaft', 'getrocknete Feigen', 'Tomatenpulver', 'Vitamin B6', 'Pantothensäure', 'eau', 'sel', 'zout'].every(k),
+      'joined words, label words around a name, frequent names and short French words are known');
+    ok(['Guaranaextrakt', 'Xyzabcdefgextrakt', 'zonnebloemolie', 'magere melkpoeder', 'Johanniskrautextrakt', 'Pantuene'].every(s => !k(s)),
+      'a bare "…extrakt" ending, foreign oils and milk names, and misreads stay unknown');
+    ok(LCDB.splitIngredients('Wasser, Sonnenblumenöl&quot;, Salz').length === 3, '"&quot;" in an Open Food Facts text is no extra name (' + LCDB.splitIngredients('Wasser, Sonnenblumenöl&quot;, Salz').join('|') + ')');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
