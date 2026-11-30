@@ -1405,30 +1405,28 @@
   // v2.34: the ⋯ menu: everything that is not needed for the decision, one tap away.
   function openMore(p) {
     closeMore();
-    const a = state.current && state.current.a;
-    const isFav = state.favs.includes(p.code), label = p.source === 'label', photo = !!(p.read && p.read.photo);
+    const isFav = state.favs.includes(p.code), label = p.source === 'label';
     const item = (id, ic, text, fn, extra) => el('button', Object.assign({ class: 'mitem', type: 'button', id, onclick: () => closeMore().then(fn) }, extra || {}),
       icon(ic), el('span', { text }));
     const k = p.kind || 'food';
     const sheet = el('div', { class: 'msheet', id: 'moreMenu', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('more.title') },
       el('div', { class: 'mbox' },
         el('p', { class: 'mhead', text: p.name || t('ph.unnamed') }),
-        item('mName', ICON.pen, t(p.name ? 'name.edit' : 'name.add'), () => editName(p)),
+        // v2.64 (user 30 Nov: "we have too many options"; chose "A · short menu"): only what is not on the screen.
+        // The name (✎), the product photo (tap it) and the details ("Show all … ingredients") are on the screen;
+        // "Add 2nd photo" is after "Photo again" (#addSecondRow).
         item('favBtn', ICON.heart, t(isFav ? 'btn.unfav' : 'btn.fav'), () => toggleFav(p), { 'aria-pressed': String(isFav), class: 'mitem' + (isFav ? ' on' : '') }),
         item('mShare', ICON.share, t('btn.share'), shareResult),
-        item('mFront', ICON.cam, t(frontOf(p.code) ? 'front.change' : 'front.add'), () => askFront(p)),
         frontOf(p.code) ? item('mFrontRm', ICON.close, t('front.remove'), () => removeFront(p)) : null,
-        a && a.verdict !== 'unknown' ? item('mDetails', ICON.info, t('qa.details'), () => toggleDetails(true, true)) : null,
-        label && photo && a && a.verdict !== 'unknown' ? item('mSecond', ICON.again, t('btn.second'), () => secondPhoto(p)) : null,
         label && isBarcode(p.code) ? item('mOnline', ICON.globe, t('btn.lookupOnline'), () => lookup(p.code, true)) : null,
         p.ingredientsText ? el('div', { class: 'mkind', role: 'group', 'aria-label': t('label.kind') },
           el('span', { text: t('label.kind') }),
           el('div', { class: 'segs typesegs' }, ['food', 'cosmetic', 'household'].map(v => el('button', { type: 'button', class: 'seg', 'aria-pressed': String(v === k),
             text: t(kindKey(v)), onclick: () => closeMore().then(() => { if (v !== k) setKind(p, v); }) })))) : null,
         // v2.21: one file with what the app read and decided (and the photos), to send to Claude instead of screenshots
+        // v2.64: "Send to Claude" always sends the photos (no tick box): Claude needs them to read the list
         label ? el('div', { class: 'repbox' },
-          el('button', { class: 'mitem', id: 'repBtn', type: 'button', onclick: () => closeMore().then(reportResult) }, icon(ICON.send), el('span', { text: t('btn.report') })),
-          el('label', { class: 'repopt' }, el('input', { type: 'checkbox', id: 'repPhotos', checked: store.get('repPhotos', true) !== false, onchange: e => store.set('repPhotos', e.target.checked) }), ' ' + t('rep.photos'))) : null,
+          el('button', { class: 'mitem', id: 'repBtn', type: 'button', onclick: () => closeMore().then(reportResult) }, icon(ICON.send), el('span', { text: t('btn.report') }))) : null,
         el('button', { class: 'btn btn-ghost mclose', type: 'button', id: 'moreClose', text: t('more.close'), onclick: () => closeMore() })));
     sheet.addEventListener('click', e => { if (e.target === sheet) closeMore(); });
     // phone Back closes the menu (its own history step)
@@ -1967,7 +1965,7 @@
   }
   async function reportResult() {
     if (!state.current) return;
-    const cb = $('repPhotos'), withPhotos = !cb || cb.checked;
+    const withPhotos = true;   // v2.64: always with the photos
     const btn = $('repBtn'); if (btn) btn.disabled = true;
     try {
       const data = await buildReport(withPhotos);
@@ -2731,6 +2729,8 @@
     lastRead = null; prevPart = null; joinNext = false; collect = null; camOpen = false; stopPhotoCam(); clearParts();
     $('photoCam').hidden = true;
     setPhotoMode(false);
+    // v2.64: "Add 2nd photo" moved here from the ⋯ menu ("Photo again" on a product read from a photo)
+    $('addSecondRow').hidden = !(labelFor && labelFor.source === 'label' && labelFor.read && labelFor.read.photo && labelFor.ingredientsText);
     renderFixes();
     ocrFile = null;
     $('ocrArea').hidden = true;
@@ -5374,6 +5374,7 @@
     $('nfSearch').addEventListener('click', () => openSearch());
     $('againPhoto').addEventListener('click', () => { prevPart = null; openCam(); });
     $('secondPhoto').addEventListener('click', () => secondPhoto(null));
+    $('addSecond').addEventListener('click', () => { if (labelFor) secondPhoto(labelFor); });   // v2.64
     initCam();
     $('torchBtn').addEventListener('click', toggleTorch);
     document.querySelectorAll('#histFilter button').forEach(b => b.addEventListener('click', () => setHistFilter(b.dataset.f, true)));
@@ -5595,7 +5596,12 @@
       if (!p.nut && cur && cur.code === code && cur.nut) p.nut = cur.nut;   // v2.56: keep the pack's nutrition when the online copy has none
       saveProduct(p);
       if (!cur || cur.code !== code || $('result').hidden) return;
-      if (before && p.ingredientsText === before.ingredientsText && p.kind === before.kind && (!p.nut || before.nut)) return;   // same answer: no jump on the screen (v2.54: unless nutrition came)
+      if (before && p.ingredientsText === before.ingredientsText && p.kind === before.kind && (!p.nut || before.nut)) {   // same answer: no jump on the screen (v2.54: unless nutrition came)
+        // v2.64 (user 30 Nov, Almdudler: "why didn't it get the picture from Open Food Facts"): the pack has no pictures;
+        // the online copy brings one -> show it in the name row now (it was saved, but only seen on the next visit)
+        if (p.image && !before.image) { state.current.p = p; afterFront(p); }
+        return;
+      }
       const a = renderResult(p, t('status.updated'));
       addHistory(p, a.verdict);
     }).catch(() => { /* offline: the pack result stays */ });

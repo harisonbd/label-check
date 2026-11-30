@@ -578,7 +578,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.63' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.64' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1068,7 +1068,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v81')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v82')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1343,10 +1343,16 @@ with sync_playwright() as p:
     rp = pg.evaluate("async () => { const d = await LC.buildReport(true); const n = await LC.buildReport(false); return { v: d.version, kind: d.kind, verdict: !!d.verdict, frames: d.frames.length, f0: Object.keys(d.frames[0] || {}).sort().join(','), photos: (d.photos || []).length, noPhotos: !('photos' in n), text: d.text.length, rows: d.rows.length, bytes: JSON.stringify(d).length } }")
     ok(rp['v'].startswith('v2.') and rp['frames'] == 2 and rp['photos'] == 2 and rp['noPhotos'] and rp['text'] > 20 and rp['rows'] >= 1 and 'conf' in rp['f0'] and 'read' in rp['f0'], 'v2.21: the report has version, type, verdict, text of both photos (frames), the photos (and none when switched off) (%s)' % rp)
     pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
-    ok(pg.is_visible('#repPhotos') and pg.is_visible('#mSecond'), 'v2.21 / v2.34: in the ⋯ menu: "Send to Claude" with the "include photos" switch, and "Add 2nd photo"')
+    items = pg.evaluate("[...document.querySelectorAll('#moreMenu .mitem')].map(b => b.id)")
+    ok(pg.is_visible('#repBtn') and pg.locator('#repPhotos').count() == 0 and not any(i in items for i in ('mName', 'mFront', 'mDetails', 'mSecond')),
+       'v2.64 (menu A): the ⋯ menu has only what is not on the screen; "Send to Claude" has no tick box (%s)' % items)
     with pg.expect_download(timeout=15000) as dl:
         pg.click('#repBtn')
     ok(dl.value.suggested_filename.startswith('label-check-for-claude-') and dl.value.suggested_filename.endswith('.txt'), 'v2.22: "Send to Claude" makes one .txt file (%s)' % dl.value.suggested_filename)
+    pg.click('#againBtn'); pg.wait_for_selector('#labelPanel:not([hidden])')
+    ok(pg.is_visible('#addSecond') and pg.inner_text('#addSecond') == 'Add 2nd photo (round bottle)', 'v2.64: "Add 2nd photo" is now after "Photo again", under the photo buttons')
+    pg.click('#addSecond'); pg.wait_for_timeout(400)
+    ok(pg.evaluate("LC.state && document.getElementById('labelText').value.length > 20") and pg.is_visible('#photoCam'), 'v2.64: it keeps the first photo\'s text and opens the camera for the 2nd photo')
     cctx.close(); bcam.close()
 
 
@@ -1667,16 +1673,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v81'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v82'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v81' not in keys: break
+        if 'label-check-v82' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v81' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v82' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1704,16 +1710,16 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_selector('#detail', state='hidden')
     pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
     items = pg.evaluate("[...document.querySelectorAll('#moreMenu .mitem')].map(b => b.id)")
-    ok(items == ['mName', 'favBtn', 'mShare', 'mFront', 'mDetails', 'repBtn'] and pg.locator('#moreMenu .seg').count() == 3, '⋯ menu: rename, ♥, share, product photo (v2.44), details, type, Send to Claude (%s)' % items)
+    ok(items == ['favBtn', 'mShare', 'repBtn'] and pg.locator('#moreMenu .seg').count() == 3, '⋯ menu (v2.64, option A): ♥, share, type, Send to Claude; rename, product photo and details are on the screen (%s)' % items)
     pg.go_back(); pg.wait_for_timeout(300)
     ok(pg.locator('#moreMenu').count() == 0 and pg.is_visible('#result') and pg.inner_text('#nameBtn') == 'Душ гел', 'phone Back closes the menu and stays on the result')
     pg.click('#moreBtn'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     ok(pg.locator('#moreMenu').count() == 0 and not (pg.evaluate('history.state') or {}).get('menu'), 'Escape closes the menu (and its Back step)')
     menu_pick(pg, '#favBtn')
     ok('Душ гел' in pg.evaluate("JSON.stringify(LC.state.favs.map(c => LC.state.products[c] && LC.state.products[c].name))"), '♥ in the menu adds the favourite')
-    menu_pick(pg, '#mName'); pg.wait_for_selector('#nameInput')
+    pg.click('#nameBtn'); pg.wait_for_selector('#nameInput')
     pg.fill('#nameInput', 'Душ гел 2'); pg.press('#nameInput', 'Enter'); pg.wait_for_selector('#nameBtn')
-    ok(pg.inner_text('#nameBtn') == 'Душ гел 2', '"Промени името" in the menu renames')
+    ok(pg.inner_text('#nameBtn') == 'Душ гел 2', 'a tap on the name renames (v2.64: no longer also in the menu)')
     bar = pg.evaluate("(() => { const r = document.getElementById('qBar').getBoundingClientRect(); const t = document.querySelector('.tabbar').getBoundingClientRect(); return [Math.round(r.bottom), Math.round(t.top)]; })()")
     ok(bar[0] <= bar[1] and bar[1] - bar[0] < 30, 'the two buttons sit just above the tab bar (%s)' % bar)
     pg.screenshot(path=os.path.join(SHOTS, 'v234-red-bg.png'))
@@ -2749,7 +2755,7 @@ with sync_playwright() as p:
     ok(pg.locator('#recentList .srow .thumb img').count() == 1, '"Последни" shows the photo')
     pg.evaluate("LC.showProduct(LC.state.products['%s'])" % code); pg.wait_for_timeout(300)
     pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
-    ok(pg.inner_text('#mFront') == 'Нова снимка на продукта' and pg.is_visible('#mFrontRm'), '⋯ menu: "Нова снимка на продукта" and "Махни снимката на продукта"')
+    ok(pg.locator('#mFront').count() == 0 and pg.is_visible('#mFrontRm'), '⋯ menu: "Махни снимката на продукта" (v2.64: a new photo = tap the photo, so no "Нова снимка" line)')
     pg.click('#mFrontRm'); pg.wait_for_timeout(500)
     ok('add' in pg.get_attribute('#frontBtn', 'class') and not pg.evaluate("LC.state.products['%s'].front || LC.frontOf('%s')" % (code, code)), '"Махни": back to the dashed tile')
     with pg.expect_file_chooser() as fc: pg.click('#frontBtn')
@@ -2765,6 +2771,38 @@ with sync_playwright() as p:
     pg.once('dialog', lambda d: d.accept())
     pg.set_input_files('#importInput', bkfile); pg.wait_for_function("(c) => !!LC.frontOf(c)", arg=code, timeout=8000)
     ok(pg.evaluate("!!LC.state.products['%s'].front" % code), 'import on a new phone: the product and its photo come back')
+    ctx.close()
+
+    # ---- v2.64 (user 30 Nov, Almdudler from the pack: "why didn't it get the picture from Open Food Facts") ----
+    print('v2.64: a product from the pack shows the Open Food Facts picture as soon as it comes')
+    ALM = '9015160000105'; ALM_TEXT = 'Wasser, Zucker, Kohlendioxid, Säuerungsmittel Citronensäure, Farbstoff Ammoniumsulfit-Zuckerkulör, Alpenkräuterextrakte.'
+    ALM_IMG = 'https://images.openfoodfacts.org/images/products/901/516/000/0105/front_de.3.200.jpg'
+    _b = io.BytesIO(); Image.new('RGB', (150, 200), (220, 40, 30)).save(_b, 'JPEG'); ALM_JPG = _b.getvalue()
+    alm_api = {'status': 1, 'code': ALM, 'product': {'code': ALM, 'product_name': 'Original', 'brands': 'Almdudler', 'image_front_small_url': ALM_IMG, 'ingredients_text': ALM_TEXT,
+               'nutriments': {'energy-kcal_100g': 33, 'sugars_100g': 7.9, 'carbohydrates_100g': 7.9}, 'categories_tags': ['en:beverages'], 'traces_tags': []}}
+    def alm_off(route):
+        if '/api/' in route.request.url and ALM in route.request.url: route.fulfill(status=200, content_type='application/json', body=json.dumps(alm_api))
+        else: fake_api(route)
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='en-GB', color_scheme='dark', service_workers='block')
+    ctx.route('https://world.openfoodfacts.org/**', alm_off); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+    ctx.route('https://images.openfoodfacts.org/**', lambda r: r.fulfill(status=200, content_type='image/jpeg', body=ALM_JPG))
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(base.replace('index.html', 'manifest.json'))
+    pg.evaluate("""([code, text]) => new Promise((res, rej) => { const rq = indexedDB.open('lc-pack', 1);
+      rq.onupgradeneeded = () => { const db = rq.result; ['main', 'meta'].forEach(n => db.createObjectStore(n)); };
+      rq.onsuccess = () => { const db = rq.result, tx = db.transaction(['main', 'meta'], 'readwrite');
+        tx.objectStore('main').put(['f', 'Original', 'Almdudler', text, '', '', 'e150d,e290,e330', '33,0,0,7.9,7.9,0,0.01,ml'], code);
+        tx.objectStore('meta').put({ main: { date: '2026-11-29', n: 1, bytes: 10 } }, 'parts');
+        tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); })""", [ALM, ALM_TEXT])
+    pg.goto(base); pg.evaluate("localStorage.setItem('lc.setupDone', 'true'); 0"); reload_ready(pg)
+    type_code(pg, ALM); pg.wait_for_selector('#result:not([hidden]) #answer')
+    pg.wait_for_function("() => { const i = document.querySelector('#frontBtn img'); return i && i.complete && i.naturalWidth > 0; }", timeout=8000)
+    ok(pg.evaluate("document.querySelector('#frontBtn img').getAttribute('src')") == ALM_IMG and pg.evaluate("LC.state.current.p.image") == ALM_IMG,
+       'v2.64: the pack answers first (no picture), the online copy brings the picture: it shows in the name row at once')
+    ok(word(pg) == 'No warnings' and pg.inner_text('#nameBtn') == 'Original' and pg.is_hidden('#status'), 'v2.64: the same answer stays on the screen (no jump, no "updated" note)')
+    pg.screenshot(path=os.path.join(SHOTS, 'v264-picture.png'))
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.evaluate("[...document.querySelectorAll('#tab-history img')].some(i => i.getAttribute('src') === '%s')" % ALM_IMG), 'v2.64: History shows the picture too')
     ctx.close()
 
     print('v2.44: GitHub backup')
