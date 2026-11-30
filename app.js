@@ -43,7 +43,16 @@
   // v2.41: profile chips. One tap adds or removes a whole group of names in your avoid list (EN / DE / BG / RO names).
   const PRESETS = {
     food: [
-      { key: 'seed', name: { en: 'Seed oils', de: 'Saatenöle', bg: 'Семенни масла' }, terms: 'sunflower oil, sunflower seed oil, rapeseed oil, canola oil, soybean oil, soya oil, soya bean oil, corn oil, maize oil, cottonseed oil, grapeseed oil, grape seed oil, safflower oil, rice bran oil, sonnenblumenöl, rapsöl, sojaöl, maiskeimöl, maisöl, baumwollsaatöl, traubenkernöl, distelöl, reiskeimöl, слънчогледово масло, рапично масло, рапицово масло, соево масло, царевично масло, памучно масло, гроздово масло, шафраново масло, оризово масло, ulei de floarea-soarelui, ulei de rapiță, ulei de soia, ulei de porumb' },
+      { key: 'seed', name: { en: 'Seed oils', de: 'Saatenöle', bg: 'Семенни масла' }, terms: 'sunflower oil, sunflower seed oil, rapeseed oil, canola oil, soybean oil, soya oil, soya bean oil, corn oil, maize oil, cottonseed oil, grapeseed oil, grape seed oil, safflower oil, rice bran oil, sonnenblumenöl, rapsöl, sojaöl, maiskeimöl, maisöl, baumwollsaatöl, traubenkernöl, distelöl, reiskeimöl, слънчогледово масло, рапично масло, рапицово масло, соево масло, царевично масло, памучно масло, гроздово масло, шафраново масло, оризово масло, ulei de floarea-soarelui, ulei de rapiță, ulei de soia, ulei de porumb' +
+        // v2.67: more languages (labels in Austria often have FR / IT / ES / NL / PL / HR / CZ / SK / SL / HU / Nordic text)
+        ', sojabohnenöl, sonnenblumenkernöl, rapssaatöl, safloröl, färberdistelöl, huile de tournesol, huile de colza, huile de soja, huile de maïs, huile de coton, huile de pépins de raisin, huile de carthame, huile de son de riz' +
+        ', olio di girasole, olio di semi di girasole, olio di colza, olio di soia, olio di semi di soia, olio di mais, olio di semi di mais, olio di semi di cotone, olio di vinaccioli, olio di cartamo, olio di riso, olio di semi, olio di semi vari' +
+        ', aceite de girasol, aceite de colza, aceite de soja, aceite de maíz, aceite de algodón, aceite de semilla de uva, aceite de pepita de uva, aceite de cártamo, aceite de salvado de arroz, aceite de semillas' +
+        ', zonnebloemolie, koolzaadolie, raapzaadolie, sojaolie, maisolie, katoenzaadolie, druivenpitolie, saffloerolie, rijstzemelolie' +
+        ', olej słonecznikowy, olej rzepakowy, olej sojowy, olej kukurydziany, olej z pestek winogron, olej bawełniany, suncokretovo ulje, ulje suncokreta, repičino ulje, ulje repice, sojino ulje, kukuruzno ulje' +
+        ', slunečnicový olej, řepkový olej, sójový olej, kukuřičný olej, slnečnicový olej, repkový olej, kukuričný olej, sončnično olje, repično olje, sojino olje, koruzno olje' +
+        ', napraforgóolaj, napraforgó olaj, repceolaj, repce olaj, szójaolaj, kukoricaolaj, solrosolja, rapsolja, sojaolja, majsolja, solsikkeolie, rapsolie, sojaolie, majsolie' +
+        ', solsikkeolje, rapsolje, soyaolje, maisolje, auringonkukkaöljy, rypsiöljy, rapsiöljy, soijaöljy, maissiöljy, óleo de girassol, óleo de colza, óleo de soja, óleo de milho' },
       { key: 'palm', legacy: 'palm oil', name: { en: 'Palm oil', de: 'Palmöl', bg: 'Палмово масло' }, terms: QUICK_PICKS[0] },
       { key: 'sugar', name: { en: 'Added sugar', de: 'Zugesetzter Zucker', bg: 'Добавена захар' }, terms: 'sugar, cane sugar, brown sugar, glucose syrup, glucose-fructose syrup, fructose-glucose syrup, dextrose, fructose, invert sugar, corn syrup, zucker, rohrzucker, glukosesirup, glucosesirup, glukose-fruktose-sirup, fruktose, invertzucker, захар, тръстикова захар, кафява захар, глюкозен сироп, глюкозо-фруктозен сироп, фруктозо-глюкозен сироп, декстроза, фруктоза, инвертна захар, zahăr, sirop de glucoză' },
       { key: 'sweet', name: { en: 'Sweeteners', de: 'Süßstoffe', bg: 'Подсладители' }, terms: 'aspartame, acesulfame*, sucralose, saccharin*, cyclamat*, steviol*, sorbitol, maltitol, xylitol, erythritol, isomalt, mannitol, lactitol, neotame, aspartam, acesulfam*, sorbit, maltit, xylit, erythrit, аспартам, ацесулфам*, сукралоза, захарин, цикламат*, стевиол*, сорбитол, малтитол, ксилитол, еритритол, изомалт, манитол, лактитол' },
@@ -4153,7 +4162,7 @@
   // v2.21.1: sentence words (any text line that is no ingredient) and blocks that hold known names with noise around them.
   const SENTENCE_WORD = /(^|\s)(das|der|die|und|mit|für|von|zur|bei|ist|einer|eines|wird|werden|nicht|auf|the|and|with|for|is|are|this|which|dem|den|des|или|и|за|на|със|не)(\s|$)/iu;
   const CONTACT_LINE = /www\.|https?:|@|\btel\.?\s*[:\d+(]|\b[A-Z]{1,2}-\d{4,5}\b|\bUFI\b|\bGmbH\b|\b(stra(ß|ss)e|str\.|platz)\s*\d/iu;
-  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да съдържа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc")
+  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да съдържа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di|peut contenir|traces? (?:[ée]ventuelles? )?d[e'’]|puede contener|trazas de|pode conter|kan sporen|sporen van|mo\S{1,2}e zawiera|mo\S{1,2}e sadr|kan inneh\S{1,2}lla|kan indeholde|kan inneholde/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic
   const KEEP_LINE = /contain|trace|spur|enth[äa]lt|kann|allerg|gluten|съдържа|следи|алерг|nuts?\b|milk|egg|soy|wheat|nüsse|milch|ei\b|\bmay\b|con[tțţ]ine|urme/iu;
   // v2.32: a piece that names an allergen (any language the data knows: "пшенично нишесте", "Weizenmehl") is never dropped as running text
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
@@ -4647,10 +4656,12 @@
   function renderAvoid() {
     $('avoidList').replaceChildren(...state.avoid.map(item => {
       const parts = termsOf(item);
+      // v2.67: a group (Seed oils: about 140 names in 15 languages) shows its first names and "+N more", not a page of names
+      const also = item.preset && parts.length > 11 ? parts.slice(1, 9).join(', ') + ' ' + t('qa.more', { n: parts.length - 9 }) : parts.slice(1).join(', ');
       return el('li', {},
         el('span', { class: 'grow' },
           el('strong', { text: parts[0] }),
-          parts.length > 1 ? el('span', { class: 'sub', text: t('list.also') + parts.slice(1).join(', ') }) : null
+          parts.length > 1 ? el('span', { class: 'sub', text: t('list.also') + also }) : null
         ),
         el('button', { class: 'btn btn-ghost', type: 'button', text: t('list.remove'), 'aria-label': t('list.remove') + ': ' + parts[0], onclick: () => removeAvoid(item.id, true) })
       );
@@ -4710,6 +4721,19 @@
 
   // ---------- v2.41: profile chips (top of the Profile tab) ----------
   const presetItem = ps => state.avoid.find(i => i.preset === ps.key || (ps.legacy && termsOf(i)[0].toLowerCase() === ps.legacy));
+  // v2.67: a group added earlier gets the names added later (Seed oils in more languages). Groups are added and removed
+  // whole, never edited, so the stored text is the group name + the group's names.
+  function refreshPresets() {
+    let changed = false;
+    for (const it of state.avoid) {
+      const ps = it && it.preset && PRESETS.food.concat(PRESETS.cos).find(x => x.key === it.preset);
+      if (!ps) continue;
+      const want = termsOf(it)[0] + ', ' + ps.terms;
+      if (it.text !== want) { it.text = want; changed = true; }
+    }
+    if (changed) store.set('avoid', state.avoid);
+    return changed;
+  }
   function togglePreset(ps) {
     const it = presetItem(ps);
     if (it) { removeAvoid(it.id); return; }
@@ -5045,6 +5069,7 @@
   }
   async function applyBackup(data) {
     state.avoid = Array.isArray(data.avoid) ? data.avoid.filter(i => i && typeof i.text === 'string') : [];
+    refreshPresets();
     state.history = Array.isArray(data.history) ? data.history.slice(0, MAX_HISTORY) : [];
     if (data.products && typeof data.products === 'object') Object.assign(state.products, data.products);
     state.favs = Array.isArray(data.favs) ? data.favs.filter(c => typeof c === 'string') : [];
@@ -5421,6 +5446,7 @@
       try { if (!sessionStorage.getItem('lc.nativeReload')) { sessionStorage.setItem('lc.nativeReload', '1'); location.reload(); return; } } catch (e) { /* go on without */ }
     }
     LANG = pickLang();
+    refreshPresets();
     applyTheme();
     applyBig();
     applyTexts();

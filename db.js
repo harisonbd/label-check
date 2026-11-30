@@ -33,44 +33,138 @@
     gluten: ['búzaliszt', 'pšeničná mouka', 'pšeničná múka', 'pšenična moka', 'pšeničný', 'pšeničná', 'pšenična', 'pšenični'],
     soybeans: ['szója', 'szójalecitin', 'sójový', 'sójová', 'sójový lecitin', 'sójový lecitín', 'sojin', 'sojin lecitin']
   };
+  // v2.67 (user OK 30 Nov): names the data missed. Cheese, cream and fish names need no "milk"/"fish" word on an EU label,
+  // and products in Austria often carry FR / IT / ES / NL / PL / HR / Nordic text. Short words that mean something else in
+  // another language (ost, ser, sir, voi, room, creme, ovo, tun) are left out on purpose.
+  const MORE_ALLERGEN_NAMES = {
+    milk: ['mozzarella', 'ricotta', 'mascarpone', 'parmesan', 'parmigiano', 'pecorino', 'feta', 'gouda', 'emmental', 'brie', 'halloumi', 'paneer',
+      'ghee', 'kefir', 'quark', 'curd', 'casein', 'caseinate', 'caseinates', 'sodium caseinate', 'skyr', 'schlagobers', 'obers', 'kaffeeobers', 'jogurt', 'schmand',
+      'lait', 'laits', 'beurre', 'fromage', 'fromages', 'lactosérum', 'petit-lait', 'babeurre', 'caséine', 'caséinate', 'caséinates', 'yaourt', 'yoghourt',
+      'crème fraîche', 'crème fraiche', 'crème liquide', 'crème entière', 'crème légère', 'matière grasse lactique',
+      'latte', 'burro', 'panna', 'formaggio', 'formaggi', 'lattosio', 'caseina', 'caseinato', 'siero di latte',
+      'leche', 'mantequilla', 'queso', 'quesos', 'lactosa', 'yogur', 'caseinato', 'lácteo', 'lácteos',
+      'melk', 'boter', 'roomboter', 'slagroom', 'zure room', 'kaas', 'wei', 'weipoeder', 'weiproduct', 'weiproducten',
+      'mleko', 'mleka', 'mlekiem', 'masło', 'śmietana', 'śmietanka', 'serwatka', 'serwatki', 'laktoza', 'laktozy', 'kazeina', 'kazeinian',
+      'mlijeko', 'mlijeka', 'mliječni', 'mliječna', 'mliječne', 'maslac', 'vrhnje', 'sirutka', 'sirutke', 'kazein',
+      'mjölk', 'mjölkpulver', 'skummjölkspulver', 'grädde', 'smör', 'vassle', 'vasslepulver', 'laktos',
+      'mælk', 'mælkepulver', 'skummetmælkspulver', 'fløde', 'vallepulver', 'melkepulver', 'fløte', 'myse', 'mysepulver', 'smør',
+      'maito', 'maitojauhe', 'kerma', 'juusto', 'herajauhe', 'laktoosi', 'leite', 'manteiga', 'natas', 'queijo'],
+    eggs: ['œuf', 'œufs', 'jaune d\'œuf', 'blanc d\'œuf', 'ovoproduits', 'uovo', 'uova', 'tuorlo', 'albume', 'huevo', 'huevos', 'yema',
+      'eieren', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'jaja', 'jajka', 'jajko', 'jaj', 'żółtko', 'jaje', 'jajima',
+      'ägg', 'äggula', 'äggvita', 'æg', 'æggeblomme', 'æggehvide', 'eggeplomme', 'eggehvite', 'kananmuna'],
+    gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
+      'blé', 'farine de blé', 'seigle', 'orge', 'avoine', 'épeautre', 'frumento', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'farro', 'orzo',
+      'segale', 'avena', 'trigo', 'cebada', 'centeno', 'espelta', 'tarwe', 'rogge', 'gerst', 'haver', 'pszenica', 'żyto', 'żytnia', 'żytni', 'jęczmień', 'owies',
+      'orkisz', 'pšenica', 'ječam', 'zob', 'vete', 'vetemjöl', 'vetegluten', 'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre',
+      'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
+    nuts: ['almond', 'hazelnut', 'walnut', 'pecans', 'pistachios', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts',
+      'noisette', 'noisettes', 'amande', 'amandes', 'noix', 'noix de cajou', 'pistache', 'pistaches', 'fruits à coque',
+      'nocciola', 'nocciole', 'mandorla', 'mandorle', 'noce', 'noci', 'pistacchio', 'pistacchi', 'anacardi', 'frutta a guscio',
+      'avellana', 'avellanas', 'almendra', 'almendras', 'nuez', 'nueces', 'pistacho', 'pistachos', 'anacardo', 'anacardos', 'frutos de cáscara',
+      'hazelnoot', 'hazelnoten', 'amandel', 'amandelen', 'walnoot', 'walnoten', 'cashewnoot', 'cashewnoten', 'pecannoot', 'pecannoten', 'noten',
+      'orzechy', 'orzech', 'orzechów', 'migdały', 'migdał', 'migdałów', 'pistacje', 'nerkowca', 'lješnjak', 'lješnjaci', 'badem', 'bademi', 'orah', 'orasi',
+      'hasselnöt', 'hasselnötter', 'mandel', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
+    peanuts: ['arachide', 'arachides', 'arachidi', 'cacahuète', 'cacahuètes', 'cacahouète', 'cacahuete', 'cacahuetes', 'maní', 'cacahuate', 'pinda', 'pinda\'s',
+      'pindakaas', 'orzeszki ziemne', 'orzeszków ziemnych', 'kikiriki', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä', 'amendoim'],
+    soybeans: ['sojowa', 'sojowy', 'sojowej', 'sojowe', 'soija', 'soijalesitiini'],
+    fish: ['anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats',
+      'poisson', 'poissons', 'saumon', 'thon', 'cabillaud', 'anchois', 'maquereau', 'hareng', 'truite', 'colin', 'merlu',
+      'pesce', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici', 'sgombro', 'aringa', 'trota',
+      'pescado', 'atún', 'bacalao', 'anchoa', 'anchoas', 'sardina', 'sardinas', 'caballa', 'arenque', 'trucha', 'merluza',
+      'vis', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis', 'makreel', 'haring', 'forel',
+      'ryba', 'ryby', 'ryb', 'rybny', 'rybne', 'łosoś', 'tuńczyk', 'dorsz', 'śledź', 'makrela', 'pstrąg', 'sardynki', 'riba', 'ribe', 'riblji', 'losos',
+      'bakalar', 'inćuni', 'srdela', 'srdele', 'skuša', 'haringa', 'pastrva',
+      'fisk', 'lax', 'tonfisk', 'torsk', 'sill', 'makrill', 'sild', 'laks', 'makrel', 'ansjos', 'lohi', 'tonnikala', 'turska', 'silli', 'silakka',
+      'peixe', 'salmão', 'atum', 'bacalhau', 'anchova', 'sardinha'],
+    crustaceans: ['prawns', 'shrimps', 'scampi', 'krill', 'langoustine', 'langoustines', 'crevette', 'crevettes', 'crabe', 'homard', 'écrevisse', 'crustacés',
+      'gamberi', 'gamberetti', 'granchio', 'aragosta', 'crostacei', 'gambas', 'langostinos', 'camarones', 'cangrejo', 'langosta', 'crustáceos',
+      'garnalen', 'garnaal', 'krab', 'kreeft', 'schaaldieren', 'krewetki', 'skorupiaki', 'homar', 'škampi', 'rakovi', 'kozice',
+      'räkor', 'kräftdjur', 'krabba', 'rejer', 'reker', 'katkarapu', 'katkaravut', 'äyriäiset', 'camarão', 'lagosta'],
+    molluscs: ['moules', 'huîtres', 'calamar', 'calamars', 'seiche', 'poulpe', 'escargot', 'escargots', 'mollusques',
+      'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'molluschi', 'mejillones', 'almejas', 'ostras', 'calamares', 'sepia', 'pulpo', 'moluscos',
+      'mosselen', 'oesters', 'inktvis', 'weekdieren', 'małże', 'mięczaki', 'ostrygi', 'kalmary', 'dagnje', 'kamenice', 'lignje', 'hobotnica', 'školjke', 'mekušci',
+      'musslor', 'ostron', 'bläckfisk', 'blötdjur', 'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset', 'lula'],   // not 'polvo' (Spanish 'en polvo' = powder)
+    celery: ['céleri', 'sedano', 'apio', 'selderij', 'selder', 'knolselderij', 'seler', 'selera', 'celer', 'selleri', 'aipo'],
+    mustard: ['moutarde', 'senape', 'mostaza', 'mosterd', 'gorczyca', 'gorczycy', 'musztarda', 'gorušica', 'senap', 'sennep', 'sinappi', 'mostarda'],
+    'sesame-seeds': ['sesamo', 'sésamo', 'sezam', 'sezamowe', 'sezamu', 'seesami', 'tahini', 'tahin', 'tahina'],
+    lupin: ['lupino', 'lupini', 'altramuz', 'altramuces', 'łubin', 'lupina', 'lupiini', 'tremoço'],
+    'sulphur-dioxide-and-sulphites': ['anhydride sulfureux', 'anidride solforosa', 'dióxido de azufre', 'zwaveldioxide', 'siarczyny', 'dwutlenek siarki',
+      'sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi', 'dióxido de enxofre']
+  };
+  // v2.67: æ ø œ are no accent marks: "mælk" -> "maelk", "smør" -> "smor", "œuf" -> "oeuf" (before norm, allergen check only)
+  const lig = t => String(t || '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae').replace(/Æ/g, 'AE').replace(/[øØ]/g, 'o').replace(/ł/g, 'l').replace(/Ł/g, 'L');
   // Additive names seen on real labels but missing in the data (move into build_db.py later).
   const EXTRA_ADDITIVE_NAMES = {
     e464: { bg: ['хипромелоза'] }, e551: { bg: ['силиконов диоксид', 'силициев двуокис'] },
     e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'] },
-    e290: { de: ['kohlensäure'] }, e410: { de: ['johannisbrotkernmehl'] }
+    e290: { de: ['kohlensäure'] }, e410: { de: ['johannisbrotkernmehl'] },
+    // v2.67: the data has "Paprikaextrakt (Capsanthin und Capsorubin)", "Kalumlactat" (typo) and plural forms only
+    e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] }, e331: { de: ['natriumcitrat', 'natriumcitrate'] },
+    e341: { de: ['calciumphosphat', 'calciumorthophosphat', 'calciumorthophosphate'] }, e343: { de: ['magnesiumorthophosphat'] }
   };
   // German compound words (v2.9): "Hartweizengrieß", "Vollmilchpulver", "Haselnusskerne" hold an allergen word inside.
   // [stem, words to skip (regex), mode]: 'in' = anywhere in a longer word (default), 'start' = word starts with it,
   // 'edge' = word starts or ends with it. Whole words are found by the normal names (with PLANT_BUTTER).
   // Measured on 342 German Open Food Facts products: missed allergens 95 -> 55, no new wrong finds.
   const ALLERGEN_STEMS = {
-    gluten: [['weizen', 'buchweizen'], ['dinkel'], ['roggen'], ['gerste'], ['hafer'], ['grunkern'], ['emmer'], ['kamut'], ['einkorn'], ['triticale']],
+    gluten: [['weizen', 'buchweizen'], ['dinkel'], ['roggen'], ['gerste'], ['hafer'], ['grunkern'], ['emmer'], ['kamut'], ['einkorn'], ['triticale'],
+      ['tarwe'], ['rogge'], ['hvete', 'bokhvete'], ['hvede', 'boghvede'], ['havre'], ['haver'], ['pszen'], ['psenic'], ['jeczmien'], ['owsian'], ['orkisz'], ['vehna'], ['kaura', 'blackaur']],
     milk: [['milch', 'kokosmilch|mandelmilch|hafermilch|sojamilch|reismilch|cashewmilch|milchsaure'], ['sahne'], ['rahm'],
       ['butter', 'kakaobutter|cacaobutter|sheabutter|erdnussbutter|mandelbutter|nussbutter|kokosbutter|mangobutter'], ['molke'],
       ['kase', 'kasein'], ['kasein'], ['joghurt', 'sojajoghurt|kokosjoghurt|joghurtkultur'], ['quark'], ['laktose', 'laktosefrei'],
-      ['lactose', 'lactosefrei'], ['topfen']],
-    soybeans: [['soja']],
-    eggs: [['eigelb'], ['eiklar'], ['eidotter'], ['vollei'], ['huhnerei'], ['eipulver'], ['trockenei'], ['flussigei'], ['eier', '', 'start']],
-    nuts: [['haselnuss'], ['mandel'], ['walnuss'], ['cashew'], ['pistazie'], ['pekannuss'], ['paranuss'], ['macadamia'], ['schalenfrucht']],
-    peanuts: [['erdnuss']], celery: [['sellerie']], mustard: [['senf', '', 'edge']], 'sesame-seeds': [['sesam']], lupin: [['lupine']],
-    fish: [['fisch', 'tintenfisch']], crustaceans: [['garnele'], ['krabbe'], ['krebs'], ['hummer']], molluscs: [['muschel'], ['tintenfisch'], ['kalmar']]
+      ['lactose', 'lactosefrei'], ['topfen'],
+      // v2.67: Austrian and foreign words
+      ['jogurt', 'sojajogurt|kokosjogurt|jogurtkultur'], ['obers', '', 'end'], ['kefir'], ['caseinat'], ['kaseinat'], ['mozzarella'],
+      ['melk', 'kokosmelk|amandelmelk|havermelk|sojamelk|rijstmelk|melkzuur|melkesyre|melkdistel|melkfett', 'edge'], ['mjolk', 'kokosmjolk|havremjolk|sojamjolk|mandelmjolk|rismjolk|mjolksyra'],
+      ['maelk', 'kokosmaelk|havremaelk|sojamaelk|maelkesyre'], ['maito', 'kookosmaito|kauramaito|soijamaito|maitohappo|maitodext', 'edge'], ['mlecz'], ['mlek'], ['mlijec'], ['mlijek'],
+      ['lattosi', 'galattos'], ['lactosa', 'galactos'], ['laktoz', 'galaktoz']],
+    soybeans: [['soja'], ['sojow'], ['soija']],
+    eggs: [['eigelb'], ['eiklar'], ['eidotter'], ['vollei'], ['huhnerei'], ['eipulver'], ['trockenei'], ['flussigei'], ['eier', '', 'start'],
+      ['eigeel'], ['kippenei'], ['jajeczn'], ['jajk'], ['aggul'], ['aggvit'], ['aeggeblomme'], ['aeggehvide'], ['eggeplomme'], ['eggehvite']],
+    nuts: [['haselnuss'], ['mandel'], ['walnuss'], ['cashew'], ['pistazie'], ['pekannuss'], ['paranuss'], ['macadamia'], ['schalenfrucht'],
+      ['hazelno'], ['walno'], ['pecanno'], ['hasselno'], ['valnot'], ['valnod'], ['nocciol'], ['avellan'], ['mandorl'], ['almendr'], ['amande'],
+      ['pistach'], ['pistacj'], ['pistacij'], ['migdal'], ['orzech'], ['ljesnja'], ['noisette'], ['nodder', 'jordnodder|kokosnodder'], ['notter', 'peanotter|jordnotter|kokosnotter'], ['pahkina', 'maapahkina|kookospahkina']],
+    peanuts: [['erdnuss'], ['pinda'], ['arachid', 'arachidon|arachidic|arachidyl'], ['cacahu'], ['jordnot'], ['jordnod'], ['peanot'], ['maapahkina'], ['amendoim'], ['kikiriki']],
+    celery: [['sellerie'], ['selleri'], ['selder'], ['celeri']], mustard: [['senf', '', 'edge'], ['moutard'], ['mosterd'], ['senap'], ['sennep'], ['sinapp'], ['mostaz']],
+    'sesame-seeds': [['sesam'], ['sezam']], lupin: [['lupine']],
+    fish: [['fisch', 'tintenfisch'], ['lachs', 'lachsschinken|lachsfarben|lachsrosa|flachs'], ['hering', 'anthering'], ['makrele'], ['forelle'], ['sardell'], ['sardin', 'sardinien|sardinia|sardegna'], ['kabeljau'],
+      ['dorsch'], ['zander'], ['karpfen'], ['seehecht'], ['pangasius'], ['tilapia'], ['anchov'], ['ansjovis'], ['saumon'], ['zalm'], ['tonijn'], ['makreel'],
+      ['tunczyk'], ['sardyn'], ['fisk', 'fiskal|fiskars', 'start']],
+    crustaceans: [['garnele'], ['krabbe'], ['krebs'], ['hummer'], ['garnal'], ['crevett'], ['krewet'], ['gamber'], ['langost'], ['camaron']],
+    molluscs: [['muschel'], ['tintenfisch'], ['kalmar']],
+    'sulphur-dioxide-and-sulphites': [['sulfit', 'ammon\\w*sulfit|sulfitlauge|sulfitzuckerkul|sulfitkaramel'], ['solfit'], ['sulfiet']]   // not the caramel colours E150b / E150d
   };
   const STEM_LIST = Object.entries(ALLERGEN_STEMS).flatMap(([id, list]) => list.map(([s, ex, mode]) => ({ id, s, ex: ex ? new RegExp(ex) : null, mode: mode || 'in' })));
   function stemAllergen(word) {
     for (const x of STEM_LIST) {
       if (word.length <= x.s.length) continue;          // a whole word is found by the normal names
-      const ok = x.mode === 'start' ? word.startsWith(x.s) : x.mode === 'edge' ? (word.startsWith(x.s) || word.endsWith(x.s)) : word.includes(x.s);
+      const ok = x.mode === 'start' ? word.startsWith(x.s) : x.mode === 'end' ? word.endsWith(x.s) : x.mode === 'edge' ? (word.startsWith(x.s) || word.endsWith(x.s)) : word.includes(x.s);
       if (ok && !(x.ex && x.ex.test(word))) return x;
     }
     return null;
   }
   // "May contain traces" (v2.9): the part of a label after these words lists traces, not ingredients.
-  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+съдържа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di)/i;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc")
+  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+съдържа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s+sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI
   // v2.51: words split off "Lycopene (synthetic, tomato, …)" in the data are no names of E160d ("tomato powder" is no colour)
   const BAD_ADDITIVE_NAMES = new Set(['tomato', 'synthetic']);
   const additiveNames = (a, lang) => (a.n[lang] || []).concat((EXTRA_ADDITIVE_NAMES[a.e] || {})[lang] || []).filter(n => !BAD_ADDITIVE_NAMES.has(String(n).trim().toLowerCase()));
   // Plant fats called "butter" are not milk: "cocoa butter" -> "cocoa" before the allergen check.
   const PLANT_BUTTER = / (cocoa|cacao|shea|mango|kokum|illipe|sal|peanut|almond|cashew|hazelnut|nut|seed) butter(?= )/g;
+  // v2.67: the same in other languages, plant "milks", coconut, nutmeg and buckwheat: "lait de coco", "burro di cacao",
+  // "masło kakaowe", "noix de coco", "noce moscata", "blé noir" -> only the plant word is left for the allergen check.
+  const PLANT_W = '(?:coco|cocco|coconut|kokos\\w*|amandes?|mandorl[ae]|almendras?|almond|amendoa|soja|soia|soy|soya|sojow\\w*|riz|riso|arroz|rice|ryzow\\w*|' +
+    'avoine|avena|aveia|oat|owsian\\w*|migdalow\\w*|cacao|cacau|kakao\\w*|karite|shea|cacahuetes?|arachides?|arachidi|noisettes?|nocciol[ae]|mani)';
+  const NOT_ALLERGEN = [
+    [new RegExp(' (?:lait|latte|leche|leite|beurre|burro|manteca|mantequilla|manteiga) (?:de|di|d|du|a base de) (?=' + PLANT_W + ' )', 'g'), ' '],
+    [/ (?:mleko|mleczko|maslo|napoj) (?=(?:kokosow|owsian|sojow|migdalow|ryzow|kakaow)\w* )/g, ' '],
+    [/ (coconut|almond|oat|rice|soy|soya|cashew|kokosov\w*|zobeno|sojino|bademovo|rizino) (?:milk|drink|mlijeko|napitak)(?= )/g, ' $1'],
+    [/ (kakao|cacao) (?:maslac|maslo|boter|smor)(?= )/g, ' $1'],
+    [/ (?:noix|noci|noce|nuez|noz) (?:(?:de|di|du) )?(coco|cocco|muscade|moscata|moscada)(?= )/g, ' $1'],
+    [/ orzech kokosowy(?= )/g, ' kokos'], [/ ble noir(?= )/g, ' sarrasin'], [/ trigo sarraceno(?= )/g, ' sarraceno']
+  ];
+  const plantOnly = t => NOT_ALLERGEN.reduce((x, [re, to]) => x.replace(re, to), t.replace(PLANT_BUTTER, ' $1'));
+  // v2.67: the rewrites work inside one name: "(sugar, soy, milk powder)" must not become "soy milk powder" -> "soy powder"
+  const allergenText = raw => ' ' + String(raw || '').split(/[,;:()[\]{}]/).map(p => plantOnly(' ' + norm(lig(p)) + ' ')).join('|') + ' ';
   // Fragrance that the EU list does not mark (move into build_db.py later):
   // essential oils (leaf, flower, peel, bark, root, wood … oil with a fragrance function) and fragrance words on labels.
   const ESSENTIAL_OIL = /\b(LEAF|LEAVES|FLOWER|PEEL|HERB|BARK|ROOT|WOOD|NEEDLE|TWIG|BUD|RESIN|GUM|RHIZOME|STEM|PLANT|TIP|CONE|BRANCH)\b[^,]*\bOIL$/;
@@ -144,9 +238,9 @@
     foodNames.sort((x, y) => y[0].length - x[0].length);
     allergenNames = [];
     for (const al of FOOD.allergens) {
-      const extra = EXTRA_ALLERGEN_NAMES[al.id] || [];
+      const extra = (EXTRA_ALLERGEN_NAMES[al.id] || []).concat(MORE_ALLERGEN_NAMES[al.id] || []);
       for (const n of [...Object.values(al.n).flat(), ...extra]) {
-        const t = norm(n);
+        const t = norm(lig(n));
         if (t.length >= 3) allergenNames.push([t, al]);
       }
     }
@@ -505,7 +599,7 @@
   function checkFood(text, lang) {
     lang = lang || 'en';
     const { segs: rawSegs, traceFrom } = labelSegments(text);
-    const segs = rawSegs.map(norm);
+    const segs = rawSegs.map(x => norm(lig(x)));
     const whole = ' ' + segs.join(' | ') + ' ';
     const posOf = t => { const i = segs.findIndex(s => (' ' + s + ' ').includes(' ' + t + ' ')); return i >= 0 ? i + 1 : null; };
     const found = new Map();
@@ -529,7 +623,9 @@
       }
       if (hit && !found.has(a.e)) found.set(a.e, { a, by: t, pos: posOf(t) });
     }
-    const additives = [...found.values()].map(({ a, by, pos }) => {
+    // v2.67: "färbendes Lebensmittel: Paprikaextrakt" is a colouring food, not the colour E160c (unless the label writes the E number)
+    const colourFood = new Set(segs.map((x, i) => (/(?:^| )(?:farbende?[nrs]?|colou?ring foods?|colou?ring foodstuffs?)(?= |$)/.test(x) ? i + 1 : 0)).filter(Boolean));
+    const additives = [...found.values()].filter(({ a, by, pos }) => !(/^e1\d\d/.test(a.e) && !/^e\d/.test(by) && pos && colourFood.has(pos))).map(({ a, by, pos }) => {
       const reasons = reasonsFor(a.refs, a.fl, lang, a);
       if (a.eu && a.lv === 'n') reasons.push({ lv: 'n', text: tr(META.reasons['food.eu'], lang), source: { label: 'EU food additives database', url: 'https://ec.europa.eu/food/food-feed-portal/screen/food-additives/search' } });
       return {
@@ -546,13 +642,13 @@
       if (!old || (old.trace && !trace)) allergens.set(al.id, { id: al.id, name: allergenName(al, lang), matched: t, pos, trace, posAll: (old ? old.posAll : []).concat(pos ? [pos] : []) });
       else if (pos && !old.posAll.includes(pos)) old.posAll.push(pos);   // v2.47: every place ("Vollmilchpulver" and "Butterreinfett" are both milk)
     };
-    const segsA = segs.map(s => (' ' + s + ' ').replace(PLANT_BUTTER, ' $1'));
+    const segsA = rawSegs.map(allergenText);
     for (const [t, al] of allergenNames) {
       segsA.forEach((s, i) => { if (s.includes(' ' + t + ' ')) addAl(al, t, i + 1); });
     }
     // German compound words
-    segs.forEach((s, i) => {
-      for (const w of s.split(' ')) { const x = stemAllergen(w); if (x && alById.has(x.id)) addAl(alById.get(x.id), w, i + 1); }
+    segsA.forEach((s, i) => {
+      for (const w of s.split(/[ |]+/)) { if (!w) continue; const x = stemAllergen(w); if (x && alById.has(x.id)) addAl(alById.get(x.id), w, i + 1); }
     });
     const rules = [];
     for (const r of FOOD.rules) {

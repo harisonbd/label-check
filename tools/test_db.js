@@ -297,6 +297,30 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(LCDB.splitIngredients('Wasser, Sonnenblumenöl&quot;, Salz').length === 3, '"&quot;" in an Open Food Facts text is no extra name (' + LCDB.splitIngredients('Wasser, Sonnenblumenöl&quot;, Salz').join('|') + ')');
   }
 
+  console.log('\n24 v2.67: allergen names the data missed, plant words, colours (30 Nov)');
+  {
+    const al = t => LCDB.checkFood(t, 'de').allergens.filter(a => !a.trace).map(a => a.id).sort().join(',');
+    const cases = [['Mozzarella', 'milk'], ['schnittfester Mozzarella', 'milk'], ['Schlagobers', 'milk'], ['Jogurt mild', 'milk'], ['magere melkpoeder', 'milk'],
+      ['skummjölkspulver', 'milk'], ['smør', 'milk'], ['lait écrémé en poudre', 'milk'], ['tarwebloem', 'gluten'], ['hvetemel', 'gluten'], ['oatmeal', 'gluten'],
+      ['mąka pszenna', 'gluten'], ["blanc d'œuf en poudre", 'eggs'], ['uova intere', 'eggs'], ["pâte d'arachides", 'peanuts'], ['pindakaas', 'peanuts'],
+      ['Pistachios', 'nuts'], ['hazelnoten', 'nuts'], ['nocciole', 'nuts'], ['Lachsforelle', 'fish'], ['Heringshappen', 'fish'], ['saumon fumé', 'fish'],
+      ['mosterd', 'mustard'], ['céleri', 'celery'], ['tahini', 'sesame-seeds'], ['crevettes', 'crustaceans'], ['cozze', 'molluscs']];
+    const bad = cases.filter(([t, id]) => al(t) !== id);
+    ok(!bad.length, 'cheese, cream, fish and nut names and FR/IT/NL/PL/Nordic words give the allergen (' + (bad.map(([t]) => t + '=' + al(t)).join('; ') || 'all ' + cases.length) + ')');
+    const none = ['lait de coco', 'latte di cocco', 'noix de coco râpée', 'noix de muscade', 'beurre de cacao', 'burro di cacao', 'masło kakaowe', 'coconut milk',
+      'Kokosmilch', 'Lachsschinken', 'Oberseite', 'Kala namak', 'Meersalz aus Sardinien', 'Arachidonsäure', 'Buchweizen', 'blé noir',
+      'Kümmelkörner', 'Flachsmehl', 'Bokhvetemel', 'Arachidyl Alcohol', 'Ammoniumsulfit-Zuckerkulör', 'leche de coco en polvo'];
+    const wrong = none.filter(t => al(t));
+    ok(!wrong.length, 'plant "milk" and "butter", coconut, nutmeg, Lachsschinken, buckwheat give no allergen (' + (wrong.map(t => t + '=' + al(t)).join('; ') || 'none') + ')');
+    ok(al('chocolate (sugar, cocoa butter, soy, milk powder)') === 'milk,soybeans' && al('beurre de cacahuètes') === 'peanuts' && al('latte di avena') === 'gluten',
+      '"soy, milk powder" stays milk; peanut butter is peanuts (no milk); oat drink is gluten');
+    const e = t => LCDB.checkFood(t, 'de').additives.map(a => a.e).join(',');
+    ok(e('Farbstoff: Paprikaextrakt') === 'E160C' && e('Natriumcitrat') === 'E331' && e('Kaliumlactat') === 'E326' && e('Calciumphosphat') === 'E341',
+      'Paprikaextrakt, Natriumcitrat, Kaliumlactat, Calciumphosphat are found');
+    ok(e('färbendes Lebensmittel: Paprikaextrakt') === '' && e('färbendes Lebensmittel: Paprikaextrakt (E160c)') === 'E160C',
+      '"färbendes Lebensmittel: Paprikaextrakt" is a colouring food (no E160c), unless the E number is written');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

@@ -585,7 +585,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.66' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.67' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1076,7 +1076,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v84')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v85')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1681,16 +1681,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v84'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v85'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v84' not in keys: break
+        if 'label-check-v85' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v84' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v85' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2827,20 +2827,18 @@ with sync_playwright() as p:
       LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
     pg.wait_for_selector('#qCount')
     ok(word(pg) == 'Incomplete result' and pg.locator('#oneLine').count() == 0 and pg.locator('#capHint').count() == 0,
-       'v2.66: a photo read with 3 names not recognised is not "Clear" but "Incomplete result" (no extra line, no photo tip: "Fix 3 names" is the way)')
-    ok(pg.inner_text('#qCount .qcnt') == '6 of 9 checked' and pg.inner_text('#qCount .qmiss') == '3 not recognised' and pg.locator('#qCount .qseg i.unk').count() == 3 and pg.locator('#qCount .qseg i').count() == 9,
-       'v2.65: the misread Lindor: a bar of 9 blocks, 3 striped, "6 of 9 checked", "3 not recognised" (%s)' % pg.inner_text('#qCount'))
+       'v2.66: a photo read with names not recognised is not "Clear" but "Incomplete result" (no extra line, no photo tip: "Fix 2 names" is the way)')
+    # v2.67: "Latte scremato in po)vere" now counts: Italian "latte" is milk (was 6 of 9 with a "Did you mean" for it)
+    ok(pg.inner_text('#qCount .qcnt') == '7 of 9 checked' and pg.inner_text('#qCount .qmiss') == '2 not recognised' and pg.locator('#qCount .qseg i.unk').count() == 2 and pg.locator('#qCount .qseg i').count() == 9,
+       'v2.65 / v2.67: the misread Lindor: a bar of 9 blocks, 2 striped, "7 of 9 checked", "2 not recognised" (%s)' % pg.inner_text('#qCount'))
     ok(pg.inner_text('#qSrc .qsrc-chip') == 'Read from your photo' and pg.locator('#qSrc .qsrc-hint').count() == 0 and 'db' not in pg.get_attribute('#qSrc .qsrc-chip', 'class'),
        'v2.65: "Read from your photo" (grey); no extra hint line (tidy C: the count shows it)')
     # v2.65 tidy C: one row of next steps; the read card opens with "Fix 3 names"
     steps = pg.evaluate("[...document.querySelectorAll('#qSteps .btn')].map(b => b.id + ':' + b.textContent.trim())")
-    ok(steps == ['fixBtn:Fix 3 names', 'linkBtn:Barcode', 'detBtn:Ingredients'] and pg.locator('#readCard').count() == 0 and pg.locator('#linkRow').count() == 0 and 'hot' in pg.get_attribute('#fixBtn', 'class'),
-       'v2.65 tidy C: steps "Fix 3 names" (orange) · "+ Barcode" · "Ingredients"; the read card and the barcode box are closed (%s)' % steps)
+    ok(steps == ['fixBtn:Fix 2 names', 'linkBtn:Barcode', 'detBtn:Ingredients'] and pg.locator('#readCard').count() == 0 and pg.locator('#linkRow').count() == 0 and 'hot' in pg.get_attribute('#fixBtn', 'class'),
+       'v2.65 tidy C: steps "Fix 2 names" (orange) · "+ Barcode" · "Ingredients"; the read card and the barcode box are closed (%s)' % steps)
     pg.click('#fixBtn'); pg.wait_for_selector('#readCard')
-    ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readPanel'), 'v2.65: "Fix 3 names" opens "What the app read" with the fix panel')
-    pg.click('#readKeep'); pg.wait_for_timeout(400)
-    ok(pg.locator('#readCard').count() == 1, 'v2.65: the card stays open while you fix names')
-    if pg.locator('#readKeep').count(): pg.click('#readKeep'); pg.wait_for_timeout(400)
+    ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and '2 not in the data' in pg.inner_text('#readCard'), 'v2.65: "Fix 2 names" opens "What the app read"')
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(word(pg) == 'Clear' and pg.inner_text('#qSrc .qsrc-chip') == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % pg.inner_text('#qSrc'))
     pg.click('#detBtn'); pg.wait_for_timeout(300)
@@ -2867,6 +2865,23 @@ with sync_playwright() as p:
     ok(word(pg) == 'Avoid' and 'Your list: Seed oils (Sonnenblumenöl)' in pg.inner_text('#qList') and '40 % Rosinen' in pg.inner_text('#qList'),
        'v2.65: "40 %% Rosinen" shows "Your list: Seed oils (Sonnenblumenöl)" (%s)' % pg.inner_text('#qList'))
     pg.screenshot(path=os.path.join(SHOTS, 'v264-picture.png'))
+    # v2.67: "Seed oils" added before v2.67 gets the new names (FR / IT / ES / NL …) at the next start
+    pg.evaluate("""() => { const av = LC.state.avoid.map(i => i.preset === 'seed' ? Object.assign({}, i, { text: i.text.split(', ulei de porumb')[0] + ', ulei de porumb' }) : i);
+      localStorage.setItem('lc.avoid', JSON.stringify(av)); }""")
+    reload_ready(pg)
+    seed = pg.evaluate("LC.state.avoid.find(i => i.preset === 'seed').text")
+    ok('huile de tournesol' in seed and 'zonnebloemolie' in seed and 'olio di girasole' in seed and [i['text'] for i in json.loads(pg.evaluate("localStorage.getItem('lc.avoid')")) if i.get('preset') == 'seed'] == [seed],
+       'v2.67: an old "Seed oils" group gets the new names at the next start and is saved (%d names)' % len(seed.split(',')))
+    sub = pg.evaluate("[...document.querySelectorAll('#avoidList li')].filter(li => /seed oils/i.test(li.innerText)).map(li => li.querySelector('.sub').textContent)[0] || ''")
+    ok(sub.startswith('Also: sunflower oil') and sub.rstrip().endswith('more') and 'huile de tournesol' not in sub and len(sub) < 200,
+       'v2.67: My list shows the first 8 names of the group and "+N more" (%s)' % sub.replace('\n', ' | '))
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { const t = 'Farine de blé, huile de tournesol, sel';
+      const p = { code: '3017620000007', source: 'off', kind: 'food', name: 'Crackers', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
+    pg.wait_for_selector('#qList')
+    ql = pg.inner_text('#qList').lower()
+    ok(word(pg) == 'Avoid' and 'huile de tournesol' in ql and 'your list: seed oils' in ql, 'v2.67: a French label: "Huile de tournesol · Your list: Seed oils" (%s)' % pg.inner_text('#qList'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
     ok(pg.evaluate("[...document.querySelectorAll('#tab-history img')].some(i => i.getAttribute('src') === '%s')" % ALM_IMG), 'v2.64: History shows the picture too')
     ctx.close()
