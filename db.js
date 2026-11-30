@@ -1018,7 +1018,11 @@
 
   // ---------- search one ingredient (name, alias or E-number)
   let cosKeys = null;
-  function search(q, limit) {
+  // v2.70 (user 30 Nov: typed "Натриев" and got English names, "I want to see it in German too if I start typing"):
+  // a food hit also says WHICH name matched (hit) and in which language (lang). Languages are tried in the order
+  // uiLang, en, de, bg, then the rest, so on a tie the app language wins. A side name ("натриев хлорофилин" of E140)
+  // ranks after a main name ("Натриев бензоат" of E211): + 0.5.
+  function search(q, limit, uiLang) {
     limit = limit || 30;
     const nq = norm(q), kq = nq.replace(/ /g, '');
     if (kq.length < 2) return [];
@@ -1030,17 +1034,20 @@
       }
     }
     const hits = new Map();
-    const add = (score, id, kind, name, level) => {
+    const add = (score, id, kind, name, level, hit, lang) => {
       const k = kind + ':' + id, old = hits.get(k);
-      if (!old || score < old.score) hits.set(k, { score, id, kind, name, level });
+      if (!old || score < old.score) hits.set(k, { score, id, kind, name, level, hit, lang });
     };
+    const firstLangs = [uiLang, 'en', 'de', 'bg'].filter(Boolean);
     const em = kq.match(/^e(\d{3,4}[a-z]?)$/);
     if (em) { const a = eIndex.get('e' + em[1]); if (a) add(0, a.e, 'food', a.e.toUpperCase(), a.lv); }
     for (const a of FOOD.additives) {
-      for (const lang of Object.keys(a.n)) for (const n of additiveNames(a, lang)) {
+      const langs = [...new Set(Object.keys(a.n).concat(Object.keys(EXTRA_ADDITIVE_NAMES[a.e] || {})))]
+        .sort((x, y) => ((firstLangs.indexOf(x) + 99) % 99) - ((firstLangs.indexOf(y) + 99) % 99));
+      for (const lang of langs) additiveNames(a, lang).forEach((n, idx) => {
         const t = norm(n), i = t.indexOf(nq);
-        if (i >= 0) add(t === nq ? 1 : i === 0 ? 2 : 4, a.e, 'food', a.e.toUpperCase(), a.lv);
-      }
+        if (i >= 0) add((t === nq ? 1 : i === 0 ? 2 : 4) + (idx ? 0.5 : 0), a.e, 'food', a.e.toUpperCase(), a.lv, n, lang);
+      });
     }
     // A full E-number ("e 250") means a food additive: no cosmetic names that only contain the letters ("…peptide-250")
     if (!em) for (const [k, name, level] of cosKeys) {

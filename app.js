@@ -180,6 +180,7 @@
     $('langSwitch').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
     if ($('labelTitle')) setLabelTitle();
     renderCredit();
+    renderSources();
   }
 
   // ---------- Text matching (your list) ----------
@@ -1006,7 +1007,12 @@
     kbd: 'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10',
     food: 'M7 3v8a2 2 0 0 0 4 0V3M9 11v10M16 21V3c-2 1.5-3 4-3 7h3',
     bottle: 'M10 3h4M10.5 3v3.5L8 9v10.5A1.5 1.5 0 0 0 9.5 21h5a1.5 1.5 0 0 0 1.5-1.5V9l-2.5-2.5V3M8 13h8',
-    spray: 'M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8V5h4v3M14 5h3M17 3v4'
+    spray: 'M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8V5h4v3M14 5h3M17 3v4',
+    zoom: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',   // v2.70: open the picture big
+    trash: 'M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13',
+    shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4',   // v2.70: Settings rows
+    doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
+    lock: 'M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8.5 10V7a3.5 3.5 0 0 1 7 0v3'
   };
   const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener', text });
 
@@ -1141,6 +1147,9 @@
       el('span', { text: t(typedP ? 'type.edit' : p.source === 'label' ? 'btn.again' : 'btn.photoLabel') }));
     const next = el('button', { class: 'btn ' + (grey ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', text: t('btn.nextProduct'), onclick: scanNext });
     const rc = known && !typedP ? readCard(p, a) : null;
+    // v2.70 (user 30 Nov: "If it's all clear and checked why do we need the photo the label option?"; chose "Hide on Clear"):
+    // a Clear result from a database or our list shows only "Next product"; "Photo the label" is in the ⋯ menu.
+    const lone = labelInMenu(p, a);
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
       // v2.61 (user: "yes go"): the same top bar as the other screens: round ‹ + "Result"
@@ -1167,13 +1176,14 @@
           : null,
         dbWarn()
       ].filter(Boolean)),
-      el('div', { class: 'qbar' + (grey ? ' grey' : ''), id: 'qBar' }, ...(grey ? [again, next] : [next, again]))
+      el('div', { class: 'qbar' + (grey ? ' grey' : '') + (lone ? ' one' : ''), id: 'qBar' }, ...(grey ? [again, next] : lone ? [next] : [next, again]))
     ].filter(Boolean));
     renderGroups();
     r.hidden = false;
     return a;
   }
 
+  const labelInMenu = (p, a) => a.verdict === 'ok' && !(p.read && (p.read.photo || p.read.typed)) && p.source !== 'label';
   function toggleDetails(open, scroll) {
     state.detailsOpen = open === undefined ? !state.detailsOpen : !!open;
     const d = $('details'), b = $('detBtn');
@@ -1217,6 +1227,40 @@
       el('span', { class: 'qsrc-chip' + (db ? ' db' : '') }, icon(ICON[ic]), el('span', {}, t(txt), sub ? el('small', { text: ' · ' + sub }) : null)),
       hint ? el('small', { class: 'qsrc-hint', text: hint }) : null);
   }
+  // v2.70 (user 30 Nov: "show the picture central and bigger"; chose "B · picture with ring"): with a product picture the
+  // picture is big, framed in the answer colour, with the mark on its corner; a tap opens it full size (openPhoto).
+  function qWord(p, v) {
+    const word = t('v.' + v), src = picOf(p);
+    const mark = el('span', { class: 'qi' + (src ? ' qbadge' : '') }, icon(QA_ICON[v]));
+    return el('div', { class: 'qw' + (src ? ' haspic' : '') },
+      src ? el('div', { class: 'qpicw' },
+        el('button', { class: 'qpic', type: 'button', id: 'frontBtn', 'aria-label': t('front.view'), onclick: () => openPhoto(p) },
+          el('img', { src, alt: '', onerror: () => { if (src === p.image) badPics.add(src); afterFront(p); } }),
+          el('span', { class: 'qzoom', 'aria-hidden': 'true' }, icon(ICON.zoom))),
+        mark) : mark,
+      el('b', { class: word.length > 12 ? 'long' : null, text: word }));
+  }
+  // v2.70 (user 30 Nov: "I'm lacking the option to see a bigger picture of the product when I press on it"): the picture
+  // full size, with "New photo" and (for your own photo) "Remove". It uses the ⋯ menu's place (#moreMenu), so the phone's
+  // Back closes it like the menu.
+  function openPhoto(p) {
+    closeMore();
+    const src = picOf(p), own = !!frontOf(p.code);
+    if (!src) { askFront(p); return; }
+    const act = (id, ic, text, fn, cls) => el('button', { class: 'pvbtn' + (cls ? ' ' + cls : ''), type: 'button', id, onclick: () => closeMore().then(fn) }, icon(ic), el('span', { text }));
+    const sheet = el('div', { class: 'msheet pview', id: 'moreMenu', role: 'dialog', 'aria-modal': 'true', 'aria-label': p.name || t('ph.unnamed') },
+      el('div', { class: 'pvbar' },
+        el('button', { class: 'iconbtn round', type: 'button', id: 'pvClose', 'aria-label': t('more.close'), onclick: () => closeMore() }, icon(ICON.close)),
+        el('div', { class: 'pvname' }, el('strong', { text: p.name || t('ph.unnamed') }), el('small', { text: t(own ? 'front.yours' : 'front.fromDb') }))),
+      el('div', { class: 'pvimg' }, el('img', { src, alt: p.name || '' })),
+      el('div', { class: 'pvacts' },
+        act('pvNew', ICON.cam, t('front.new'), () => askFront(p)),
+        own ? act('pvRm', ICON.trash || ICON.close, t('front.remove'), () => removeFront(p), 'danger') : null));
+    try { history.pushState(Object.assign({}, history.state || {}, { menu: 1 }), ''); } catch (e) { /* ignore */ }
+    document.body.append(sheet);
+    document.documentElement.classList.add('noscroll');
+    $('pvClose').focus();
+  }
   function answerCard(p, a) {
     const v = a.verdict, word = t('v.' + v);
     const items = v === 'unknown' ? [] : readItems(p, a);
@@ -1224,9 +1268,7 @@
     const fl = items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
     const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
       nameRow(p),
-      el('div', { class: 'qw' },
-        el('span', { class: 'qi' }, icon(QA_ICON[v])),
-        el('b', { class: word.length > 12 ? 'long' : null, text: word })),
+      qWord(p, v),
       fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
       items.length ? countLine(items, a, p) : null
     );
@@ -1485,13 +1527,15 @@
   }
 
   // v2.34: a small line on top: the name (tap = rename) · the type, and the ⋯ menu.
+  // v2.70: the product picture: your photo > Open Food Facts picture (a picture that does not load is not tried again)
+  const badPics = new Set();
+  const picOf = p => frontOf(p.code) || (p.image && !badPics.has(p.image) ? p.image : '');
   function nameRow(p) {
-    const nm = p.name || t('ph.unnamed'), own = frontOf(p.code), src = own || p.image;
-    const camTile = b => { b.classList.add('add'); b.append(icon(ICON.cam), el('span', { text: t('front.short') })); };
-    // v2.44: the product photo (a tap takes a new one); no photo: a dashed "Photo" tile
-    const ph = el('button', { class: 'qph', type: 'button', id: 'frontBtn', 'aria-label': t(own ? 'front.change' : 'front.add'), onclick: () => askFront(p) },
-      src ? el('img', { src, alt: '', onerror: e => { const b = e.target.parentNode; e.target.remove(); camTile(b); } }) : null);
-    if (!src) camTile(ph);
+    const nm = p.name || t('ph.unnamed');
+    // v2.44: no photo: a dashed "Photo" tile next to the name (a tap takes one).
+    // v2.70 (user 30 Nov, chose "B · picture with ring"): with a picture, the picture is big under the name (qWord).
+    const ph = picOf(p) ? null : el('button', { class: 'qph add', type: 'button', id: 'frontBtn', 'aria-label': t('front.add'), onclick: () => askFront(p) },
+      icon(ICON.cam), el('span', { text: t('front.short') }));
     return el('div', { class: 'qn' },
       ph,
       p.name
@@ -1519,6 +1563,7 @@
         // "Add 2nd photo" is after "Photo again" (#addSecondRow).
         item('favBtn', ICON.heart, t(isFav ? 'btn.unfav' : 'btn.fav'), () => toggleFav(p), { 'aria-pressed': String(isFav), class: 'mitem' + (isFav ? ' on' : '') }),
         item('mShare', ICON.share, t('btn.share'), shareResult),
+        state.current && state.current.p === p && labelInMenu(p, state.current.a) ? item('mLabel', ICON.scan, t('btn.photoLabel'), () => openLabel(p)) : null,
         frontOf(p.code) ? item('mFrontRm', ICON.close, t('front.remove'), () => removeFront(p)) : null,
         label && isBarcode(p.code) ? item('mOnline', ICON.globe, t('btn.lookupOnline'), () => lookup(p.code, true)) : null,
         p.ingredientsText ? el('div', { class: 'mkind', role: 'group', 'aria-label': t('label.kind') },
@@ -2805,7 +2850,7 @@
         el('span', { class: 'fixpair' }, el('s', { text: f.from }), el('b', { text: f.to })),
         el('button', { class: 'fixok', type: 'button', 'aria-label': t('fix.one', { from: f.from, to: f.to }), title: t('fix.one', { from: f.from, to: f.to }), onclick: () => applyFixes([f]) },
           icon(ICON.ok))))),
-      list.length > 1 ? el('button', { class: 'btn btn-ghost fixall', type: 'button', id: 'fixAll', text: t('fix.all', { n: list.length }), onclick: () => applyFixes(list) }) : null
+      ...(list.length > 1 ? [el('button', { class: 'btn btn-ghost fixall', type: 'button', id: 'fixAll', text: t('fix.all', { n: list.length }), onclick: () => applyFixes(list) })] : [])   // v2.70: no "null" text with 1 fix
     );
   }
   // Replace the name only where it stands alone (not inside a longer word).
@@ -3036,7 +3081,12 @@
     if (!row) return null;
     row.fromSearch = true;
     row.pos = null;
-    if (hit.kind === 'food' && row.additives && row.additives[0]) row.label = cap(row.additives[0].name) + ' (' + row.additives[0].e + ')';
+    if (hit.kind === 'food' && row.additives && row.additives[0]) {
+      const ad = row.additives[0];
+      row.label = cap(ad.name) + ' (' + ad.e + ')';
+      // v2.70: the name in the language you typed ("Натриев бензоат", "Natriumbenzoat"); the app-language name goes small below
+      if (hit.hit && hit.lang && hit.lang !== LANG && LCDB.norm(hit.hit) !== LCDB.norm(ad.name)) { row.label = cap(hit.hit) + ' (' + ad.e + ')'; row.alsoName = cap(ad.name); }
+    }
     return row;
   }
 
@@ -3048,13 +3098,13 @@
     panel.querySelector('.lead').textContent = t(pickFor ? 'teachPick.lead' : 'search.lead');
     if (!DBINFO) { info.textContent = t(DBINFO === null ? 'status.dbLoading' : 'status.dbFail'); list.replaceChildren(); return; }
     if (q.length < 2) { info.textContent = t('search.hint'); list.replaceChildren(); return; }
-    const hits = LCDB.search(q, 30);
+    const hits = LCDB.search(q, 30, LANG);
     const rows = (pickFor ? pickHits(hits) : hits).map(h => { const r = searchRow(h); if (r) r.hitName = h.name; return r; }).filter(Boolean);
     const ingr = rows.map(r => {
       const chip = chipOf(r);
       const kind = t(r.kind === 'cosmetic' ? 'search.kindCosShort' : 'search.kindFoodShort');
       const detail = r.kind === 'food' && r.additives && r.additives[0] ? (r.additives[0].classes || []).join(', ') : whyOf(r);
-      const why = [kind, detail].filter(Boolean).join(' · ');
+      const why = [r.alsoName, kind, detail].filter(Boolean).join(' · ');
       return el('li', {},
         el('button', { class: 'row-btn', type: 'button', onclick: e => (pickFor ? pickChoose(r.hitName) : openDetailRow(r, e.currentTarget)) },
           el('span', { class: 'dot g-' + r.group, 'aria-hidden': 'true' }),
@@ -4848,6 +4898,8 @@
     el2.hidden = !(LEGAL.owner && LEGAL.place);
     if (!el2.hidden) el2.textContent = t('legal.owner', { owner: LEGAL.owner, place: LEGAL.place });
   }
+  const ownWordChip = id => el('button', { type: 'button', class: 'pchip more', id, text: t('prof.own'), onclick: () => {
+    $('avoidCard').open = true; $('avoidCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => $('avoidInput').focus(), 350); } });
   function renderProfile() {
     if (!$('profile')) return;
     if (DBINFO) {
@@ -4858,13 +4910,15 @@
         store.set('allergens', state.allergens);
         renderAllergens(); renderProfile(); settingsChanged();
       }, { 'data-p': x.id })),
-        all.length > show.length ? el('button', { type: 'button', class: 'pchip more', id: 'profAlgMore', text: t('prof.more', { n: all.length - show.length }), onclick: () => { profAllAlg = true; renderProfile(); } }) : null);
+        // v2.70 (user 30 Nov: "What is this null?"): replaceChildren writes a null as the text "null" - only real nodes go in
+        ...(all.length > show.length ? [el('button', { type: 'button', class: 'pchip more', id: 'profAlgMore', text: t('prof.more', { n: all.length - show.length }), onclick: () => { profAllAlg = true; renderProfile(); } })] : []));
     }
     $('profFood').replaceChildren(...PRESETS.food.map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
-      el('button', { type: 'button', class: 'pchip more', id: 'profOwn', text: t('prof.own'), onclick: () => {
-        $('avoidCard').open = true; $('avoidCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => $('avoidInput').focus(), 350); } }));
+      ownWordChip('profOwn'));
     $('profCos').replaceChildren(pchip(!!state.avoidFragrance, t('prof.frag'), () => setFragrance(!state.avoidFragrance), { 'data-p': 'frag' }),
-      ...PRESETS.cos.map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })));
+      ...PRESETS.cos.map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
+      // v2.70 (user 30 Nov: "Add this option to cosmetics as well"): the same list (your words count for food and cosmetics)
+      ownWordChip('profOwnCos'));
     // v2.46: the Vegan chip is the only vegan switch (the second switch in "Data and more" is gone)
     $('profDiet').replaceChildren(pchip(!!state.vegan, t('prof.vegan'), () => {
       state.vegan = !state.vegan; store.set('vegan', state.vegan); renderProfile(); settingsChanged();
@@ -4937,6 +4991,7 @@
 
   // ---------- My list: what the app checks ----------
   function renderRules() {
+    renderSources();
     const box = $('rulesBox');
     if (DBINFO === null) { box.replaceChildren(el('p', { class: 'minor', text: t('status.dbLoading') })); return; }
     if (!DBINFO) { box.replaceChildren(el('p', { class: 'minor', text: t('status.dbFail') })); return; }
@@ -4949,14 +5004,44 @@
       el('ul', { class: 'rulelist' }, Object.values(m.curated).map(c => el('li', {},
         el('span', { class: 'lvl g-' + LEVEL_GROUP[c.lv], text: levelName(c.lv) + ': ' }), tr(c),
         el('span', { class: 'src' }, t('d.source') + ': ', link(c.src.url, c.src.label))))),
-      el('h4', { class: 'rules-sub', text: t('rules.sources') }),
-      el('ul', { class: 'rulelist' }, m.sources.map(s => el('li', {},
-        link(s.url, s.label),
-        s.fetched ? el('span', { class: 'src', text: t('rules.fetched', { date: fmtDate(Date.parse(s.fetched)) }) }) : null))),
+      // v2.70: the sources are in their own Settings row ("Sources", renderSources)
       el('p', { class: 'minor', text: t('rules.version', { v: m.version, c: DBINFO.cosmetics.toLocaleString(LOCALE[LANG]), a: DBINFO.additives }) })
     );
   }
 
+  // v2.70 (user 30 Nov: "Add a separate category in settings - sources? List everything in detail with links"):
+  // every source the app uses, what it takes from it, licence and date (the data dates come from the database file).
+  const SOURCES = [
+    ['gProd', [
+      { id: 'off', name: 'Open Food Facts', url: 'https://world.openfoodfacts.org', lic: 'ODbL' },
+      { id: 'obf', name: 'Open Beauty Facts', url: 'https://world.openbeautyfacts.org', lic: 'ODbL' },
+      { id: 'own', name: 'Label Check', url: 'https://github.com/harisonbd/label-check/blob/main/data/products.json' }]],
+    ['gIngr', [
+      { id: 'cosing', meta: 'cosing', name: 'EU CosIng', url: 'https://ec.europa.eu/growth/tools-databases/cosing/' },
+      { id: 'fad', meta: 'fad', name: 'EU food additives database', url: 'https://ec.europa.eu/food/food-feed-portal/screen/food-additives/search' },
+      { id: 'names', meta: 'off', name: 'Open Food Facts taxonomies', url: 'https://github.com/openfoodfacts/openfoodfacts-server/tree/main/taxonomies', lic: 'ODbL' },
+      { id: 'ed', meta: 'ed', name: 'EU endocrine disruptor lists (edlists.org)', url: 'https://edlists.org/the-ed-lists' },
+      { id: 'iarc', meta: 'iarc', name: 'IARC Monographs (WHO)', url: 'https://monographs.iarc.who.int/list-of-classifications/' },
+      { id: 'eu14', meta: 'eu14', name: 'Regulation (EU) 1169/2011, Annex II', url: 'https://eur-lex.europa.eu/eli/reg/2011/1169/oj' },
+      { id: 'ema', date: '2026-11-28', name: 'EMA / European Commission: excipients annex', url: 'https://www.ema.europa.eu/en/annex-european-commission-guideline-excipients-labelling-package-leaflet-medicinal-products-human' },
+      { id: 'efsa', date: '2026-11-28', name: 'EFSA: Tolerable Upper Intake Levels', url: 'https://www.efsa.europa.eu/sites/default/files/2024-05/ul-summary-report.pdf' }]],
+    ['gRead', [
+      { id: 'tess', name: 'Tesseract OCR', url: 'https://github.com/tesseract-ocr/tesseract', lic: 'Apache 2.0' },
+      { id: 'paddle', name: 'PaddleOCR (PP-OCR)', url: 'https://github.com/PaddlePaddle/PaddleOCR', lic: 'Apache 2.0' },
+      { id: 'ort', name: 'ONNX Runtime Web', url: 'https://github.com/microsoft/onnxruntime', lic: 'MIT' }]]
+  ];
+  function renderSources() {
+    const box = $('srcBox');
+    if (!box) return;
+    const ms = (DBINFO && META().sources) || [];
+    box.replaceChildren(...SOURCES.flatMap(([g, list]) => [
+      el('h4', { class: 'srchead', text: t('src.' + g) }),
+      el('ul', { class: 'srclist' }, list.map(x => {
+        const m = x.meta && ms.find(y => y.id === x.meta), d = (m && m.fetched) || x.date;
+        const meta = [x.lic ? t('src.lic', { l: x.lic }) : '', d ? t('rules.fetched', { date: fmtDate(Date.parse(d)) }) : ''].filter(Boolean).join(' · ');
+        return el('li', { 'data-src': x.id }, link(x.url, x.name), el('span', { class: 'w', text: t('src.w.' + x.id) }), meta ? el('span', { class: 'm', text: meta }) : null);
+      }))]));
+  }
   function renderCredit() {
     $('credit').replaceChildren(
       el('p', {}, tNodes('credit.product', {
@@ -5991,8 +6076,11 @@
     delete q.front; saveProduct(q); afterFront(q);
   }
   function afterFront(q) {
-    const cur = state.current && state.current.p, old = document.querySelector('#answer .qn');
-    if (cur && cur.code === q.code && old && !$('result').hidden) old.replaceWith(nameRow(q));
+    const cur = state.current && state.current.p, old = document.querySelector('#answer .qn'), oldW = document.querySelector('#answer .qw');
+    if (cur && cur.code === q.code && old && !$('result').hidden) {
+      old.replaceWith(nameRow(q));
+      if (oldW) oldW.replaceWith(qWord(q, state.current.a.verdict));   // v2.70: the big picture is under the name
+    }
     renderHistory();
   }
   // the small picture in lists: your photo > Open Food Facts photo > icon

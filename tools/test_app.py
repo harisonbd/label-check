@@ -263,7 +263,7 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(200)
     ok(pg.is_hidden('#labelPanel') and pg.is_hidden('#result') and pg.is_visible('#scanner') and pg.is_visible('#cardScan') and pg.locator('.startcards .scard').count() == 4,
        'v2.49/v2.58: Back from a label result shows the start screen with the 4 tiles (one step, not the label screen)')
-    ok('Fastest way' in pg.inner_text('#cardScan') and 'No barcode' in pg.inner_text('#cardLabel') and pg.inner_text('.startq') == 'What do you want to check?', 'v2.34: start B: question + 2 tiles with a short line')
+    ok(pg.inner_text('#cardScan') == 'Barcode' and pg.inner_text('#cardLabel') == 'Ingredients' and pg.inner_text('.startq') == 'What do you want to check?', 'v2.34/v2.70: start B: question + tiles (v2.70: no short line)')
     ok(pg.is_hidden('#manualForm') and pg.is_visible('#codeLink') and pg.is_visible('#topSearch'), 'v2.8: barcode numbers behind a link, search icon in the top bar')
     ok(pg.locator('#recentList li').count() == 1 and 'Shower gel' in pg.inner_text('#recent'), 'start screen: Recent shows the product')
     ok('EU lists' in pg.inner_text('#checking'), 'start screen: "Checking" row')
@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.69' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.70' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -634,7 +634,7 @@ with sync_playwright() as p:
         ok(h < 2700 and no_side_scroll(pg), '%s: Profile is short (%d px, was about 4500; v2.41 added the profile chips, about 900 px) and has no sideways scroll' % (tag, h))
         ok(pg.locator('#fragSwitch').count() == 0 and pg.locator('#profCos .pchip[data-p=frag]').count() == 1, '%s: fragrance is a Profile chip (v2.41), no separate switch' % tag)
         ok(all(not pg.eval_on_selector(f, 'd => d.open') for f in ('#foodAlgBox', '#cosAlgBox', '#rulesFold', '#ghCard', '#setCard')), '%s: allergens, "What the app checks", Backup and Settings start closed' % tag)
-        ok('ODbL' in pg.text_content('#rulesFold') and pg.text_content('#ghCard summary').strip() != '' and pg.locator('#setCard #rulesFold').count() == 1, '%s: credit line (ODbL) is still in "What the app checks" (v2.46: inside Settings); Backup has a title' % tag)
+        ok('ODbL' in pg.text_content('#srcFold') and pg.text_content('#ghCard summary').strip() != '' and pg.locator('#setCard #rulesFold').count() == 1, '%s: credit line (ODbL) is in "Sources" (v2.70; v2.46: inside Settings); Backup has a title' % tag)
         pg.click('#profCos .pchip[data-p=frag]'); pg.click('#profCos .pchip[data-p=frag]')
         ok(pg.eval_on_selector('#profCos .pchip[data-p=frag]', 'b => b.getAttribute("aria-pressed")') == 'false' and pg.evaluate("!LC.state.avoidFragrance"), '%s: second tap switches fragrance off again' % tag)
         open_card(pg, 'setCard'); pg.click('#rulesFold summary')
@@ -1095,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v87')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v88')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1138,7 +1138,7 @@ with sync_playwright() as p:
 
     ctx, pg = new_page(b, base, 'en-GB')
     pg.click('#codeLink')
-    ok(pg.is_visible('#manualForm') and pg.is_visible('#scanBack') and pg.inner_text('#scanTitle') == 'Type barcode', 'v2.15/v2.60: the barcode number box has the top bar "‹ Type barcode"')
+    ok(pg.is_visible('#manualForm') and pg.is_visible('#scanBack') and pg.inner_text('#scanTitle') == 'Type barcode number', 'v2.15/v2.60/v2.70: the barcode number box has the top bar "‹ Type barcode number"')
     pg.click('#scanBack'); pg.wait_for_timeout(300)
     ok(pg.is_hidden('#manualForm') and pg.is_visible('#codeLink') and pg.evaluate('history.state && history.state.view') != 'code', 'v2.15/v2.60: ‹ closes the box and the tiles are back')
     pg.click('#codeLink'); pg.go_back(); pg.wait_for_timeout(300)
@@ -1493,7 +1493,8 @@ with sync_playwright() as p:
     ok(pg.is_hidden('#ocrStatus'), 'v2.63: the label reader status line stays hidden (the name is read quietly)')
     pg.screenshot(path=os.path.join(SHOTS, 'v263-after.png'))
     rename(pg, 'My chips')
-    with pg.expect_file_chooser() as fc: pg.click('#frontBtn')
+    pg.click('#frontBtn'); pg.wait_for_selector('#moreMenu.pview')   # v2.70: a tap on the picture opens it big; "New photo" is there
+    with pg.expect_file_chooser() as fc: pg.click('#pvNew')
     fc.value.set_files(front); pg.wait_for_timeout(6000)
     pr = pg.evaluate("LC.state.products['%s']" % code)
     ok(pr['name'] == 'My chips' and not pr.get('nameFrom'), 'v2.63: a name you typed stays when you take a new product photo (%r)' % pr['name'])
@@ -1700,16 +1701,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v87'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v88'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v87' not in keys: break
+        if 'label-check-v88' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v87' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v88' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1717,7 +1718,7 @@ with sync_playwright() as p:
     print('v2.34: new look')
     ctx, pg = new_page(b, base, 'bg-BG', dark=True)
     ok(pg.evaluate("getComputedStyle(document.body).backgroundColor") == 'rgb(15, 17, 21)', 'calmer dark background #0F1115')
-    ok(pg.inner_text('.startq') == 'Какво искаш да провериш?' and 'Баркод' in pg.inner_text('#cardScan') and 'Без баркод' in pg.inner_text('#cardLabel'), 'start B: question + tiles Баркод / Съставки')
+    ok(pg.inner_text('.startq') == 'Какво искаш да провериш?' and pg.inner_text('#cardScan') == 'Баркод' and pg.inner_text('#cardLabel') == 'Съставки', 'start B: question + tiles Баркод / Съставки (v2.70: no small line)')
     read_label(pg, 'Zutaten: Haferflocken, Wasser, Salz', 'food', 'Овесена напитка')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -2318,11 +2319,11 @@ with sync_playwright() as p:
        'four equal tiles in 2 columns and 2 rows, gap 16 px, at least 120 px high (%s)' % [x[:4] for x in bx])
     ok(bx[0][6] == '8px' and bx[1][7] == '8px' and bx[2][5] == '8px' and bx[3][4] == '8px' and bx[0][4] == '32px' and bx[3][6] == '32px',
        'clover corners: 32 px outside, 8 px at the corner that points to the middle')
-    ok(pg.inner_text('#codeLink strong') == 'Type barcode' and pg.inner_text('#codeLink small') == 'Numbers under the bars' and pg.inner_text('#nameLink small') == 'Name or brand'
-       and pg.is_hidden('#camLinks') and no_side_scroll(pg), 'tile texts; the small links are hidden while the camera is off')
+    ok(pg.inner_text('#codeLink strong') == 'Type barcode number' and pg.locator('.startcards small').count() == 0
+       and pg.is_hidden('#camLinks') and no_side_scroll(pg), 'v2.70: tile texts without the small line; the small links are hidden while the camera is off')
     pg.click('#codeLink')
-    ok(pg.is_visible('#manualForm') and pg.is_hidden('#cardScan') and pg.get_attribute('#codeLink', 'aria-expanded') == 'true' and pg.inner_text('#scanTitle') == 'Type barcode',
-       'v2.60: "Type barcode" opens its own screen (tiles hidden, top bar "Type barcode")')
+    ok(pg.is_visible('#manualForm') and pg.is_hidden('#cardScan') and pg.get_attribute('#codeLink', 'aria-expanded') == 'true' and pg.inner_text('#scanTitle') == 'Type barcode number',
+       'v2.60: "Type barcode number" opens its own screen (tiles hidden, top bar "Type barcode number")')
     pg.click('#scanBack'); pg.wait_for_timeout(300)
     ok(pg.is_hidden('#manualForm') and pg.get_attribute('#codeLink', 'aria-expanded') == 'false' and pg.is_visible('#cardScan'), '‹ closes it again')
     pg.evaluate("document.getElementById('scanner').classList.add('scanning')")
@@ -3105,6 +3106,87 @@ with sync_playwright() as p:
         pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
         ok(no_side_scroll(pg), '%s %d px: History fits' % (lang, w))
         ctx.close()
+
+    # ---------- v2.70 (user 30 Nov, phone screenshots: 11 points) ----------
+    print('\nv2.70: search names in the typed language, Settings rows + Sources, "null", picture big, start tiles')
+    import io as _io70
+    from PIL import Image as _Im70
+    _b70 = _io70.BytesIO(); _Im70.new('RGB', (300, 300), (201, 165, 122)).save(_b70, 'JPEG'); PIC70 = _b70.getvalue()
+    IMG70 = 'https://images.openbeautyfacts.org/images/products/400/580/000/0001/front_de.3.400.jpg'
+    HAND70 = {'product_name': 'Handcreme', 'brands': 'Neutrogena', 'image_front_small_url': IMG70,
+              'ingredients_text': 'Aqua, Glycerin, Cetearyl Alcohol, Stearic Acid, Dimethicone, Caprylyl Glycol, Citric Acid, Tocopherol, Panthenol'}
+    def r70(route):
+        u = route.request.url
+        if u.startswith('https://images.'): route.fulfill(status=200, content_type='image/jpeg', body=PIC70); return
+        if '4005800000001' in u: route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': HAND70})); return
+        fake_api(route)
+    ctx, pg = new_page(b, base, 'en-GB', dark=True)
+    ctx.route('https://world.openbeautyfacts.org/**', r70); ctx.route('https://images.openbeautyfacts.org/**', r70)
+    # start tiles: logo colours, no small line
+    bgs = pg.evaluate("['cardScan','cardLabel','codeLink','nameLink'].map(i => getComputedStyle(document.getElementById(i)).backgroundColor)")
+    ok(bgs == ['rgb(122, 162, 255)', 'rgb(165, 192, 255)', 'rgb(202, 218, 255)', 'rgb(92, 203, 142)'] and pg.locator('.startcards small').count() == 0
+       and pg.evaluate("getComputedStyle(document.querySelector('#nameLink strong')).color") == 'rgb(18, 20, 23)', 'v2.70: start tiles in the 4 logo colours, dark text, no small line (%s)' % bgs)
+    pg.screenshot(path=os.path.join(SHOTS, 'v270-start.png'))
+    # result: a Clear cosmetic found by barcode, with a picture
+    type_code(pg, '4005800000001'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(600)
+    ok(word(pg) == 'Clear' and pg.locator('#answer .qw .qpic#frontBtn img').count() == 1 and pg.locator('#answer .qn .qph').count() == 0
+       and pg.locator('#answer .qpicw .qi.qbadge').count() == 1, 'v2.70: the picture is big under the name, with the mark on its corner (no small picture next to the name)')
+    ok(pg.locator('#qBar .btn').count() == 1 and pg.inner_text('#qBar') == 'Next product' and pg.locator('#againBtn').count() == 0,
+       'v2.70: a Clear result from a database: only "Next product" (%s)' % pg.inner_text('#qBar'))
+    ok(card_fits(pg) and no_side_scroll(pg), 'v2.70: the result with the big picture fits 390 px')
+    pg.screenshot(path=os.path.join(SHOTS, 'v270-result.png'))
+    pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
+    ok(pg.is_visible('#mLabel') and pg.inner_text('#mLabel') == 'Photo the label', 'v2.70: "Photo the label" is in the ⋯ menu')
+    pg.click('#mLabel'); pg.wait_for_selector('#labelPanel:not([hidden])')
+    ok(pg.is_visible('#labelPanel'), 'v2.70: ⋯ -> "Photo the label" opens "Read a label"')
+    pg.go_back(); pg.wait_for_selector('#answer'); pg.wait_for_timeout(300)
+    pg.click('#frontBtn'); pg.wait_for_selector('#moreMenu.pview')
+    ok(pg.is_visible('.pview .pvimg img') and pg.is_visible('#pvNew') and pg.locator('#pvRm').count() == 0 and 'Picture from the database' in pg.inner_text('.pview'),
+       'v2.70: a tap on the picture opens it big: "New photo", no "Remove" for a database picture')
+    pg.screenshot(path=os.path.join(SHOTS, 'v270-bigphoto.png'))
+    pg.go_back(); pg.wait_for_timeout(400)
+    ok(pg.locator('#moreMenu').count() == 0 and pg.is_visible('#answer'), 'v2.70: Back closes the big picture and stays on the result')
+    # search: the name in the language you type, the app-language name small
+    pg.click('#resBack'); pg.wait_for_timeout(300); pg.click('#nameLink'); pg.fill('#searchInput', 'Натриев'); pg.wait_for_timeout(500)
+    first = pg.inner_text('#searchList li:first-child strong'); why = pg.inner_text('#searchList li:first-child .why')
+    ok(first.startswith('Натриев') and '(E2' in first and why.startswith('Sodium'), 'v2.70: "Натриев" (app in English): %r · %r' % (first, why))
+    ok(all('Натриев' in x for x in pg.locator('#searchList li strong').all_inner_texts()[:5]) and 'E140' not in ' '.join(pg.locator('#searchList li strong').all_inner_texts()[:5]),
+       'v2.70: main names first; E140 (side name "натриев хлорофилин") is not in the top 5')
+    pg.fill('#searchInput', 'Natriumbenzoat'); pg.wait_for_timeout(500)
+    ok(pg.inner_text('#searchList li:first-child strong') == 'Natriumbenzoat (E211)' and pg.inner_text('#searchList li:first-child .why').startswith('Sodium benzoate'),
+       'v2.70: "Natriumbenzoat": the German name, "Sodium benzoate" small (%s)' % pg.inner_text('#searchList li:first-child'))
+    pg.fill('#searchInput', 'Sodium benz'); pg.wait_for_timeout(500)
+    ok(pg.inner_text('#searchList li:first-child strong') == 'Sodium benzoate (E211)' and not pg.inner_text('#searchList li:first-child .why').startswith('Sodium'),
+       'v2.70: in the app language nothing changes (%s)' % pg.inner_text('#searchList li:first-child'))
+    # Profile: no "null", "+ my own word" in cosmetics too
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    if pg.locator('#profAlgMore').count(): pg.click('#profAlgMore'); pg.wait_for_timeout(200)
+    ok('null' not in pg.inner_text('#profAlg') and pg.locator('#profAlgMore').count() == 0 and pg.evaluate("[...document.getElementById('profAlg').childNodes].every(n => n.nodeType === 1)"),
+       'v2.70: all allergens shown: no "null" after the last chip')
+    ok(pg.locator('#profCos #profOwnCos').count() == 1 and pg.inner_text('#profOwnCos') == '+ my own word', 'v2.70: "+ my own word" in "I avoid in cosmetics" too')
+    pg.click('#profOwnCos'); pg.wait_for_timeout(600)
+    ok(pg.eval_on_selector('#avoidCard', 'd => d.open') and pg.evaluate("document.activeElement.id") == 'avoidInput', 'v2.70: it opens "My list" with the cursor in the box')
+    # Settings: rows without a triangle, "Sources" with links, vibration note under its switch
+    pg.evaluate("document.getElementById('avoidCard').open = false"); open_card(pg, 'setCard')
+    ok(all(pg.evaluate("getComputedStyle(document.querySelector('#%s > summary')).display" % f) == 'flex' and pg.locator('#%s > summary .rfchev' % f).count() == 1
+           for f in ('rulesFold', 'srcFold', 'legalFold')), 'v2.70: "What the app checks", "Sources", "Privacy" are rows with ⌄ on the right')
+    ok(pg.inner_text('#legalFold .count') == 'No account, no ads, no tracking' and pg.inner_text('#rulesFold .count') == 'EU lists, colours, levels', 'v2.70: each row has a grey line')
+    pg.click('#srcFold > summary'); pg.wait_for_timeout(200)
+    n = pg.locator('#srcBox li[data-src] a[href^="https://"]').count()
+    ok(n == 14 and 'downloaded' in pg.inner_text('#srcBox li[data-src=cosing]') and 'licence ODbL' in pg.inner_text('#srcBox li[data-src=off]') and 'CC BY-SA' in pg.text_content('#credit'),
+       'v2.70: "Sources": %d sources with links, what each one gives, licence and date' % n)
+    ok(pg.locator('#srcBox .srclist').count() == 3 and pg.locator('#rulesBox .rulelist a[href*="edlists"]').count() == 0, 'v2.70: 3 groups; the source list is no longer in "What the app checks"')
+    ok(pg.locator('#vibRow #vibNote').count() == 1 and pg.inner_text('#vibNote').startswith('1 short = Clear'), 'v2.70: the vibration note is under "Vibrate on the result" and says "Clear"')
+    ok(no_side_scroll(pg), 'v2.70: Settings fit 390 px')
+    pg.screenshot(path=os.path.join(SHOTS, 'v270-settings.png'))
+    ctx.close()
+    # the label fix box: one fix shows no "null" either (same cause)
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.click('#cardLabel'); pg.wait_for_timeout(300)
+    pg.fill('#labelText', 'Ingredients: Aqua, Glycerinn, Parfum'); pg.check('input[name=kind][value=cosmetic]'); pg.wait_for_timeout(900)
+    ok(pg.is_visible('#fixBox') and pg.locator('#fixBox li').count() == 1 and 'null' not in pg.inner_text('#fixBox') and pg.locator('#fixAll').count() == 0,
+       'v2.70: one suggested fix: no "null" text (%s)' % pg.inner_text('#fixBox'))
+    ctx.close()
     b.close()
 srv.shutdown()
 

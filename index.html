@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.69</span></h1>
+    <h1>Label Check <span class="ver">v2.70</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -50,20 +50,22 @@
         <div class="startcards">
           <button class="scard primary" id="cardScan" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg>
-            <span><strong data-t="start.code">Barcode</strong><small data-t="start.codeSub">Fastest way</small></span>
+            <span><strong data-t="start.code">Barcode</strong></span>
           </button>
           <button class="scard" id="cardLabel" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></svg>
-            <span><strong data-t="start.ingr">Ingredients</strong><small data-t="start.ingrSub">No barcode</small></span>
+            <span><strong data-t="start.ingr">Ingredients</strong></span>
           </button>
-          <!-- v2.58 (user OK, mockup "Tiles B · tile height 120px · corners 32px · inner 8px · gap 16px"): 4 equal tiles like a 4-leaf clover -->
+          <!-- v2.58 (user OK, mockup "Tiles B · tile height 120px · corners 32px · inner 8px · gap 16px"): 4 equal tiles like a 4-leaf clover.
+               v2.70 (user 30 Nov: "match the colors to the main app logo", chose "A · like the logo"; "remove the text under the
+               functions"): the 4 logo colours, dark icons, no small line -->
           <button class="scard" id="codeLink" type="button" aria-expanded="false" aria-controls="manualForm">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/></svg>
-            <span><strong data-t="start.type">Type barcode</strong><small data-t="start.typeSub">Numbers under the bars</small></span>
+            <span><strong data-t="start.type">Type barcode number</strong></span>
           </button>
           <button class="scard" id="nameLink" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-            <span><strong data-t="search.byName">Search by name</strong><small data-t="start.nameSub">Name or brand</small></span>
+            <span><strong data-t="search.byName">Search by name</strong></span>
           </button>
         </div>
 
@@ -405,24 +407,30 @@
           <label for="bigSwitch" class="grow" data-t="set.big">Big text</label>
           <span class="switch"><input type="checkbox" role="switch" id="bigSwitch"></span>
         </div>
+        <!-- v2.70 (user 30 Nov): the vibration note is under its own switch (it was under "Open on the barcode camera") -->
         <div class="setting" id="vibRow">
-          <label for="vibSwitch" class="grow" data-t="set.vib">Vibrate on the result</label>
+          <div class="grow"><label for="vibSwitch" data-t="set.vib">Vibrate on the result</label><span class="sub" id="vibNote" data-t="set.vibNote">1 short = Clear · 2 = Check · 3 = Avoid. Android only.</span></div>
           <span class="switch"><input type="checkbox" role="switch" id="vibSwitch"></span>
         </div>
         <div class="setting" id="camStartRow">
             <label for="camStartSwitch" class="grow" data-t="set.camStart">Open on the barcode camera</label>
             <span class="switch"><input type="checkbox" role="switch" id="camStartSwitch"></span>
           </div>
-          <p class="minor setnote" id="vibNote" data-t="set.vibNote">1 short = no warnings · 2 = check · 3 = avoid. Android only.</p>
-        <details class="fold" id="rulesFold">
-          <summary><span data-t="rules.title">What the app checks</span> <span class="count" data-t="rules.sub"></span></summary>
+        <!-- v2.70 (user 30 Nov: "no triangle drop down menu"; asked for a separate "Sources" row with links): rows like the
+             other cards (icon, title, grey line, ⌄ on the right) -->
+        <details class="fold rowfold" id="rulesFold">
+          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4"/></svg></span><span class="rftext"><span class="rft" data-t="rules.title">What the app checks</span><span class="count" data-t="rules.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
           <p class="minor" data-t="rules.lead"></p>
         <div id="rulesBox"></div>
-        <div class="credit" id="credit"></div>
+        </details>
+        <details class="fold rowfold" id="srcFold">
+          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg></span><span class="rftext"><span class="rft" data-t="src.title">Sources</span><span class="count" data-t="src.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div id="srcBox"></div>
+          <div class="credit" id="credit"></div>
         </details>
         <!-- v2.52: privacy and legal notice (Austria: Offenlegung) -->
-        <details class="fold" id="legalFold">
-          <summary><span data-t="legal.title">Privacy and legal notice</span></summary>
+        <details class="fold rowfold" id="legalFold">
+          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8.5 10V7a3.5 3.5 0 0 1 7 0v3"/></svg></span><span class="rftext"><span class="rft" data-t="legal.title">Privacy and legal notice</span><span class="count" data-t="legal.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
           <p class="minor" data-t="legal.privacy">No account, no ads, no tracking. A barcode goes to Open Food Facts / Open Beauty Facts to find the product. Your lists, products and photos stay on your phone. They leave it only when you share a file or set up your own GitHub backup.</p>
           <p class="minor" id="legalOwner" hidden></p>
         </details>

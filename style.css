@@ -1361,7 +1361,7 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 /* ---------- v2.46: Profile tab = 4 cards (user OK, picture 23 "A") ---------- */
 #algSub:not(:empty)::before { content: " · "; }
 #avoidSub:empty + #algSub:not(:empty)::before { content: ""; }
-#setCard details.fold#rulesFold { border-bottom: 0; margin-top: 8px; }
+#setCard details.fold#rulesFold { margin-top: 4px; }   /* v2.70: a row with a line under it, like Sources */
 #packCard .offl { margin-top: 14px; }
 
 /* v2.50: medicine fillers with a known effect (EMA) in Details */
@@ -1463,3 +1463,63 @@ body.setup-open { overflow: hidden; }
 .qsteps #detBtn .chev { transform: rotate(90deg); transition: transform .15s; }
 .qsteps #detBtn[aria-expanded=true] .chev { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) { .qsteps #detBtn .chev { transition: none; } }
+
+/* ---------- v2.70 (user 30 Nov) ---------- */
+/* Start: the 4 tiles in the logo colours (user chose "A · like the logo"), dark icons and text, no small line */
+.startcards .scard, .startcards .scard.primary { color: #121417; }
+#cardScan { background: #7AA2FF; }
+#cardLabel { background: #A5C0FF; }
+#codeLink { background: #CADAFF; }
+#nameLink { background: #5CCB8E; }
+
+/* Result: the product picture big, framed in the answer colour, the mark on its corner (user chose "B · picture with ring") */
+.qw.haspic { gap: 14px; }
+.qpicw { position: relative; width: min(220px, 58vw); aspect-ratio: 1; margin: 8px auto 6px; }
+.qpic { font: inherit; display: block; position: relative; width: 100%; height: 100%; padding: 0; border: 6px solid var(--c); border-radius: 28px;
+  overflow: hidden; background: #fff; cursor: zoom-in; }
+.qpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qzoom { position: absolute; left: 8px; bottom: 8px; width: 32px; height: 32px; border-radius: 50%; background: rgba(15, 17, 21, 0.72); display: grid; place-items: center; }
+.qzoom svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.qi.qbadge { position: absolute; right: -12px; bottom: -12px; width: 60px; height: 60px; border: 4px solid var(--bg); background: var(--c); }
+.qi.qbadge svg, .qa.v-ok .qi.qbadge svg, .qa.v-check .qi.qbadge svg { width: 30px; height: 30px; stroke: var(--bg); stroke-width: 3; }
+
+/* The picture full size (a tap on it) */
+.msheet.pview { flex-direction: column; align-items: stretch; justify-content: flex-start; background: #0B0C0F; color: #fff; z-index: 60; }
+.pvbar { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 14px) 16px 10px; }
+.pvbar .iconbtn { width: 44px; height: 44px; min-width: 44px; padding: 0; justify-content: center; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #fff; }
+.pvbar .iconbtn svg { stroke: #fff; }
+.pvname { display: flex; flex-direction: column; min-width: 0; }
+.pvname strong { font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvname small { color: #B8BFCC; font-size: 0.85rem; }
+.pvimg { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 12px; }
+.pvimg img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; background: #fff; }
+.pvacts { display: flex; gap: 10px; padding: 12px 16px calc(env(safe-area-inset-bottom) + 18px); }
+.pvbtn { font: inherit; flex: 1; min-height: 60px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 650;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.pvbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pvbtn.danger { color: #FFB4B4; }
+
+/* Clear result from a database: only "Next product" (full width) */
+.qbar.one .btn { flex: 1; font-weight: 700; }
+
+/* Settings: rows like the other cards (icon, title, grey line, ⌄), no triangle */
+details.rowfold { padding: 0; }
+details.rowfold > summary { list-style: none; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 0; font-weight: 400; }
+details.rowfold > summary::-webkit-details-marker { display: none; }
+.rficon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--card2); display: grid; place-items: center; color: var(--accent); }
+.rficon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rftext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rft { font-weight: 700; font-size: 1.02rem; color: var(--ink); }
+details.rowfold .count { display: block; color: var(--muted); font-weight: 500; font-size: 0.88rem; }
+.rfchev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+details.rowfold[open] > summary .rfchev { transform: rotate(180deg); }
+details.rowfold[open] { padding-bottom: 12px; }
+/* Sources: one box per source, a link, what the app takes from it, licence and date */
+.srchead { margin: 10px 0 6px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.srclist { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.srclist li { background: var(--card2); border-radius: 14px; padding: 10px 14px; }
+.srclist a { font-weight: 700; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.srclist a::after { content: " ↗"; }
+.srclist .w { display: block; margin-top: 2px; font-size: 0.9rem; }
+.srclist .m { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
+
