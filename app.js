@@ -3780,6 +3780,50 @@
     return t2 === t2.toUpperCase() ? t2.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : t2;
   }
 
+  // v2.63 (user 29 Nov: "it didn't catch the name"; chose "the product photo should read it"): the name from the FRONT of
+  // the pack. The biggest clear short line is the name ("LINDOR"); lines almost as big join it ("VITAMIN / WELL / RELOAD");
+  // a one-word name takes the nearest smaller line too ("LINDOR" + "LATTE"). Long lines are claims or small print.
+  // Tested on 3 real fronts: Lindor Latte, Vitamin Well Reload, ESN Made For Athletes (nameFromPieces: '', 'Vitamin', the same);
+  // a Coke Zero back label gives no name.
+  function nameFromFront(pieces) {
+    const lines = [];
+    for (const p of pieces) for (const ws of p.lines) {
+      const good = ws.filter(w => w.conf >= 70 && /\p{L}{2}/u.test(w.t));
+      if (!good.length || good.length < ws.length * 0.6 || ws.length > 5) continue;   // a long line is a sentence, not a name
+      const text = good.map(w => w.t).join(' ').split(/[,.;:!]/)[0].replace(/[^\p{L}\p{N}&'’ -]/gu, '').replace(/\s+/g, ' ').trim();
+      if (text.replace(/[^\p{L}]/gu, '').length < 3 || text.length > 40 || text.split(' ').length > 4 || NOT_NAME.test(text) || isListHead(text)) continue;
+      const h = Math.max(...good.map(w => w.h)), y = Math.min(...good.map(w => w.y));
+      lines.push({ text, h, y, mid: y + h / 2 });
+    }
+    if (!lines.length) return '';
+    const best = lines.reduce((a, b) => (b.h > a.h ? b : a));
+    // the name must stand out: a back label (all text the same size) has no name line ("Enthält eine Phenylalaninquelle …")
+    const all = pieces.flatMap(p => p.lines.map(ws => Math.max(...ws.map(w => w.h)))).sort((a, b) => a - b);
+    if (all.length >= 3 && best.h < all[Math.floor(all.length / 2)] * 1.3) return '';
+    let pick = lines.filter(l => l.h >= best.h * 0.75 && Math.abs(l.mid - best.mid) <= best.h * 4);
+    if (pick.length === 1 && !best.text.includes(' ')) {
+      const near = lines.filter(l => l !== best && l.h >= best.h * 0.4 && Math.abs(l.mid - best.mid) <= best.h * 3)
+        .sort((a, b) => Math.abs(a.mid - best.mid) - Math.abs(b.mid - best.mid))[0];
+      if (near) pick.push(near);
+    }
+    pick.sort((a, b) => a.y - b.y);
+    const words = pick.map(l => l.text).join(' ').split(' ').slice(0, 6);
+    // capitals read badly ("LINDOR LATTE"): Lindor Latte; a short first word stays (ESN, BIO: often the brand)
+    return words.map((w, i) => (w === w.toUpperCase() && (w.length > 3 || i) ? w.charAt(0) + w.slice(1).toLowerCase() : w)).join(' ').slice(0, 60).trim();
+  }
+  async function frontName(code, file) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const { png } = await photoPng(bmp, 1600, false);
+      if (bmp.close) bmp.close();
+      const r = await ocrRun(png, store.get('ocrLastLatin', LANG === 'en' ? 'eng' : 'deu'), { maxside: 1600, quiet: true });
+      const nm = nameFromFront(tsvPieces(r.tsv)), p = state.products[code];
+      if (!nm || !p || (p.name && p.nameFrom !== 'photo')) return;   // nothing read, or you typed a name meanwhile
+      p.name = nm; p.nameFrom = 'photo'; saveProduct(p); afterFront(p);
+      toast(t('front.name', { name: nm }));
+    } catch (e) { /* no reader yet (first use offline) or too little memory: the name stays empty */ }
+  }
+
   // The whole photo as PNG, at most `width` px wide; gray = grey with stretched contrast (small or light-on-dark print).
   async function photoPng(bmp, width, gray) {
     const k = Math.min(1, width / bmp.width), W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
@@ -3940,7 +3984,7 @@
     }
     const id = ++ocrSeq;
     return new Promise((resolve, reject) => {
-      ocrWait[id] = { kind, resolve, reject, step: s => ocrStatus(t(s === 'load' ? 'ocr.loading' : opts.layout ? 'ocr.finding' : 'ocr.reading'), 'busy') };
+      ocrWait[id] = { kind, resolve, reject, step: s => { if (!opts.quiet) ocrStatus(t(s === 'load' ? 'ocr.loading' : opts.layout ? 'ocr.finding' : 'ocr.reading'), 'busy'); } };   // v2.63: quiet = the product-photo name read
       w.postMessage({ id, image, lang, psm: opts.psm, layout: !!opts.layout, maxside: opts.maxside, script: opts.script }, [image.buffer]);
     });
   }
@@ -3962,9 +4006,28 @@
     return w;
   }
   const fixMixed = s => String(s || '').replace(/[\p{L}\p{M}]+/gu, fixWord);
+  // v2.63 (user 29 Nov, Lindor photo: glare hid one letter, "Ingredenti:"): a word before ":" that is one letter away from
+  // a heading of 7+ letters is that heading, so the list is found and the product title stays out of it.
+  let headWords = null;
+  const oneOff = (a, b) => {                                // one letter changed, missing or extra
+    if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  };
+  function fixHeads(s) {
+    headWords = headWords || Object.values(HEADS).join('|').split('|').filter(w => !w.includes(' ') && w.length >= 7);
+    return String(s || '').replace(/(?<!\p{L})(\p{L}{6,})(?=\s*[:：])/gu, w => {
+      const lw = w.toLowerCase();
+      if (headWords.includes(lw)) return w;
+      const h = headWords.find(x => x[0] === lw[0] && oneOff(lw, x));
+      if (!h) return w;
+      return w === w.toUpperCase() ? h.toUpperCase() : w[0] === w[0].toUpperCase() ? h[0].toUpperCase() + h.slice(1) : h;
+    });
+  }
   async function ocrRun(image, lang, opts) {
     const m = await ocrRead(image, lang, opts);
-    m.text = fixMixed(m.text); if (m.tsv) m.tsv = fixMixed(m.tsv);
+    m.text = fixHeads(fixMixed(m.text)); if (m.tsv) m.tsv = fixHeads(fixMixed(m.tsv));
     return m;
   }
   async function ocrRead(image, lang, opts) {
@@ -4020,7 +4083,7 @@
   // v2.21.1: sentence words (any text line that is no ingredient) and blocks that hold known names with noise around them.
   const SENTENCE_WORD = /(^|\s)(das|der|die|und|mit|für|von|zur|bei|ist|einer|eines|wird|werden|nicht|auf|the|and|with|for|is|are|this|which|dem|den|des|или|и|за|на|със|не)(\s|$)/iu;
   const CONTACT_LINE = /www\.|https?:|@|\btel\.?\s*[:\d+(]|\b[A-Z]{1,2}-\d{4,5}\b|\bUFI\b|\bGmbH\b|\b(stra(ß|ss)e|str\.|platz)\s*\d/iu;
-  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да съдържа|следи от|poate con[tțţ]ine|urme de|môže obsahovať/iu;
+  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да съдържа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc")
   const KEEP_LINE = /contain|trace|spur|enth[äa]lt|kann|allerg|gluten|съдържа|следи|алерг|nuts?\b|milk|egg|soy|wheat|nüsse|milch|ei\b|\bmay\b|con[tțţ]ine|urme/iu;
   // v2.32: a piece that names an allergen (any language the data knows: "пшенично нишесте", "Weizenmehl") is never dropped as running text
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
@@ -5778,6 +5841,7 @@
       const q = state.products[p.code] || p;
       q.front = Date.now(); saveProduct(q);
       afterFront(q); toast(t('front.saved'));
+      if (!q.name || q.nameFrom === 'photo') frontName(q.code, file);   // v2.63: read the name from the front
     } catch (err) { toast(t('front.fail')); }
   }
   async function removeFront(p) {
@@ -5974,7 +6038,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();
 })();

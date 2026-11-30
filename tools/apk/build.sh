@@ -35,6 +35,7 @@ MA="$(find "$APPDIR/src/main/java" -name MainActivity.java | head -1)"
 [ -n "$MA" ] || { echo "::error::MainActivity.java not found"; find "$APPDIR/src/main" -maxdepth 6 | head -50; exit 1; }
 cp "$HERE/MainActivity.java" "$MA"
 mkdir -p "$RES/xml"; cp "$HERE/file_paths.xml" "$RES/xml/file_paths.xml"
+grep -q 'external-files-path name="my_images" path="Pictures"' "$RES/xml/file_paths.xml" || { echo "::error::file_paths.xml needs the Pictures line, or the product photo opens the gallery instead of the camera"; exit 1; }
 grep -q 'androidx.core.content.FileProvider' "$MAN" || { echo "::error::The FileProvider is not in the manifest"; cat "$MAN"; exit 1; }
 
 echo "== version $VER ($RUN)"

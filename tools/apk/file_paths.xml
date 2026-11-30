@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="my_cache_images" path="." />
+    <!-- APK 1.0.6 (user 29 Nov: "Take a product photo" opened only the gallery since 1.0.4): Capacitor saves the camera
+         photo of <input capture> in the app's own Pictures folder (getExternalFilesDir(Pictures)). v2.56 removed
+         external-path "." (the whole phone storage) and with it this folder, so FileProvider failed and Capacitor opened
+         the file picker. This line allows only the app's own Pictures folder. Do not remove it. -->
+    <external-files-path name="my_images" path="Pictures" />
 </paths>

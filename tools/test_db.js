@@ -278,6 +278,15 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(LCDB.checkFood('tomato powder', 'en').additives.length === 0 && LCDB.checkFood('lycopene', 'en').additives.map(a => a.e).join() === 'E160D', '"tomato powder" is no E160d; "lycopene" still is');
   }
 
+  console.log('\n22 v2.63: Italian label (Lindor, 29 Nov)');
+  {
+    const sp = t => LCDB.splitIngredients(t).join('|');
+    ok(sp('Ingredienti: zucchero, burro di cacao') === 'zucchero|burro di cacao', '"Ingredienti:" is a heading, not part of the first name (' + sp('Ingredienti: zucchero, burro di cacao') + ')');
+    const it = LCDB.labelSegments('zucchero, burro di cacao, aromi naturali. Può contenere nocciole ed altra frutta a guscio.');
+    const it2 = LCDB.labelSegments('zucchero, emulsionante (lecitina di soiaaromi naturali Puc contenere nocciole ed altra frutta a guscio.');
+    ok(it.traceFrom === 4 && it2.traceFrom === 3, '"Può contenere" (also read as "Puc contenere") starts the traces: they are not a name (' + it.traceFrom + ', ' + it2.traceFrom + ')');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
