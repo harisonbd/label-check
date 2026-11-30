@@ -23,6 +23,10 @@
     'If the label is not in English, add one more line that starts with "EN:" and gives the English translation.';
 
   // v2.22: the first lines of the one file the user sends to Claude (Claude reads this note, then the JSON below it)
+  // v2.65: for a product found by barcode (no photos): ask Claude to check the database list and the verdict
+  const CLAUDE_NOTE_DB =
+    'NOTE FOR CLAUDE: This file comes from the Label Check app (one product found by barcode in a product database). The JSON below has the list from the database ("text"), how the app split and checked it ("rows"), and its verdict.\n' +
+    'Please: 1) check the list and the verdict, 2) tell me what looks wrong and why (also a wrong product name). Keep the answer short. Plain English.\n\n';
   const CLAUDE_NOTE =
     'NOTE FOR CLAUDE: This file comes from the Label Check app (one product scan). The JSON below has: what the app read ("text", "rows", "frames"), its verdict, and the label photos ("photos", base64 JPEG).\n' +
     'Please: 1) read the ingredient list from the photos yourself, 2) compare it with "text" and "rows", 3) tell me which names the app missed or misread and why, 4) give the correct list.\n' +
@@ -950,6 +954,7 @@
     globe: 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3.5 9h17M3.5 15h17M12 3c-2.5 3-2.5 15 0 18M12 3c2.5 3 2.5 15 0 18',
     send: 'M4 12l16-8-6 16-2.5-6.5zM11.5 13.5L20 4',
     code: 'M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12',
+    kbd: 'M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10',
     food: 'M7 3v8a2 2 0 0 0 4 0V3M9 11v10M16 21V3c-2 1.5-3 4-3 7h3',
     bottle: 'M10 3h4M10.5 3v3.5L8 9v10.5A1.5 1.5 0 0 0 9.5 21h5a1.5 1.5 0 0 0 1.5-1.5V9l-2.5-2.5V3M8 13h8',
     spray: 'M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM10 8V5h4v3M14 5h3M17 3v4'
@@ -1086,17 +1091,15 @@
     const again = el('button', { class: 'btn ' + (grey ? 'btn-primary' : 'btn-ghost'), id: 'againBtn', type: 'button', onclick: () => (typedP ? openType(p) : openLabel(p)) },
       el('span', { text: t(typedP ? 'type.edit' : p.source === 'label' ? 'btn.again' : 'btn.photoLabel') }));
     const next = el('button', { class: 'btn ' + (grey ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', text: t('btn.nextProduct'), onclick: scanNext });
+    const rc = known && !typedP ? readCard(p, a) : null;
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
       // v2.61 (user: "yes go"): the same top bar as the other screens: round ‹ + "Result"
       el('div', { class: 'appbar' }, el('button', { class: 'iconbtn panel-back round', id: 'resBack', type: 'button', 'aria-label': t('d.back'), onclick: resultBack }, icon(ICON.back)),
         el('h2', { text: t('res.title') })),
       answerCard(p, a),
-      known ? el('button', {
-        class: 'qmore', id: 'detBtn', type: 'button', 'aria-expanded': String(state.detailsOpen), 'aria-controls': 'details',
-        onclick: () => toggleDetails(undefined, true)
-      }, el('span', { text: a.total ? tn('qa.showAll', a.total) : t('qa.details') }), icon(ICON.chev, 'chev')) : null,
-      known && !typedP ? readCard(p, a) : null,   // v2.33: "What the app read", right under the answer (v2.35: not for typed lists)
+      nextSteps(p, a, rc, known),   // v2.65: "Fix N names" · "+ Barcode" · "Ingredients"
+      rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v2.35: not for typed lists; v2.65: opened with "Fix N names")
       grey && photo ? el('div', { class: 'qtip', id: 'capHint' },
         icon(ICON.scan),
         el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) }),
@@ -1136,21 +1139,51 @@
     unknown: 'M9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.4M12 17.5h.01'
   };
   QA_ICON.partial = QA_ICON.unknown;
+  // v2.65 (user 30 Nov: "when a food is found by barcode it should indicate it so you know it's fully checked"; then
+  // "what I lack is seeing how many ingredients there are and how many are checked"; chose "Count: B" + "Source mark: A"):
+  // a bar with one block per ingredient (striped = not recognised), "6 of 9 checked", and where the list came from.
+  function countLine(items, a) {
+    const miss = items.filter(x => x.state === 'q' || x.state === 'none').length, done = items.length - miss;
+    const bar = el('div', { class: 'qseg', 'aria-hidden': 'true' }, items.map(x => {
+      const unk = x.state === 'q' || x.state === 'none', g = x.r.group;
+      return el('i', { class: unk && g !== 'red' && g !== 'orange' ? 'unk' : g === 'green' ? null : 'g-' + g });
+    }));
+    return el('div', { class: 'qcount' + (miss ? '' : ' all'), id: 'qCount' }, bar,
+      el('p', { class: 'qcnt' }, el('b', { text: t('cnt.of', { n: done, of: items.length }) }), miss ? null : ' ✓'),
+      miss ? el('p', { class: 'qmiss', text: tn('cnt.miss', miss) }) : null);
+  }
+  function sourceMark(p) {
+    let ic = 'code', txt = 'src.barcode', sub = '', db = true, hint = '';
+    if (p.source === 'off' || p.source === 'obf') sub = p.pack ? t('src.offline') : p.source === 'obf' ? 'Open Beauty Facts' : 'Open Food Facts';
+    else if (p.source === 'own') { txt = isBarcode(p.code) ? 'src.barcode' : 'src.list'; sub = isBarcode(p.code) ? t('src.ourList') : ''; }
+    else if (p.claude) { ic = 'ok'; txt = 'src.claude'; sub = t('src.fromPhoto'); }
+    else if (p.read && p.read.photo) { ic = 'cam'; txt = 'src.photo'; db = false; if (p.readOk) sub = t('src.byYou'); }   // v2.65 tidy: no hint line (the count shows it)
+    else { ic = 'kbd'; txt = 'src.typed'; db = false; }
+    return el('div', { class: 'qsrc', id: 'qSrc' },
+      el('span', { class: 'qsrc-chip' + (db ? ' db' : '') }, icon(ICON[ic]), el('span', {}, t(txt), sub ? el('small', { text: ' · ' + sub }) : null)),
+      hint ? el('small', { class: 'qsrc-hint', text: hint }) : null);
+  }
   function answerCard(p, a) {
     const v = a.verdict, word = t('v.' + v);
+    const items = v === 'unknown' ? [] : readItems(p, a);
+    // v2.65: the count replaces "N ingredients checked" (green) and "N of M recognised" (grey); other lines stay
+    const fl = items.length && (v === 'ok' || (v === 'partial' && a.unknown && !a.noList && !a.weak)) ? null : frontLine(a);
     const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
       nameRow(p),
       el('div', { class: 'qw' },
         el('span', { class: 'qi' }, icon(QA_ICON[v])),
         el('b', { class: word.length > 12 ? 'long' : null, text: word })),
-      frontLine(a)   // v2.34: one short line under the word (how many red / to check / checked, or what is missing)
+      fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
+      items.length ? countLine(items, a) : null
     );
-    // v2.34: the colour counts as chips; a tap opens "Details" at that colour
-    if (v !== 'unknown' && a.rows.length) {
+    // v2.34: the colour counts as chips; a tap opens "Details" at that colour (v2.65: not green or grey: the count says them)
+    const chipGroups = v !== 'unknown' && a.rows.length ? GROUPS.filter(g => a.counts[g] && g !== 'green' && !(g === 'nodata' && items.length)) : [];   // nodata = "not recognised" in the count
+    if (chipGroups.length) {
       card.append(el('div', { class: 'qchips', id: 'qChips', role: 'group', 'aria-label': t('strip.aria') },
-        GROUPS.filter(g => a.counts[g]).map(g => el('button', { type: 'button', class: 'qchip g-' + g, 'data-g': g, onclick: () => openGroup(g) },
+        chipGroups.map(g => el('button', { type: 'button', class: 'qchip g-' + g, 'data-g': g, onclick: () => openGroup(g) },
           el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(a.counts[g]) }), ' ' + t('legend.' + g))))));
     }
+    if (v !== 'unknown' && a.rows.length) card.append(sourceMark(p));
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {
@@ -1201,11 +1234,26 @@
     }
     // v2.34: the type line only when the app is not sure about the type (the ⋯ menu can always change it)
     if (p.ingredientsText && v !== 'unknown' && kindUnsure(p)) card.append(typeChip(p));
-    // v2.43: a label product without a barcode: "Добави баркода", so the next scan finds it
-    if (p.source === 'label' && !isBarcode(p.code) && p.code !== 'type-preview' && p.ingredientsText)
-      card.append(el('div', { class: 'linkrow', id: 'linkRow' }, el('small', { text: t('link.lead') }),
-        el('button', { class: 'btn btn-ghost', type: 'button', id: 'linkBtn', onclick: () => startLink(p) }, icon('M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12'), t('link.add'))));
+    // v2.43: a label product without a barcode can get one, so the next scan finds it (v2.65: the "+ Barcode" step button)
     return card;
+  }
+  const needsLink = p => p.source === 'label' && !isBarcode(p.code) && p.code !== 'type-preview' && !!p.ingredientsText;
+  // v2.65 (user 30 Nov: "the main screen still looks cluttered, I don't know where to start"; chose "Result tidy: C"):
+  // one row of next steps under the answer instead of three boxes: "Fix N names" (opens "What the app read"),
+  // "+ Barcode" (was the "No barcode. Add it …" box), "Ingredients" (was "Show all N ingredients"). Nothing is removed.
+  const readShown = new Set();                                     // codes whose "What the app read" card you opened
+  function nextSteps(p, a, rc, known) {
+    const items = rc ? readItems(p, a) : [];
+    const miss = items.filter(x => x.state === 'q' || x.state === 'none').length, open = readShown.has(p.code);
+    const steps = [
+      rc ? el('button', { class: 'btn btn-ghost' + (miss && !open ? ' hot' : ''), type: 'button', id: 'fixBtn', 'aria-expanded': String(open), 'aria-controls': 'readCard',
+        onclick: () => { if (open) readShown.delete(p.code); else readShown.add(p.code); renderResult(p); if (!open) { const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'nearest' }); } } },
+        miss ? tn('step.fix', miss) : t('step.check')) : null,
+      needsLink(p) ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'linkBtn', onclick: () => startLink(p) }, icon(ICON.plus), el('span', { text: t('step.barcode') })) : null,
+      known ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'detBtn', 'aria-expanded': String(state.detailsOpen), 'aria-controls': 'details',
+        onclick: () => toggleDetails(undefined, true) }, el('span', { text: t('step.ingr') }), icon(ICON.chev, 'chev')) : null
+    ].filter(Boolean);
+    return steps.length ? el('div', { class: 'qsteps', id: 'qSteps' }, ...steps) : null;
   }
   const HOT_MAX = 6;
 
@@ -1425,8 +1473,9 @@
             text: t(kindKey(v)), onclick: () => closeMore().then(() => { if (v !== k) setKind(p, v); }) })))) : null,
         // v2.21: one file with what the app read and decided (and the photos), to send to Claude instead of screenshots
         // v2.64: "Send to Claude" always sends the photos (no tick box): Claude needs them to read the list
-        label ? el('div', { class: 'repbox' },
-          el('button', { class: 'mitem', id: 'repBtn', type: 'button', onclick: () => closeMore().then(reportResult) }, icon(ICON.send), el('span', { text: t('btn.report') }))) : null,
+        // v2.65 (user 30 Nov: "I don't see my share to Claude option"): for products found by barcode too
+        el('div', { class: 'repbox' },
+          el('button', { class: 'mitem', id: 'repBtn', type: 'button', onclick: () => closeMore().then(reportResult) }, icon(ICON.send), el('span', { text: t('btn.report') }))),
         el('button', { class: 'btn btn-ghost mclose', type: 'button', id: 'moreClose', text: t('more.close'), onclick: () => closeMore() })));
     sheet.addEventListener('click', e => { if (e.target === sheet) closeMore(); });
     // phone Back closes the menu (its own history step)
@@ -1739,7 +1788,13 @@
   // Short coloured tag on the right of a row.
   function chipOf(r) {
     if (r.accepted) return t('qa.acceptedLine');   // v2.39
-    if (r.why === 'mine' && r.mine && r.mine.item && r.mine.item.preset) return t('chip.mine') + ': ' + cap(r.mine.name);   // v2.41: "Твоят списък: Семенни масла"
+    if (r.why === 'mine' && r.mine && r.mine.item && r.mine.item.preset) {   // v2.41: "Твоят списък: Семенни масла"
+      // v2.65 (user 30 Nov: "Rosinen are seed oils? Are u sure?"): name the matching part when the name hides it
+      // ("40 % Rosinen" from "40 % Rosinen (Rosinen, Sonnenblumenöl)")
+      const term = String(r.mine.term || '').replace(/\*/g, '').trim();
+      const hidden = term && !nrm(r.label || '').includes(nrm(term)) && nrm(term) !== nrm(r.mine.name);
+      return t('chip.mine') + ': ' + cap(r.mine.name) + (hidden ? ' (' + cap(term) + ')' : '');
+    }
     const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
       : r.why === 'fragrance' ? 'chip.frag' : r.why === 'vegan' ? 'chip.vegan' : r.banCos ? 'chip.banCos'
       : r.group === 'orange' ? (r.level === 'u' ? 'chip.u' : 'chip.c')
@@ -1952,15 +2007,17 @@
   }
   async function buildReport(withPhotos) {
     const { p, a } = state.current;
+    const photoRep = p.source === 'label' ? rep : null;   // v2.65: a product from the database has no photos of yours (rep may be an older read)
     const rows = a.rows.map(r => ({ pos: r.pos || null, text: r.text || '', label: r.label || '', group: r.group, level: r.level || '', auto: r.auto || undefined, ask: r.ask ? { from: r.ask.from, to: r.ask.to } : undefined }));
     const out = {
       app: 'Label Check', version: (document.querySelector('.ver') || {}).textContent || '', created: new Date().toISOString(), language: LANG,
       screen: [innerWidth, innerHeight], agent: String(navigator.userAgent || '').slice(0, 160),
       kind: p.kind, verdict: a.verdict, summary: a.summary, counts: a.counts, known: a.known, unknown: a.unknown, weak: a.weak || '', noList: !!a.noList,
       read: p.read || null, guess: (() => { try { return guessKind(p.ingredientsText); } catch (e) { return null; } })(),
-      text: p.ingredientsText || '', name: p.name || '', frames: rep ? rep.frames : [], merge: rep && rep.merge ? rep.merge : null, rows
+      code: p.code, source: p.source || '', brand: p.brand || '', pack: !!p.pack,   // v2.65: also for products found by barcode
+      text: p.ingredientsText || '', name: p.name || '', frames: photoRep ? photoRep.frames : [], merge: photoRep && photoRep.merge ? photoRep.merge : null, rows
     };
-    if (withPhotos && rep && rep.photos.length) out.photos = (await Promise.all(rep.photos.map(smallPhoto))).filter(Boolean);
+    if (withPhotos && photoRep && photoRep.photos.length) out.photos = (await Promise.all(photoRep.photos.map(smallPhoto))).filter(Boolean);
     return out;
   }
   async function reportResult() {
@@ -1971,7 +2028,7 @@
       const data = await buildReport(withPhotos);
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const name = 'label-check-for-claude-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.txt';
-      const file = new File([CLAUDE_NOTE + JSON.stringify(data)], name, { type: 'text/plain' });
+      const file = new File([(state.current.p.source === 'label' ? CLAUDE_NOTE : CLAUDE_NOTE_DB) + JSON.stringify(data)], name, { type: 'text/plain' });
       if (await nativeShare(file, name)) { toast(t('rep.sent')); return; }
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'Label Check' }); toast(t('rep.sent')); return; }
@@ -6044,7 +6101,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();
 })();

@@ -1430,3 +1430,33 @@ body.setup-open { overflow: hidden; }
 .viewfinder { aspect-ratio: auto; height: 360px; margin-top: 0; }
 /* v2.61 (user: "yes go"): the product result and the ingredient detail use the same round ‹ (44 px) */
 .panel-back.round, #detailBack.round { margin: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; flex: none; }
+
+/* v2.65 (user 30 Nov, "Count: B" + "Source mark: A"): one block per ingredient, "6 of 9 checked", where the list came from */
+.qcount { text-align: center; margin: 2px 0 0; }
+.qseg { display: flex; gap: 3px; justify-content: center; max-width: 300px; margin: 8px auto 6px; }
+.qseg i { flex: 1 1 0; min-width: 0; height: 12px; border-radius: 4px; background: var(--green); }
+.qseg i.g-info { background: var(--info); }
+.qseg i.g-orange { background: var(--orange); }
+.qseg i.g-red { background: var(--red); }
+.qseg i.g-nodata, .qseg i.unk { background: repeating-linear-gradient(135deg, var(--orange) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--orange); }
+.qcnt { margin: 0; color: var(--muted); font-size: 1rem; }
+.qcnt b { color: var(--ink); font-weight: 750; }
+.qcount.all .qcnt { color: var(--green-ink); }
+.qcount.all .qcnt b { color: var(--green-ink); }
+.qmiss { margin: 1px 0 0; font-size: 0.92rem; font-weight: 700; color: var(--orange-ink); }
+.qsrc { text-align: center; margin: 12px 0 0; }
+.qsrc-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 13px; border-radius: 999px; font-size: 0.9rem; font-weight: 650;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.qsrc-chip svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qsrc-chip small { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
+.qsrc-chip.db { border-color: color-mix(in srgb, var(--green) 60%, transparent); background: color-mix(in srgb, var(--green) 12%, var(--card)); }
+.qsrc-chip.db svg { color: var(--green-ink); }
+.qsrc-hint { display: block; margin: 3px 0 0; font-size: 0.8rem; color: var(--muted); }
+/* v2.65 (user 30 Nov, "Result tidy: C"): one row of next steps instead of three boxes */
+.qsteps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 14px 0 4px; }
+.qsteps .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 10px; border-radius: 14px; font-size: 0.9rem; gap: 5px; }
+.qsteps .btn svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.qsteps .btn.hot { border-color: var(--orange); color: var(--orange-ink); }
+.qsteps #detBtn .chev { transform: rotate(90deg); transition: transform .15s; }
+.qsteps #detBtn[aria-expanded=true] .chev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .qsteps #detBtn .chev { transition: none; } }
