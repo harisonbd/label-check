@@ -321,6 +321,19 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
       '"färbendes Lebensmittel: Paprikaextrakt" is a colouring food (no E160c), unless the E number is written');
   }
 
+  console.log('\n25 v2.68: supplement names, bare dairy words (Magne Amino Armour, Baileys, 30 Nov)');
+  {
+    const k = s => LCDB.knownFood(s);
+    ok(['Цинков цитрат', 'магнезиев л-аспартат дихидрат', 'вит Б6', 'Vit. B12', 'витамин D3', 'л-теанин', 'L-Theanin', 'Zinkgluconat', 'Eisen(II)-fumarat', 'Magnesium orotate'].every(k),
+      'mineral forms (also with "дихидрат"), vitamins by letter and L-theanine are known names');
+    ok(!k('Magnesium Xyzat') && !k('вит Ж9') && LCDB.checkSupplementForms('Magnesium orotate').length === 1 && LCDB.checkSupplementForms('Цинков цитрат').length === 0,
+      'a made-up form stays unknown; a form not on the EU list is known but still named by the forms check');
+    const al = t => LCDB.checkFood(t, 'de').allergens.map(a => a.id).join(',');
+    ok(['Sahne', 'Rahm', 'Molke', 'Topfen', 'Likör (Sahne, Schokolade)', 'млечни протеини', 'суроватка'].every(t => al(t) === 'milk') && al('кокосово мляко') === '',
+      'bare "Sahne", "Rahm", "Molke", "Topfen" and Bulgarian "млечни протеини" are milk; "кокосово мляко" is not (' + ['Sahne', 'Rahm', 'Molke', 'Topfen', 'млечни протеини', 'кокосово мляко'].map(t => t + '=' + al(t)).join(' ') + ')');
+    ok(LCDB.checkFood('регулатор на киселинността: натриев цитрат', 'bg').additives.map(a => a.e).join() === 'E331', '"натриев цитрат" = E331');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

@@ -27,7 +27,8 @@
   const ALLERGEN_LABEL = { bg: { milk: 'мляко' } };
   // Names missing in the Open Food Facts data (move into build_db.py later).
   const EXTRA_ALLERGEN_NAMES = {
-    milk: ['краве масло', 'масло от краве мляко', 'сирене', 'кашкавал', 'извара', 'сметана'],   // v2.35: Bulgarian cheese words (crackers label: "СИРЕНЕ на прах")
+    milk: ['краве масло', 'масло от краве мляко', 'сирене', 'кашкавал', 'извара', 'сметана',
+      'мляко', 'млека', 'млечни протеини', 'млечен протеин', 'млечна мазнина', 'суроватка', 'суроватъчен протеин', 'лактоза', 'казеин', 'казеинат', 'йогурт', 'кисело мляко', 'масло (мляко)'],   // v2.68: Baileys label   // v2.35: Bulgarian cheese words (crackers label: "СИРЕНЕ на прах")
     'sesame-seeds': ['сусам', 'сусамово семе', 'сусамови семена'],
     // HU / CS / SK / SL word forms seen on labels that the data lists only in another form
     gluten: ['búzaliszt', 'pšeničná mouka', 'pšeničná múka', 'pšenična moka', 'pšeničný', 'pšeničná', 'pšenična', 'pšenični'],
@@ -99,7 +100,7 @@
     e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'] },
     e290: { de: ['kohlensäure'] }, e410: { de: ['johannisbrotkernmehl'] },
     // v2.67: the data has "Paprikaextrakt (Capsanthin und Capsorubin)", "Kalumlactat" (typo) and plural forms only
-    e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] }, e331: { de: ['natriumcitrat', 'natriumcitrate'] },
+    e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] }, e331: { de: ['natriumcitrat', 'natriumcitrate'], bg: ['натриев цитрат', 'тринатриев цитрат'] },
     e341: { de: ['calciumphosphat', 'calciumorthophosphat', 'calciumorthophosphate'] }, e343: { de: ['magnesiumorthophosphat'] }
   };
   // German compound words (v2.9): "Hartweizengrieß", "Vollmilchpulver", "Haselnusskerne" hold an allergen word inside.
@@ -117,7 +118,7 @@
       ['jogurt', 'sojajogurt|kokosjogurt|jogurtkultur'], ['obers', '', 'end'], ['kefir'], ['caseinat'], ['kaseinat'], ['mozzarella'],
       ['melk', 'kokosmelk|amandelmelk|havermelk|sojamelk|rijstmelk|melkzuur|melkesyre|melkdistel|melkfett', 'edge'], ['mjolk', 'kokosmjolk|havremjolk|sojamjolk|mandelmjolk|rismjolk|mjolksyra'],
       ['maelk', 'kokosmaelk|havremaelk|sojamaelk|maelkesyre'], ['maito', 'kookosmaito|kauramaito|soijamaito|maitohappo|maitodext', 'edge'], ['mlecz'], ['mlek'], ['mlijec'], ['mlijek'],
-      ['lattosi', 'galattos'], ['lactosa', 'galactos'], ['laktoz', 'galaktoz']],
+      ['lattosi', 'galattos'], ['lactosa', 'galactos'], ['laktoz', 'galaktoz'], ['млечн'], ['мляк', 'кокосово|бадемово|овесено|соево|оризово'], ['суроватк']],
     soybeans: [['soja'], ['sojow'], ['soija']],
     eggs: [['eigelb'], ['eiklar'], ['eidotter'], ['vollei'], ['huhnerei'], ['eipulver'], ['trockenei'], ['flussigei'], ['eier', '', 'start'],
       ['eigeel'], ['kippenei'], ['jajeczn'], ['jajk'], ['aggul'], ['aggvit'], ['aeggeblomme'], ['aeggehvide'], ['eggeplomme'], ['eggehvite']],
@@ -137,7 +138,7 @@
   const STEM_LIST = Object.entries(ALLERGEN_STEMS).flatMap(([id, list]) => list.map(([s, ex, mode]) => ({ id, s, ex: ex ? new RegExp(ex) : null, mode: mode || 'in' })));
   function stemAllergen(word) {
     for (const x of STEM_LIST) {
-      if (word.length <= x.s.length) continue;          // a whole word is found by the normal names
+      if (word.length < x.s.length) continue;           // v2.68: the whole word counts too ("Sahne", "Rahm", "Molke" were missed)
       const ok = x.mode === 'start' ? word.startsWith(x.s) : x.mode === 'end' ? word.endsWith(x.s) : x.mode === 'edge' ? (word.startsWith(x.s) || word.endsWith(x.s)) : word.includes(x.s);
       if (ok && !(x.ex && x.ex.test(word))) return x;
     }
@@ -157,7 +158,7 @@
   const NOT_ALLERGEN = [
     [new RegExp(' (?:lait|latte|leche|leite|beurre|burro|manteca|mantequilla|manteiga) (?:de|di|d|du|a base de) (?=' + PLANT_W + ' )', 'g'), ' '],
     [/ (?:mleko|mleczko|maslo|napoj) (?=(?:kokosow|owsian|sojow|migdalow|ryzow|kakaow)\w* )/g, ' '],
-    [/ (coconut|almond|oat|rice|soy|soya|cashew|kokosov\w*|zobeno|sojino|bademovo|rizino) (?:milk|drink|mlijeko|napitak)(?= )/g, ' $1'],
+    [/ (coconut|almond|oat|rice|soy|soya|cashew|kokosov\w*|zobeno|sojino|bademovo|rizino|кокосово|бадемово|овесено|соево|оризово) (?:milk|drink|mlijeko|napitak|мляко|напитка)(?= )/g, ' $1'],
     [/ (kakao|cacao) (?:maslac|maslo|boter|smor)(?= )/g, ' $1'],
     [/ (?:noix|noci|noce|nuez|noz) (?:(?:de|di|du) )?(coco|cocco|muscade|moscata|moscada)(?= )/g, ' $1'],
     [/ orzech kokosowy(?= )/g, ' kokos'], [/ ble noir(?= )/g, ' sarrasin'], [/ trigo sarraceno(?= )/g, ' sarraceno']
@@ -255,7 +256,24 @@
   function knownFood(seg) {
     if (!FOODNAMES) return false;
     const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
-    return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base));
+    return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg));
+  }
+  // v2.68 (user 30 Nov: "Цинков цитрат, магнезиев л-аспартат дихидрат, вит Б6" were "not recognised"): a vitamin by its
+  // letter ("вит Б6", "Vit. B12", "витамин D3") and a mineral form ("Zinkcitrat", "магнезиев л-аспартат дихидрат"), with
+  // "dihydrate" / "дихидрат" / "wasserfrei" around it. Whether the form is on the EU list is checkSupplementForms' job.
+  const VIT_NAME = /^(?:vitamin[ae]?|vit|витамин[иа]?|вит) (?:a|b ?\d{1,2}|c|d ?\d?|e|k ?\d?|h|а|б ?\d{1,2}|ц|д ?\d?|е|к ?\d?)$/;
+  const HYDRATE_N = /(?:^| )(?:(?:mono|di|tri|tetra|penta|hexa|hepta|semi|hemi|моно|ди|три|тетра|хекса|хепта)?(?:hydrat|hydrate|хидрат)|wasserfrei|anhydrous|безводен|l|л)(?= |$)/g;
+  function knownForm(seg) {
+    const t = String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' ').trim();
+    for (const f of FORM_RX) {
+      f.rx.lastIndex = 0;
+      const m = f.rx.exec(t);
+      if (!m) continue;
+      const an = Object.keys(ANION).find(k => new RegExp('^(?:' + ANION[k] + ')$', 'iu').test(m[2]));
+      if (!an) continue;   // a form not on the EU list is still a known name: checkSupplementForms names it
+      if (!norm(t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(HYDRATE_N, ' ').trim()) return true;
+    }
+    return false;
   }
   // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
@@ -512,12 +530,12 @@
   // consolidated 26.11.2025). Only a form the app can name (mineral + a known salt word) is checked; an unknown word is
   // never flagged. Technological additives (magnesium stearate …) have salt words outside the list below and are ignored.
   const ANION = {
-    acetate: 'acetat(?:e)?|ацетат', ascorbate: '(?:l-)?ascorbat(?:e)?|аскорбат', aspartate: '(?:l-)?aspartat(?:e)?|аспартат',
+    acetate: 'acetat(?:e)?|ацетат', ascorbate: '(?:l-)?ascorbat(?:e)?|(?:л-)?аскорбат', aspartate: '(?:l-)?aspartat(?:e)?|(?:л-)?аспартат',
     bisglycinate: '(?:bis)?glycinat(?:e)?|(?:бис)?глицинат', carbonate: 'carbonat(?:e)?|karbonat|карбонат', chloride: 'chlorid(?:e)?|хлорид',
     citrate: '(?:di|tri)?citrat(?:e)?|цитрат', gluconate: 'gluconat(?:e)?|glukonat|глюконат', glycerophosphate: 'glycerophosphat(?:e)?|глицерофосфат',
     lactate: 'lactat(?:e)?|laktat|лактат', pyruvate: 'pyruvat(?:e)?|пируват', phosphate: '(?:ortho|di|pyro)?phosphat(?:e)?|фосфат',
-    succinate: 'succinat(?:e)?|сукцинат', hydroxide: 'hydroxid(?:e)?|хидроксид', lysinate: '(?:l-)?lysinat(?:e)?|лизинат', malate: '(?:l-)?malat(?:e)?|малат',
-    oxide: 'oxid(?:e)?|оксид', pidolate: '(?:l-)?pidolat(?:e)?|пидолат', threonate: '(?:l-)?threonat(?:e)?|треонат', sulphate: 'sul(?:ph|f)at(?:e)?|сулфат',
+    succinate: 'succinat(?:e)?|сукцинат', hydroxide: 'hydroxid(?:e)?|хидроксид', lysinate: '(?:l-)?lysinat(?:e)?|(?:л-)?лизинат', malate: '(?:l-)?malat(?:e)?|(?:л-)?малат',
+    oxide: 'oxid(?:e)?|оксид', pidolate: '(?:l-)?pidolat(?:e)?|(?:л-)?пидолат', threonate: '(?:l-)?threonat(?:e)?|(?:л-)?треонат', sulphate: 'sul(?:ph|f)at(?:e)?|сулфат',
     taurate: '(?:acetyl ?)?taurat(?:e)?|таурат', orotate: 'orotat(?:e)?|оротат', picolinate: 'picolinat(?:e)?|pikolinat|пиколинат', fumarate: 'fumarat(?:e)?|фумарат',
     saccharate: 'saccharat(?:e)?', nitrate: 'nitrat(?:e)?|нитрат', polynicotinate: 'polynicotinat(?:e)?|полиникотинат', histidinate: 'histidinat(?:e)?|хистидинат',
     arginate: 'arginat(?:e)?', fructoborate: 'fructoborat(?:e)?', methionine: '(?:mono-?l-)?methionin(?:e)?(?: sul(?:ph|f)ate)?', diphosphate: 'diphosphat(?:e)?|pyrophosphat(?:e)?'

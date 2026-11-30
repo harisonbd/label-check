@@ -1444,6 +1444,9 @@ body.setup-open { overflow: hidden; }
 .qcount.all .qcnt { color: var(--green-ink); }
 .qcount.all .qcnt b { color: var(--green-ink); }
 .qmiss { margin: 1px 0 0; font-size: 0.92rem; font-weight: 700; color: var(--orange-ink); }
+/* v2.68: names you confirmed with "All correct" that the app has no data on: grey, not amber */
+.qseg i.you { background: var(--grey); opacity: .55; }
+.qyou { margin: 1px 0 0; font-size: 0.92rem; font-weight: 650; color: var(--muted); }
 .qsrc { text-align: center; margin: 12px 0 0; }
 .qsrc-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 13px; border-radius: 999px; font-size: 0.9rem; font-weight: 650;
   border: 1px solid var(--line); background: var(--card); color: var(--ink); }

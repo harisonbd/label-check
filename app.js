@@ -250,12 +250,30 @@
   }
   function ownBy(code) {
     const o = OWN.find(x => ownCode(x) === code);
-    return o ? ownProduct(o) : null;
+    if (!o) return null;
+    // v2.68: a product from our list keeps the picture (from the list, or from the copy you scanned before)
+    const q = ownProduct(o), c = state.products[code];
+    q.image = o.image || (c && c.image) || '';
+    return q;
   }
   // A saved product; for products from our list, the newest copy of the list.
   function productBy(code) {
-    const p = state.products[code];
-    return applyName(p && p.source !== 'own' ? p : (ownBy(code) || p || null));
+    const p = state.products[code], o = ownBy(code);
+    // v2.68: our list wins over a database copy (History showed the Spanish Coca-Cola list again); your own read wins over our list
+    const mine = p && (p.source === 'label' || p.readOk || p.claude);
+    return applyName(o && !mine ? o : (p || o || null));
+  }
+  // v2.68: a product from our list has no picture of its own: the Open Food Facts picture comes quietly (our list stays)
+  function ownPicture(own) {
+    if (!own || own.image || navigator.onLine === false || !isBarcode(own.code)) return;
+    fetchProduct(own.code).then(q => {
+      if (!q || !q.image) return;
+      const c = state.products[own.code];
+      if (!c) saveProduct(q); else if (!c.image) { c.image = q.image; saveProduct(c); }
+      own.image = q.image;
+      const cur = state.current && state.current.p;
+      if (cur && cur.code === own.code) { cur.image = q.image; afterFront(cur); }
+    }).catch(() => { /* offline: no picture */ });
   }
   // A name you gave a product wins over the name from the databases (kept on the phone and in the backup).
   function applyName(p) {
@@ -780,6 +798,11 @@
     name = String(name || '').trim(); brand = String(brand || '').trim();
     const k = x => x.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
     if (!name || k(brand).length < 2 || k(name).includes(k(brand))) return name;
+    // v2.68 (user 30 Nov: "COCA-COLA SERVICES SA/NV Coca-Cola Original"): a company is no brand, and a name that has the
+    // brand's first word already has the brand
+    if (/(?:^|[\s,.])(?:s\.?a|n\.?v|gmbh|ag|kg|ltd|limited|inc|llc|plc|corp|s\.?r\.?l|s\.?p\.?a|b\.?v|sas|sarl|oy|ab|a\/s|ood|eood|ead|services|company|group|holding|ООД|ЕООД|ЕАД|АД)\.?(?=$|[\s,./])/iu.test(brand)) return name;
+    const first = k(brand.split(/[\s,/]+/)[0]);
+    if (first.length >= 4 && k(name).includes(first)) return name;
     return (brand + ' ' + name).slice(0, 160);
   }
   function fromApi(p, kind, base, code) {
@@ -907,7 +930,7 @@
 
     const cached = state.products[code];
     const own = !forceOnline && !(cached && cached.source === 'label') && ownBy(code);
-    if (own) { showProduct(own); return; }
+    if (own) { showProduct(own); ownPicture(own); return; }
     const noCats = cached && (cached.source === 'off' || cached.source === 'obf') && navigator.onLine !== false
       && (!Array.isArray(cached.cats) || (cached.source === 'off' && !Array.isArray(cached.traces)));   // v2.51: once more for the "may contain" list
     const fresh = cached && !forceOnline && !noCats &&
@@ -1164,15 +1187,20 @@
   // v2.65 (user 30 Nov: "when a food is found by barcode it should indicate it so you know it's fully checked"; then
   // "what I lack is seeing how many ingredients there are and how many are checked"; chose "Count: B" + "Source mark: A"):
   // a bar with one block per ingredient (striped = not recognised), "6 of 9 checked", and where the list came from.
-  function countLine(items, a) {
-    const miss = items.filter(x => x.state === 'q' || x.state === 'none').length, done = items.length - miss;
+  // v2.68 (user 30 Nov: "All correct" changed nothing on a typed list): after "All correct" the names the app does not know
+  // are "checked by you" (grey), not "not recognised" (amber). The app still has no data on them.
+  const unkState = x => x.state === 'q' || x.state === 'none';
+  function countLine(items, a, p) {
+    const you = p && p.readOk ? items.filter(unkState).length : 0;
+    const miss = you ? 0 : items.filter(unkState).length, done = items.length - miss - you;
     const bar = el('div', { class: 'qseg', 'aria-hidden': 'true' }, items.map(x => {
-      const unk = x.state === 'q' || x.state === 'none', g = x.r.group;
-      return el('i', { class: unk && g !== 'red' && g !== 'orange' ? 'unk' : g === 'green' ? null : 'g-' + g });
+      const unk = unkState(x), g = x.r.group;
+      return el('i', { class: unk && g !== 'red' && g !== 'orange' ? (you ? 'you' : 'unk') : g === 'green' ? null : 'g-' + g });
     }));
-    return el('div', { class: 'qcount' + (miss ? '' : ' all'), id: 'qCount' }, bar,
-      el('p', { class: 'qcnt' }, el('b', { text: t('cnt.of', { n: done, of: items.length }) }), miss ? null : ' ✓'),
-      miss ? el('p', { class: 'qmiss', text: tn('cnt.miss', miss) }) : null);
+    return el('div', { class: 'qcount' + (miss || you ? '' : ' all'), id: 'qCount' }, bar,
+      el('p', { class: 'qcnt' }, el('b', { text: t('cnt.of', { n: done, of: items.length }) }), miss || you ? null : ' ✓'),
+      miss ? el('p', { class: 'qmiss', text: tn('cnt.miss', miss) }) : null,
+      you ? el('p', { class: 'qyou', text: tn('cnt.you', you) }) : null);
   }
   function sourceMark(p) {
     let ic = 'code', txt = 'src.barcode', sub = '', db = true, hint = '';
@@ -1196,7 +1224,7 @@
         el('span', { class: 'qi' }, icon(QA_ICON[v])),
         el('b', { class: word.length > 12 ? 'long' : null, text: word })),
       fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
-      items.length ? countLine(items, a) : null
+      items.length ? countLine(items, a, p) : null
     );
     // v2.34: the colour counts as chips; a tap opens "Details" at that colour (v2.65: not green or grey: the count says them)
     const chipGroups = v !== 'unknown' && a.rows.length ? GROUPS.filter(g => a.counts[g] && g !== 'green' && !(g === 'nodata' && items.length)) : [];   // nodata = "not recognised" in the count
@@ -1266,7 +1294,7 @@
   const readShown = new Set();                                     // codes whose "What the app read" card you opened
   function nextSteps(p, a, rc, known) {
     const items = rc ? readItems(p, a) : [];
-    const miss = items.filter(x => x.state === 'q' || x.state === 'none').length, open = readShown.has(p.code);
+    const miss = p.readOk ? 0 : items.filter(unkState).length, open = readShown.has(p.code);   // v2.68: after "All correct" nothing to fix
     const steps = [
       rc ? el('button', { class: 'btn btn-ghost' + (miss && !open ? ' hot' : ''), type: 'button', id: 'fixBtn', 'aria-expanded': String(open), 'aria-controls': 'readCard',
         onclick: () => { if (open) readShown.delete(p.code); else readShown.add(p.code); renderResult(p); if (!open) { const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'nearest' }); } } },
@@ -6139,7 +6167,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();

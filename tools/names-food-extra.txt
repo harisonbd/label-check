@@ -2,6 +2,7 @@
 # The most frequent ingredient names (seen 20+ times) in the offline pack (Open Food Facts product texts, ODbL) that the
 # taxonomies did not have. Picked by hand: no allergens, no oils or fats, no additive classes, no cosmetic names, no claims. Plus the vitamin names with numbers (vitamin b6, b12, d3 …).
 # tools/build_names.py adds them to the taxonomy names.
+# v2.68: L-theanine and common amino acids (EN / DE / IT / BG).
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -265,6 +266,7 @@ inverted sugar syrup
 invertzucker sirup
 iodized cooking salt
 iodized table salt
+irish whiskey
 iron
 jalapeno
 jalapeno chili
@@ -336,6 +338,9 @@ l carnitin l tartrat
 l glutamine
 l isoleucin
 l isoleucine
+l teanina
+l theanin
+l theanine
 l tryptophan
 l tyrosin
 l valin
@@ -520,7 +525,10 @@ susskraut
 tannenholzrauch
 taurin
 taurina
+teanina
 texturiertes erbsenprotein
+theanin
+theanine
 thiamin
 thiamin mononitrate
 thiamine
@@ -634,12 +642,30 @@ zwiebelgranulat
 zwiebelwurfel
 ароматизатор
 вода питьевая
+глицин
+ирландско уиски
 какао на прах с намалено маслено съдържание
+л аргинин
+л валин
+л глутамин
+л изолевцин
+л карнитин
+л левцин
+л лизин
+л метионин
+л теанин
+л тирозин
+л триптофан
+л цистеин
 натриев цитрат
 пастьоризиран яичен меланж
 печен белен патладжан
+разтопен шоколад
 сахар
 соль
+таурин
+теанин
+уиски
 цукор
 чесън на прах
 чубрица

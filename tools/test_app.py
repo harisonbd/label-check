@@ -160,6 +160,13 @@ def type_code(pg, code):
     if pg.is_hidden('#manualForm'): pg.click('#codeLink')
     pg.fill('#codeInput', code); pg.click('#manualForm button[type=submit]')
 
+def own_without_codes(ctx):
+    # v2.68: Magne got its barcode in our list; pick-list tests need a product of our list without one (as Magne was)
+    o = json.load(open(os.path.join(ROOT, 'data', 'products.json'), encoding='utf-8'))
+    for x in o['products']:
+        if x['id'] == 'mlo-magne-amino-armour': x['code'] = ''
+    ctx.route('**/data/products.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(o)))
+
 def reload_ready(pg):
     # reload and wait until the app and the database are ready (retry once if a late navigation interrupts)
     for i in range(3):
@@ -330,6 +337,8 @@ with sync_playwright() as p:
     ok(counts(pg)[0] == 1 and 'Titanium dioxide' in pg.inner_text('#groups .grp.g-red'), 'red group = titanium dioxide')
     es = pg.evaluate('LC.state.current.a.rows.flatMap(r => (r.additives || []).map(a => a.e))')
     ok('E464' in es and 'E551' in es, 'хипромелоза = E464 and силиконов диоксид = E551 are found')
+    cnt = pg.inner_text('#qCount .qcnt')
+    ok(cnt.startswith('8 of 8 checked'), 'v2.68: Magne Amino Armour: zinc citrate, magnesium L-aspartate dihydrate, "вит Б6" and L-theanine are known (%s)' % cnt)
     pg.screenshot(path=os.path.join(SHOTS, 'en-own-product.png'))
     ok(pg.locator('#result .data-line').count() == 0, 'v2.4: no data line on our product')
     pg.go_back(); pg.wait_for_timeout(200)
@@ -351,10 +360,20 @@ with sync_playwright() as p:
     type_code(pg, '4000000000017')
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(pg.inner_text('#nameBtn') == 'Test capsules', 'scan finds our product offline')
+    # v2.68: our list has the Bulgarian Coca-Cola label (the database had the Spanish list): it wins, and keeps the picture
+    pg.goto(base); pg.evaluate('LC.dbReady')
+    pg.evaluate("""() => { LC.saveProduct({ code: '5449000000996', source: 'off', kind: 'food', name: 'Coca-Cola Original', image: 'https://images.openfoodfacts.org/x/front.jpg',
+      fetchedAt: Date.now() - 1000, ingredientsText: 'Agua carbonatada, azúcar', texts: [], tags: [], allergens: [], analysis: [] }); }""")
+    type_code(pg, '5449000000996'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+    cur = pg.evaluate("({ t: LC.state.current.p.ingredientsText, i: LC.state.current.p.image, s: LC.state.current.p.source })")
+    ok(cur['s'] == 'own' and 'фруктозо-глюкозен сироп' in cur['t'] and cur['i'] == 'https://images.openfoodfacts.org/x/front.jpg',
+       'v2.68: our list wins over the database copy and keeps its picture (%s)' % cur)
+    ok(pg.evaluate("LC.productBy('5449000000996').source") == 'own', 'v2.68: History / Favourites open our list too, not the database copy')
     ctx.close()
 
     print('v2.4: checking card, barcode not found -> "checked before", language switch')
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block')
+    own_without_codes(ctx)
     hold = []
     def slow_or_none(route):
         if '9001234567899' in route.request.url: hold.append(route)   # never answers: stays "Checking"
@@ -585,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.67' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.68' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1076,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v85')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v86')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1681,16 +1700,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v85'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v86'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v85' not in keys: break
+        if 'label-check-v86' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v85' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v86' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2618,6 +2637,7 @@ with sync_playwright() as p:
     ok('INGREDIENTS AND E-NUMBERS' in pg.inner_text('#searchList') and 'Milk Amino Acids' in pg.inner_text('#searchList'), 'products and ingredients together: each under its own heading')
     ctx.close()
     ctx, pg = new_page(b, base, 'bg-BG', width=320)
+    own_without_codes(ctx); reload_ready(pg)
     ok(pg.is_visible('#codeLink') and pg.is_visible('#nameLink') and '·' not in pg.inner_text('#scanner .codelink') and no_side_scroll(pg)
        and pg.evaluate("[...document.querySelectorAll('.startcards .scard')].every(e => e.scrollWidth <= e.clientWidth + 1)"),
        'BG 320 px: the four tiles fit, nothing cut, no sideways scroll')
@@ -2817,6 +2837,8 @@ with sync_playwright() as p:
     ok(word(pg) == 'Clear' and pg.inner_text('#nameBtn') == 'Almdudler Original' and pg.is_hidden('#status'), 'v2.64: the same answer stays on the screen (no jump, no "updated" note); v2.66: the name has the brand ("Almdudler Original")')
     ok(pg.evaluate("[LC.withBrand('Original', 'Almdudler'), LC.withBrand('Almdudler Zuckerfrei', 'Almdudler'), LC.withBrand('Coca-Cola Zero', 'Coca Cola'), LC.withBrand('Brot', ''), LC.withBrand('', 'Milka'), LC.withBrand('Стар пакет', 'X')]")
        == ['Almdudler Original', 'Almdudler Zuckerfrei', 'Coca-Cola Zero', 'Brot', '', 'Стар пакет'], 'v2.66: brand + name only when the name does not have the brand')
+    ok(pg.evaluate("[LC.withBrand('Coca-Cola Original', 'COCA-COLA SERVICES SA/NV'), LC.withBrand('Duschgel', 'Nivea GmbH'), LC.withBrand('Chocolate Cream', 'Baileys')]")
+       == ['Coca-Cola Original', 'Duschgel', 'Baileys Chocolate Cream'], 'v2.68: a company is no brand; a name with the brand\'s first word keeps its name')
     src = pg.inner_text('#qSrc')
     ok('Found by barcode' in src and 'offline database' in src and 'qsrc-chip db' in pg.inner_html('#qSrc'), 'v2.65: the source mark says "Found by barcode · offline database", in green (%s)' % src)
     cnt = pg.inner_text('#qCount .qcnt')
@@ -2841,6 +2863,16 @@ with sync_playwright() as p:
     ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and '2 not in the data' in pg.inner_text('#readCard'), 'v2.65: "Fix 2 names" opens "What the app read"')
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(word(pg) == 'Clear' and pg.inner_text('#qSrc .qsrc-chip') == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % pg.inner_text('#qSrc'))
+    ok(pg.inner_text('#qCount .qcnt') == '7 of 9 checked' and pg.inner_text('#qCount .qyou') == '2 checked by you' and pg.locator('#qCount .qmiss').count() == 0
+       and pg.locator('#qCount .qseg i.you').count() == 2 and pg.locator('#qCount .qseg i.unk').count() == 0 and pg.inner_text('#fixBtn') == 'Check the names',
+       'v2.68: after "All correct": "7 of 9 checked", "2 checked by you" (grey), no amber, the button is "Check the names" (%s)' % pg.inner_text('#qCount'))
+    # v2.68: the same on a typed list (user: "All correct" changed nothing)
+    pg.evaluate("""() => { const p = { code: 'label-1796000000004', source: 'label', kind: 'food', name: 'Typed test', fetchedAt: Date.now(), ingredientsText: 'Wasser, Zucker, Xyzwortqa', read: null };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
+    pg.wait_for_selector('#fixBtn'); ok(pg.inner_text('#fixBtn') == 'Fix 1 name', 'v2.68: typed list with one unknown name: "Fix 1 name"')
+    pg.click('#fixBtn'); pg.wait_for_selector('#readOkBtn'); pg.click('#readOkBtn'); pg.wait_for_timeout(500)
+    ok(pg.inner_text('#qCount .qyou') == '1 checked by you' and pg.inner_text('#fixBtn') == 'Check the names', 'v2.68: typed list: "All correct" -> "1 checked by you" (%s)' % pg.inner_text('#qCount'))
+    pg.evaluate("LC.showProduct(LC.state.products['label-1796000000003'])"); pg.wait_for_selector('#qCount')
     pg.click('#detBtn'); pg.wait_for_timeout(300)
     ok(pg.is_visible('#details') and pg.get_attribute('#detBtn', 'aria-expanded') == 'true', 'v2.65: "Ingredients" opens the full list (was "Show all … ingredients")')
     pg.screenshot(path=os.path.join(SHOTS, 'v265-misread.png'))

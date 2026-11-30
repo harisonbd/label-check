@@ -30,6 +30,11 @@ echo "== camera permission (barcode scanner, product photo)"
 grep -q 'android.permission.CAMERA' "$MAN" || sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />#' "$MAN"
 grep -q 'android.permission.CAMERA' "$MAN" || { echo "::error::Could not add the camera permission"; cat "$MAN"; exit 1; }
 
+echo "== camera app visible (v2.68): Android 11+ hides other apps unless the manifest asks. Without this, Capacitor's"
+echo "   file chooser cannot find the camera app (resolveActivity = null) and opens the gallery instead of the camera."
+grep -q 'android.media.action.IMAGE_CAPTURE' "$MAN" || sed -i 's#</manifest>#    <queries>\n        <intent>\n            <action android:name="android.media.action.IMAGE_CAPTURE" />\n        </intent>\n    </queries>\n</manifest>#' "$MAN"
+grep -q 'android.media.action.IMAGE_CAPTURE' "$MAN" || { echo "::error::Could not add the camera <queries> (the photo buttons would open the gallery)"; cat "$MAN"; exit 1; }
+
 echo "== MainActivity with the share menu (LCNative)"
 MA="$(find "$APPDIR/src/main/java" -name MainActivity.java | head -1)"
 [ -n "$MA" ] || { echo "::error::MainActivity.java not found"; find "$APPDIR/src/main" -maxdepth 6 | head -50; exit 1; }

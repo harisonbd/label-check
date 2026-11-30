@@ -1,10 +1,10 @@
 {
-  "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have. The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg).",
-  "updated": "2026-10-20",
+  "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from.",
+  "updated": "2026-11-30",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
-      "code": "",
+      "code": "851374007825",
       "name": "Magne Amino Armour",
       "brand": "MLO",
       "kind": "food",
@@ -12,6 +12,28 @@
       "ingredients": "Цинков цитрат, магнезиев л-аспартат дихидрат, вит Б6, л-теанин, титаниев диоксид, хипромелоза, магнезиев стеарат, силиконов диоксид.",
       "note": "Food supplement, 90 capsules",
       "added": "2026-10-20"
+    },
+    {
+      "id": "baileys-chocolate-500",
+      "code": "5011013941254",
+      "name": "Baileys Chocolate",
+      "brand": "Baileys",
+      "kind": "food",
+      "lang": "bg",
+      "ingredients": "Сметана, захар, алкохол, разтопен шоколад (какаова маса, какао на прах, захар, какаово масло), глюкозен сироп, млечни протеини, ароматизанти, ирландско уиски, регулатор на киселинността: натриев цитрат, стабилизатор: гума джелан. Съдържа мляко.",
+      "note": "Irish cream liqueur, 15.7 % vol, 500 ml. Bulgarian label (Open Food Facts had only \"Likör (Sahne, Schokolade)\")",
+      "added": "2026-11-30"
+    },
+    {
+      "id": "coca-cola-330-can-bg",
+      "code": "5449000000996",
+      "name": "Coca-Cola Original",
+      "brand": "Coca-Cola",
+      "kind": "food",
+      "lang": "bg",
+      "ingredients": "Вода, фруктозо-глюкозен сироп, захар, въглероден диоксид, оцветител (E150d), киселина (фосфорна киселина), естествени ароматизанти, ароматизант кофеин.",
+      "note": "330 ml can, Bulgarian label (has glucose-fructose syrup; Open Food Facts has the Spanish list with sugar only)",
+      "added": "2026-11-30"
     }
   ]
 }
