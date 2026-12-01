@@ -1523,3 +1523,9 @@ details.rowfold[open] { padding-bottom: 12px; }
 .srclist .w { display: block; margin-top: 2px; font-size: 0.9rem; }
 .srclist .m { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
 
+
+/* ---------- v2.71 (user 30 Nov, chose "A · Clear + note") ---------- */
+/* a database list with only 1 ingredient: a note under the count; the answer stays */
+.qshort { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 0; padding: 12px 14px; border-radius: 16px; background: var(--card2); text-align: left; }
+.qshort svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--info); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.qshort p { margin: 0; font-size: 0.95rem; line-height: 1.4; }

@@ -222,7 +222,29 @@
     'E127': 'CI 45430', 'E129': 'CI 16035', 'E131': 'CI 42051', 'E132': 'CI 73015', 'E133': 'CI 42090', 'E141': 'CI 75810', 'E151': 'CI 28440',
     'E153': 'CI 77266', 'E160A': 'CI 75130', 'E171': 'CI 77891', 'E172': 'CI 77491'
   };
-  const EXTRA_COS_ALIASES = { ...DE_COS_ALIASES, ...PHEUR_COS_ALIASES, 'CITRUS BERGAMIA PEEL OIL': 'CITRUS AURANTIUM BERGAMIA PEEL OIL', 'CITRUS BERGAMIA FRUIT OIL': 'CITRUS AURANTIUM BERGAMIA FRUIT OIL' };
+  // v2.71 (user 30 Nov, chose "Cosmetics name check"): the most frequent names the app did not know in the offline pack's
+  // 3,442 cosmetics (Open Beauty Facts): Italian and German label names and other spellings of INCI names (no typos: the
+  // guesser handles those; "Duftstoffe" stays a fragrance word, see isFragranceWord).
+  const MORE_COS_ALIASES = {
+    'ACQUA': 'AQUA', 'PROFUMO': 'PARFUM', 'GLICERINA': 'GLYCERIN', 'GLICERINA VEGETALE': 'GLYCERIN', 'ACIDO CITRICO': 'CITRIC ACID', 'TOCOFEROLO': 'TOCOPHEROL',
+    'BENZOATO DI SODIO': 'SODIUM BENZOATE', 'LINALOLO': 'LINALOOL', 'ALCOL BENZILICO': 'BENZYL ALCOHOL', 'FENOSSIETANOLO': 'PHENOXYETHANOL',
+    'SORBATO DI POTASSIO': 'POTASSIUM SORBATE', 'DIMETICONE': 'DIMETHICONE', 'CLORURO DI SODIO': 'SODIUM CHLORIDE', 'IDROSSIDO DI SODIO': 'SODIUM HYDROXIDE',
+    'ALCOL CETEARILICO': 'CETEARYL ALCOHOL', 'ALCOL CETILICO': 'CETYL ALCOHOL', 'COCAMIDOPROPIL BETAINA': 'COCAMIDOPROPYL BETAINE',
+    'SODIO LAURETH SOLFATO': 'SODIUM LAURETH SULFATE', 'SODIO LAURIL SOLFATO': 'SODIUM LAURYL SULFATE', 'ACIDO LATTICO': 'LACTIC ACID',
+    'IALURONATO DI SODIO': 'SODIUM HYALURONATE', 'ACIDO IALURONICO': 'HYALURONIC ACID', 'SILICE': 'SILICA', 'BURRO DI KARITÉ': 'BUTYROSPERMUM PARKII BUTTER',
+    'TRIGLICERIDE CAPRILICO/CAPRICO': 'CAPRYLIC/CAPRIC TRIGLYCERIDE', 'GLICERIL STEARATO': 'GLYCERYL STEARATE', 'POLISORBATO 20': 'POLYSORBATE 20',
+    'POLISORBATO 80': 'POLYSORBATE 80', 'LECITINA': 'LECITHIN', 'DISODIO EDTA': 'DISODIUM EDTA', 'CLORURO DI CETRIMONIO': 'CETRIMONIUM CHLORIDE',
+    'BENZIL SALICILATO': 'BENZYL SALICYLATE', 'ESIL CINNAMALE': 'HEXYL CINNAMAL', 'CITRONELLOLO': 'CITRONELLOL', 'GERANIOLO': 'GERANIOL',
+    'PANTENOLO': 'PANTHENOL', 'GLICOLE PROPILENICO': 'PROPYLENE GLYCOL', 'CAPRILIL GLICOLE': 'CAPRYLYL GLYCOL', 'ETILESILGLICERINA': 'ETHYLHEXYLGLYCERIN',
+    'OLIO DI COCCO': 'COCOS NUCIFERA OIL', 'OLIO DI SEMI DI GIRASOLE': 'HELIANTHUS ANNUUS SEED OIL', 'OLIO DI MANDORLE DOLCI': 'PRUNUS AMYGDALUS DULCIS OIL',
+    'GOMMA XANTANA': 'XANTHAN GUM', 'ACIDO SALICILICO': 'SALICYLIC ACID', 'BIOSSIDO DI TITANIO': 'TITANIUM DIOXIDE', 'OSSIDO DI ZINCO': 'ZINC OXIDE',
+    'PARFÜM': 'PARFUM', 'GLYZERIN': 'GLYCERIN', 'GLYCERINE': 'GLYCERIN', 'PFLANZLICHES GLYCERIN': 'GLYCERIN',
+    'XANTHAN': 'XANTHAN GUM', 'D-PANTHENOL': 'PANTHENOL', 'D-LIMONENE': 'LIMONENE', 'NATRIUMFLUORID': 'SODIUM FLUORIDE', 'PENTYLENGLYKOL': 'PENTYLENE GLYCOL',
+    'LEVULINSÄURE': 'LEVULINIC ACID', 'MEERSALZ': 'MARIS SAL', 'COCONUT OIL': 'COCOS NUCIFERA OIL', 'CASTOR OIL': 'RICINUS COMMUNIS SEED OIL',
+    'ALUMINIUM CHLOROHYDRATE': 'ALUMINUM CHLOROHYDRATE', 'ALUMINIUM SESQUICHLOROHYDRATE': 'ALUMINUM SESQUICHLOROHYDRATE', 'ALUMINIUM HYDROXIDE': 'ALUMINUM HYDROXIDE',
+    'HYDROLYSED KERATIN': 'HYDROLYZED KERATIN', 'LYSINE HCI': 'LYSINE HCL'
+  };
+  const EXTRA_COS_ALIASES = { ...DE_COS_ALIASES, ...PHEUR_COS_ALIASES, ...MORE_COS_ALIASES, 'CITRUS BERGAMIA PEEL OIL': 'CITRUS AURANTIUM BERGAMIA PEEL OIL', 'CITRUS BERGAMIA FRUIT OIL': 'CITRUS AURANTIUM BERGAMIA FRUIT OIL' };
   const isFragranceWord = seg => { const n = norm(seg); return !FRAG_FREE.test(n) && (FRAG_WORDS.test(n) || PLANT_OIL_WORDS.test(n)); };
   const allergenName = (al, lang) => (ALLERGEN_LABEL[lang] && ALLERGEN_LABEL[lang][al.id]) || (al.n[lang] || al.n.en)[0];
 
@@ -432,6 +454,7 @@
     if (noPct && noPct !== bare) tries.push(noPct);
     for (const m of s.matchAll(/\(([^)]*)\)/g)) tries.push(m[1]);
     for (const t of tries.slice()) if (t.includes('/')) tries.push(...t.split('/'));
+    for (const t of tries.slice()) if (/^cl\s?\d{5}\b/i.test(t)) tries.push(t.replace(/^cl\s?/i, 'CI '));   // v2.71: "Cl 77891" (a small L) = CI 77891
     for (const t of tries) {
       const it = cosIndex.get(key(t));
       if (it) return { it, nano };
@@ -763,7 +786,8 @@
         fuzzyByLen.get(nk.length).push([nk, name]);
       };
       for (const it of COS.items) add(it[0]);
-      for (const a of Object.keys(Object.assign({}, COS.aliases, EXTRA_COS_ALIASES))) add(a);
+      // v2.71: the Italian / German label names (MORE_COS_ALIASES) are no guess targets: "Glycery ate" must stay GLYCERYL STEARATE
+      for (const a of Object.keys(Object.assign({}, COS.aliases, EXTRA_COS_ALIASES))) if (!(a in MORE_COS_ALIASES)) add(a);
     }
   }
   function suggestCosmetic(seg, all) {
@@ -1113,6 +1137,7 @@
   }
 
   const api = { load, norm, splitIngredients, labelSegments, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
+    addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
     excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside, findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

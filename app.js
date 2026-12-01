@@ -384,8 +384,14 @@
     const verdict0 = counts.red ? 'avoid' : counts.orange || (traces && traces.mine.length) ? 'check' : rows.length ? (partial || noList || weak ? 'partial' : 'ok') : 'unknown';
     // v2.66 (user 30 Nov, "do all 3"): a photo read with names the app did not recognise is not "Clear" until you fix them,
     // keep them ("All correct") or Claude checked it (the misread Lindor: 6 of 9 recognised was a green "Clear")
-    const unrec = verdict0 === 'ok' && p.source === 'label' && p.read && p.read.photo && !p.readOk && !p.claude
+    let unrec = verdict0 === 'ok' && p.source === 'label' && p.read && p.read.photo && !p.readOk && !p.claude
       ? readItems(p, { rows }).filter(x => x.state === 'q' || x.state === 'none').length : 0;
+    // v2.71 (user 30 Nov: "Yes, fix it"): a list from a database is "Clear" only when at least half of its names are
+    // recognised ("S" or letters from a scan showed a green "Clear · 0 of 1 checked"); else "Incomplete result"
+    if (!unrec && verdict0 === 'ok' && (p.source === 'off' || p.source === 'obf') && !p.readOk && !p.claude) {
+      const its = readItems(p, { rows }), u = its.filter(x => x.state === 'q' || x.state === 'none').length;
+      if (its.length && u * 2 > its.length) unrec = u;
+    }
     const verdict = unrec ? 'partial' : verdict0;
     return {
       verdict, rows, counts, known, unknown, unrec, noList, weak, traces, doses, meds, supplement: p.kind !== 'cosmetic' && p.kind !== 'household' && isSupplementText(text),
@@ -1183,7 +1189,17 @@
     return a;
   }
 
-  const labelInMenu = (p, a) => a.verdict === 'ok' && !(p.read && (p.read.photo || p.read.typed)) && p.source !== 'label';
+  // v2.71 (user 30 Nov, chose "A · Clear + note"): a database list with only 1 ingredient that is not in the product name
+  // (Baileys "Likör (Sahne, Schokolade)"; 5 % of the offline pack's food lists) stays "Clear", with a note and "Photo the label".
+  const words4 = s => LCDB.norm(s || '').split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 4);
+  function shortDbList(p, a) {
+    if (a.verdict !== 'ok' || !(p.source === 'off' || p.source === 'obf') || !p.ingredientsText) return false;
+    const parts = LCDB.splitIngredients(p.ingredientsText);
+    if (parts.length !== 1) return false;
+    const nw = words4([p.name, p.brand].join(' ')), iw = words4(parts[0]);
+    return !!nw.length && !iw.some(w => nw.some(n => n.includes(w.slice(0, 5)) || w.includes(n.slice(0, 5))));
+  }
+  const labelInMenu = (p, a) => a.verdict === 'ok' && !(p.read && (p.read.photo || p.read.typed)) && p.source !== 'label' && !shortDbList(p, a);
   function toggleDetails(open, scroll) {
     state.detailsOpen = open === undefined ? !state.detailsOpen : !!open;
     const d = $('details'), b = $('detBtn');
@@ -1270,7 +1286,8 @@
       nameRow(p),
       qWord(p, v),
       fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
-      items.length ? countLine(items, a, p) : null
+      items.length ? countLine(items, a, p) : null,
+      shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null
     );
     // v2.34: the colour counts as chips; a tap opens "Details" at that colour (v2.65: not green or grey: the count says them)
     const chipGroups = v !== 'unknown' && a.rows.length ? GROUPS.filter(g => a.counts[g] && g !== 'green' && !(g === 'nodata' && items.length)) : [];   // nodata = "not recognised" in the count
@@ -3075,7 +3092,7 @@
   }
 
   // One result -> the same row the result screen uses, with your settings applied.
-  function searchRow(hit) {
+  function searchRow(hit, q) {
     const p = hit.kind === 'cosmetic' ? { kind: 'cosmetic', ingredientsText: hit.name } : { kind: 'food', ingredientsText: hit.id.toUpperCase() };
     const row = analyze(p).rows[0];
     if (!row) return null;
@@ -3083,9 +3100,17 @@
     row.pos = null;
     if (hit.kind === 'food' && row.additives && row.additives[0]) {
       const ad = row.additives[0];
-      row.label = cap(ad.name) + ' (' + ad.e + ')';
-      // v2.70: the name in the language you typed ("Натриев бензоат", "Natriumbenzoat"); the app-language name goes small below
-      if (hit.hit && hit.lang && hit.lang !== LANG && LCDB.norm(hit.hit) !== LCDB.norm(ad.name)) { row.label = cap(hit.hit) + ' (' + ad.e + ')'; row.alsoName = cap(ad.name); }
+      // v2.70: the name in the language you typed ("Натриев бензоат", "Natriumbenzoat"); the app-language name goes small below.
+      // v2.71 (user 30 Nov: "when searching cyrillic show cyrillic names, and latin latin ones … only these 3 languages"):
+      // Cyrillic typed -> the Bulgarian name; Latin typed -> the English or German name you typed, else English (German if the
+      // app is in German). Only EN / DE / BG names are shown; an E-number alone keeps the app language.
+      let main = ad.name;
+      if (/\p{L}{2}/u.test(String(q || '').replace(/^\s*e\s?\d.*$/i, ''))) {
+        if (/[\u0400-\u04FF]/.test(q)) main = hit.lang === 'bg' && hit.hit ? hit.hit : LCDB.addName(hit.id, 'bg') || ad.name;
+        else main = hit.hit && (hit.lang === 'en' || hit.lang === 'de') ? hit.hit : LCDB.addName(hit.id, LANG === 'de' ? 'de' : 'en') || ad.name;
+      }
+      row.label = cap(main) + ' (' + ad.e + ')';
+      if (LCDB.norm(main) !== LCDB.norm(ad.name)) row.alsoName = cap(ad.name);
     }
     return row;
   }
@@ -3099,7 +3124,7 @@
     if (!DBINFO) { info.textContent = t(DBINFO === null ? 'status.dbLoading' : 'status.dbFail'); list.replaceChildren(); return; }
     if (q.length < 2) { info.textContent = t('search.hint'); list.replaceChildren(); return; }
     const hits = LCDB.search(q, 30, LANG);
-    const rows = (pickFor ? pickHits(hits) : hits).map(h => { const r = searchRow(h); if (r) r.hitName = h.name; return r; }).filter(Boolean);
+    const rows = (pickFor ? pickHits(hits) : hits).map(h => { const r = searchRow(h, q); if (r) r.hitName = h.name; return r; }).filter(Boolean);
     const ingr = rows.map(r => {
       const chip = chipOf(r);
       const kind = t(r.kind === 'cosmetic' ? 'search.kindCosShort' : 'search.kindFoodShort');
