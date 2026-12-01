@@ -3,6 +3,7 @@
 # taxonomies did not have. Picked by hand: no allergens, no oils or fats, no additive classes, no cosmetic names, no claims. Plus the vitamin names with numbers (vitamin b6, b12, d3 …).
 # tools/build_names.py adds them to the taxonomy names.
 # v2.68: L-theanine and common amino acids (EN / DE / IT / BG).
+# v2.72: vitamin and mineral names and their forms (EN / DE / BG), from the 30,000-product check of "not recognised" names.
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -13,6 +14,7 @@ acid pantotenic
 acide pantothenique
 ackerbohnenmehl
 acucar
+adenosylcobalamin
 agavendicksaftpulver
 amidons
 apfelkonzentrat
@@ -23,6 +25,8 @@ apfelwurfel
 apple juice from apple juice concentrate
 apricots
 aprikosen getrocknet
+arginin
+arginine
 arom
 aromaer
 aromastoffe
@@ -30,6 +34,8 @@ aromer
 aromy
 aroniasaftkonzentrat
 artischocken
+asparaginsaure
+aspartic acid
 azijn
 backhonig
 balsamicoessig
@@ -43,6 +49,7 @@ bananenpuree
 bananensaft aus bananensaftkonzentrat
 basmatireis gegart
 bibernelle
+biotin
 birnenmark
 birnensaftkonzentrat
 black olives
@@ -61,9 +68,13 @@ cacao mass
 cacao powder
 cacao pudra cu continut redus de grasime
 cacaomassa
+calcium
 calcium d pantothenat
+calcium l methylfolate
 caramelized sugar
 caramelized sugar syrup
+carnitin
+carnitine
 carrots
 cesnak
 champignonextrakt
@@ -76,19 +87,27 @@ chilipulver
 chilis
 chilli powder
 chipotlepulver
+cholecalciferol
 cholin
 cholinbitartrat
 cholinchlorid
+choline
+chrom
 chrom chlorid
 chromchlorid
+chromium
 cibula
 citrus fiber
 cloves
 coconut extract
+coenzym q10
+coenzyme q10
 coffee extract
+copper
 courgettes
 cranberries getrocknet
 cumin powder
+cyanocobalamin
 d alpha tocopherylacetat
 d biotin
 datteln gemahlen
@@ -121,6 +140,7 @@ erbsenproteinpulver
 erbsenschrot
 erdbeeren gefriergetrocknet
 erdbeermark
+ergocalciferol
 essbare hulle
 essbare hulle aus rinderkollagen
 extract de ceai negru
@@ -160,6 +180,7 @@ feigen getrocknet
 feigenpaste
 flohsamen
 flohsamenschalenpulver
+folic acid
 folsaure
 fraises
 fraktioniertes erbsenmehl
@@ -254,6 +275,7 @@ holunderbeersaftkonzentrat
 honigpulver
 huhnerfleisch gegart
 hvitl k
+hydroxocobalamin
 ingwer extrakt
 ingwer gemahlen
 ingwerextrakt
@@ -261,18 +283,23 @@ ingwerpuree
 ingwersaft
 ingwerwurzel
 inosit
+inositol
 invert zuckersirup
 inverted sugar syrup
 invertzucker sirup
+iodine
 iodized cooking salt
 iodized table salt
 irish whiskey
 iron
+isoleucin
+isoleucine
 jalapeno
 jalapeno chili
 jalapeno peppers
 jalapenos
 jamaica rum
+jod
 jodiertes salz
 johannisbeersaftkonzentrat
 jus de citron a base de concentre
@@ -286,6 +313,7 @@ kakaopulver fettarm
 kakaoschalen
 kakaosm r
 kakaovy prasek se snizenym obsahem tuku
+kalium
 kaliumjodid
 kandierter ingwer
 kandisfarin
@@ -331,19 +359,29 @@ krydder
 krydderier
 kryddor
 kultur lactobacillus casei
+kupfer
 kurkuma extrakt
 kurkumasaft
+l arginin
+l arginine
+l asparaginsaure
+l aspartic acid
 l carnitin
 l carnitin l tartrat
+l carnitine
 l glutamine
 l isoleucin
 l isoleucine
+l lysin
+l lysine
+l methylfolate
 l teanina
 l theanin
 l theanine
 l tryptophan
 l tyrosin
 l valin
+l valine
 lauchpulver
 lauchzwiebeln
 lean cocoa powder
@@ -358,13 +396,18 @@ linsen rot
 losliche maisfaser
 losliche maisfasern
 loslicher bohnenkaffee
+lysin
+lysine
 magere cacaopoeder
+magnesium
 mais starke
 maisgranulat
 maisstivelse
 maiszetmeel
 mandarin orangen
 mandarinensaft aus mandarinensaftkonzentrat
+mangan
+manganese
 mango chutney
 mango getrocknet
 mangosaft aus mangosaftkonzentrat
@@ -376,8 +419,15 @@ matcha grunteepulver
 meerrettichpulver
 meersalz unjodiert
 mehrfruchtsaft aus fruchtsaftkonzentraten
+menachinon
+menaquinone
+menaquinone 7
+methylcobalamin
+methylfolate
 microbial rennet substitute
 mikroorganismenkulturen
+molybdan
+molybdenum
 mu err pilze
 mungobohnensprossen
 mushrooms
@@ -411,6 +461,7 @@ olivenextrakt
 orange juice from orange juice concentrate
 orangenlikor
 pantothenat
+pantothenic acid
 pantothensaure
 paprika extrakt
 paprika gemahlen
@@ -431,9 +482,13 @@ pfefferonen
 pfirsichmark
 pfirsichsaftkonzentrat
 pflaumen getrocknet
+phosphor
+phosphorus
 phyllochinon
+phylloquinone
 physalis
 poivrons rouges
+potassium
 potato powder
 provitamin a
 psyllium husks
@@ -441,6 +496,7 @@ pteroylmonoglutaminsaure
 pudra de cacao cu continut redus de grasime
 pumpkin seeds
 putenbrustfilet
+pyridoxine
 pyridoxine hydrochloride
 pyridoxinhydrochlorid
 quinoa gepufft
@@ -453,6 +509,9 @@ reis gekocht
 reispulver
 reissiruppulver
 reiszubereitung
+retinol
+retinyl acetate
+retinyl palmitate
 retinylacetat
 rettichkonzentrat
 rindfleisch gegart
@@ -496,6 +555,7 @@ schweinesaitling
 schweineschinken
 seker
 sel comestible iode
+selenium
 smoke flavor
 socker
 sokeri
@@ -532,6 +592,7 @@ theanine
 thiamin
 thiamin mononitrate
 thiamine
+thiamine hydrochloride
 thiamine mononitrate
 thiaminhydrochlorid
 thiaminmononitrat
@@ -556,9 +617,12 @@ tomatpure
 trockenglucosesirup
 trockenglukose
 trockenglukosesirup
+ubiquinol
+ubiquinone
 unraffinierter rohrzucker
 usturoi granulat
 usturoi pudra
+valine
 vand
 vann
 vatten
@@ -629,6 +693,8 @@ zeezout
 zetmeel
 zichorienwurzeln gerostet
 zimt gemahlen
+zinc
+zink
 zinkcitrat
 zinkgluconat
 zitronat
@@ -640,11 +706,23 @@ zout
 zwarte peper
 zwiebelgranulat
 zwiebelwurfel
+аргинин
 ароматизатор
+аспарагинова киселина
+биотин
 вода питьевая
 глицин
+ергокалциферол
+желязо
+инозитол
+иод
 ирландско уиски
 какао на прах с намалено маслено съдържание
+калии
+калции
+карнитин
+коензим q10
+креатин монохидрат
 л аргинин
 л валин
 л глутамин
@@ -657,15 +735,37 @@ zwiebelwurfel
 л тирозин
 л триптофан
 л цистеин
+лизин
+магнезии
+манган
+менахинон
+метилкобаламин
+молибден
 натриев цитрат
+пантотенова киселина
 пастьоризиран яичен меланж
 печен белен патладжан
+пиридоксин
+пиридоксин хидрохлорид
 разтопен шоколад
+ретинил ацетат
+ретинол
 сахар
+селен
 соль
 таурин
 теанин
+тиамин
+тиамин хидрохлорид
 уиски
+филохинон
+фолиева киселина
+фосфор
+холекалциферол
+холин
+хром
+цианокобаламин
+цинк
 цукор
 чесън на прах
 чубрица

@@ -1,0 +1,75 @@
+# Label Check – weekly EU Safety Gate list (v2.72).
+# Runs every Saturday (Safety Gate publishes on Friday), by hand (Actions > "Weekly EU recall list" > Run workflow),
+# and once when this file or the build script changes.
+# Downloads the weekly reports of the last 3 years, keeps the alerts for cosmetics and chemical products that have a
+# barcode, and publishes data/recalls.json only when it changed. The app reads it like an app file: no new
+# cache VERSION is needed. If the download fails, nothing is published and GitHub sends you an e-mail.
+name: Weekly EU recall list
+
+on:
+  schedule:
+    - cron: '41 5 * * 6'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/build_recalls.py'
+      - '.github/workflows/recalls.yml'
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: recalls
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (fixed version, like the other workflows)
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0 (fixed version)
+        with:
+          python-version: '3.12'
+
+      - name: Build the recall list
+        run: python3 -I tools/build_recalls.py data/recalls.json --weeks 156
+
+      - name: Did the list change?
+        id: diff
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          def strip(o):
+              return {k: v for k, v in o.items() if k != 'built'}
+          try:
+              old = json.loads(subprocess.check_output(['git', 'show', 'HEAD:data/recalls.json']))
+          except Exception:
+              old = {}
+          new = json.load(open('data/recalls.json'))
+          changed = strip(old) != strip(new)
+          print('Barcodes:', new.get('n'), '| changed:', changed)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('changed=' + ('yes' if changed else 'no') + '\n')
+          PY
+
+      - name: Publish the new list
+        if: steps.diff.outputs.changed == 'yes'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/recalls.json
+          git commit -m "Weekly EU recall list $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push
+          # Ask GitHub Pages to publish the new commit.
+          curl -s -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+               -H "Accept: application/vnd.github+json" \
+               "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
+
+      - name: Nothing to publish
+        if: steps.diff.outputs.changed == 'no'
+        run: echo "The EU recall list did not change."

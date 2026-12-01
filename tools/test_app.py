@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.71' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.72' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1095,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v89')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v90')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1701,16 +1701,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v89'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v90'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v89' not in keys: break
+        if 'label-check-v90' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v89' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v90' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3173,7 +3173,7 @@ with sync_playwright() as p:
     ok(pg.inner_text('#legalFold .count') == 'No account, no ads, no tracking' and pg.inner_text('#rulesFold .count') == 'EU lists, colours, levels', 'v2.70: each row has a grey line')
     pg.click('#srcFold > summary'); pg.wait_for_timeout(200)
     n = pg.locator('#srcBox li[data-src] a[href^="https://"]').count()
-    ok(n == 14 and 'downloaded' in pg.inner_text('#srcBox li[data-src=cosing]') and 'licence ODbL' in pg.inner_text('#srcBox li[data-src=off]') and 'CC BY-SA' in pg.text_content('#credit'),
+    ok(n == 16 and 'downloaded' in pg.inner_text('#srcBox li[data-src=cosing]') and 'licence ODbL' in pg.inner_text('#srcBox li[data-src=off]') and 'CC BY-SA' in pg.text_content('#credit'),
        'v2.70: "Sources": %d sources with links, what each one gives, licence and date' % n)
     ok(pg.locator('#srcBox .srclist').count() == 3 and pg.locator('#rulesBox .rulelist a[href*="edlists"]').count() == 0, 'v2.70: 3 groups; the source list is no longer in "What the app checks"')
     ok(pg.locator('#vibRow #vibNote').count() == 1 and pg.inner_text('#vibNote').startswith('1 short = Clear'), 'v2.70: the vibration note is under "Vibrate on the result" and says "Clear"')
@@ -3227,6 +3227,80 @@ with sync_playwright() as p:
        'v2.71: app in Bulgarian, Latin typed: "Sodium benzoate", the Bulgarian name small (%s)' % pg.inner_text('#searchList li:first-child'))
     pg.fill('#searchInput', 'E211'); pg.wait_for_timeout(500)
     ok(pg.inner_text('#searchList li:first-child strong').startswith('Натриев бензоат'), 'v2.71: an E-number alone keeps the app language (%s)' % pg.inner_text('#searchList li:first-child strong'))
+    ctx.close()
+
+    # ---------- v2.72 (user 1 Dec, "go for all of these"): fewer wrong "Incomplete", EU Annex III, EU Safety Gate ----------
+    print('\nv2.72: creams filed as food, noise pieces, nutrient names, Annex III, Safety Gate')
+    P72 = {'9001234599101': {'product_name': 'Hand cream', 'brands': 'Example', 'ingredients_text': 'Aqua, Glycerin, Cetearyl Alcohol, Paraffinum Liquidum, Parfum, Panthenol, Allantoin'},
+           '9001234599102': {'product_name': 'Vollmilch', 'brands': 'Example', 'ingredients_text': 'Vollmilch, pasteurisiert, homogenisiert'},
+           '9001234599103': {'product_name': 'Mineral tabs', 'brands': 'Example', 'ingredients_text': 'Magnesium, Calcium, Zink, Folsäure, Biotin'},
+           '9001234599104': {'product_name': 'Power caps', 'brands': 'Example', 'ingredients_text': 'Nahrungsergänzungsmittel. Zutaten: Yohimbe-Rindenextrakt, Koffein, Gelatine (Kapselhülle)'},
+           '9001234599105': {'product_name': 'Waffeln', 'brands': 'Example', 'ingredients_text': 'Weizenmehl, Zucker, pflanzliches Fett teilweise gehärtet, Salz'},
+           '9001234599106': {'product_name': 'Cholesterin Kapseln', 'brands': 'Example', 'ingredients_text': 'Nahrungsergänzungsmittel. Zutaten: Rotschimmelreis-Extrakt, Grüntee-Extrakt, Kapselhülle: Hydroxypropylmethylcellulose'}}
+    rc = json.load(open(os.path.join(ROOT, 'data', 'recalls.json'), encoding='utf-8'))
+    rcode = '3145891214505' if '3145891214505' in rc['r'] else sorted(rc['r'])[0]
+    rnf = next(c for c in sorted(rc['r']) if len(c) == 13 and c != rcode)
+    C72 = {rcode: {'product_name': 'Eau de toilette', 'brands': 'Example', 'ingredients_text': 'Alcohol Denat., Parfum, Aqua'}}
+    def r72(route):
+        u = route.request.url
+        for c, pr in (P72 if 'openfoodfacts' in u else C72).items():
+            if c in u: route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': pr})); return
+        fake_api(route)
+    ctx, pg = new_page(b, base, 'en-GB', dark=True)
+    ctx.route('https://world.openfoodfacts.org/**', r72); ctx.route('https://world.openbeautyfacts.org/**', r72)
+    ok(rc['v'] == 1 and rc['n'] == len(rc['r']) > 1000 and all(len(x) == 6 and re.match(r'^\d{4}-\d\d-\d\d$', x[0]) for x in rc['r'].values()),
+       'v2.72: data/recalls.json has %d barcodes in the app format' % rc['n'])
+    type_code(pg, '9001234599101'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
+    ok(pg.evaluate("LC.state.current.p.kind") == 'cosmetic' and word(pg) != 'Incomplete result',
+       'v2.72: a cream filed as food in Open Food Facts (Aqua, Parfum ...) is checked as a cosmetic (%s, %s)' % (pg.evaluate("LC.state.current.p.kind"), word(pg)))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599102'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
+    ok(word(pg) == 'Clear', 'v2.72: "pasteurisiert, homogenisiert" are no ingredients: Vollmilch is Clear, not Incomplete (%s)' % word(pg))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599103'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
+    ok(word(pg) == 'Clear', 'v2.72: vitamin and mineral names (Magnesium, Calcium, Zink, Folsäure, Biotin) are known (%s)' % word(pg))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599104'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
+    ok(word(pg) == 'Avoid' and 'Yohimbe' in pg.inner_text('#answer') and 'banned' in pg.inner_text('#answer').lower(),
+       'v2.72: Yohimbe = Avoid, banned in food in the EU (%s / %s)' % (word(pg), pg.inner_text('#answer').replace('\n', ' ')[:120]))
+    open_details(pg); pg.locator('#groups li', has_text='Yohimbe').first.locator('.row-btn').click(); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#detail') and '2019/650' in pg.inner_text('#detailBody') and pg.locator('#detailBody a[href*="eur-lex.europa.eu/eli/reg/2006/1925"]').count() == 1,
+       'v2.72: the Yohimbe detail names the regulation and links Annex III')
+    pg.screenshot(path=os.path.join(SHOTS, 'v272-annex.png'))
+    pg.click('#detailBack'); pg.wait_for_timeout(200); pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599105'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
+    ok(word(pg) == 'Check' and pg.locator('#groups li', has_text='gehärtet').count() == 1, 'v2.72: "teilweise gehärtet": one orange row (the trans fat rule), no second Annex III row (%s)' % word(pg))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599106'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
+    g = pg.inner_text('#groups')
+    ok(word(pg) == 'Check' and 'Red yeast rice (monacolins)' in g and 'Green tea extract (EGCG)' in g and 'EU daily limit' in g,
+       'v2.72: red yeast rice = orange, green tea extract in a supplement = blue i with the daily limit')
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    # Safety Gate: a product with a barcode from the weekly list
+    type_code(pg, rcode); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
+    ok(word(pg) in ('Check', 'Avoid') and 'EU safety alert' in pg.inner_text('#groups'), 'v2.72: a barcode with an EU Safety Gate alert: orange row + at least Check (%s)' % word(pg))
+    pg.locator('#groups li', has_text='EU safety alert').first.locator('.row-btn').click(); pg.wait_for_timeout(300)
+    ok(pg.locator('#detailBody a[href*="safety-gate-alerts/screen/webReport/alertDetail/%s"]' % rc['r'][rcode][1]).count() == 1 and 'another batch' in pg.inner_text('#detailBody'),
+       'v2.72: the alert detail links the EU alert page and says the pack can be another batch')
+    pg.screenshot(path=os.path.join(SHOTS, 'v272-recall.png'))
+    pg.click('#detailBack'); pg.wait_for_timeout(200); pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, rnf); pg.wait_for_timeout(1200)
+    ok(pg.is_visible('#nfRecall') and 'EU safety alert' in pg.inner_text('#nfRecall') and pg.locator('#nfRecall a[href*="alertDetail/%s"]' % rc['r'][rnf][1]).count() == 1,
+       'v2.72: a barcode that is in no database but has an EU alert: the "not found" status says so')
+    pg.screenshot(path=os.path.join(SHOTS, 'v272-notfound.png'))
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
+    pg.evaluate("document.getElementById('setCard').open = true; document.getElementById('srcFold').open = true; document.getElementById('rulesFold').open = true")
+    pg.wait_for_timeout(200)
+    ok(pg.locator('#srcBox li[data-src=sg] a[href*="safety-gate-alerts"]').count() == 1 and pg.locator('#srcBox li[data-src=annex3]').count() == 1
+       and 'Banned in food' not in pg.inner_text('#srcBox') and 'Regulation (EC) 1925/2006, Annex III' in pg.inner_text('#rulesBox'),
+       'v2.72: Sources lists Safety Gate and Annex III; "What the app checks" has the Annex III and recall rules')
+    ctx.close()
+    # the unit: Annex III names in EN / DE / BG, no false hits
+    ctx, pg = new_page(b, base, 'en-GB')
+    hits = pg.evaluate('''() => ["Ephedra sinica", "Йохимбе екстракт", "aloe-emodin", "Monascus purpureus", "Sennesblätter",
+        "Cassia-Zimt", "Roter Reis", "vollständig gehärtetes Palmfett", "Aloe vera Gel", "Rhabarber"].map(s => LCDB.checkAnnex3(s, true).map(x => x.id).join('+'))''')
+    ok(hits == ['ephedra', 'yohimbe', 'had', 'ryr', 'hadplants', '', '', '', '', ''], 'v2.72: Annex III names found; cinnamon, red rice, fully hardened fat, aloe vera gel, rhubarb not (%s)' % hits)
+    ok(pg.evaluate("LCDB.checkAnnex3('Green tea extract', false).length") == 0, 'v2.72: green tea extract outside a supplement: no row')
     ctx.close()
     b.close()
 srv.shutdown()

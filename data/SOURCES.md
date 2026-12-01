@@ -8,11 +8,12 @@ Built 2026-11-02 by `tools/build_db.py`. Works offline. Test: `node tools/test_d
 |---|---|---|
 | db-cosmetics.json | 1.7 MB (330 KB zipped) | 33,602 INCI names from EU CosIng: function, level, flags, links to the sources. 1,417 extra names (US INCI names, WATER→AQUA, Lilial…). |
 | db-food.json | 0.16 MB (32 KB zipped) | 541 E-numbers with names in EN/DE/BG, the 14 EU food allergens (EN/DE/BG), 1 food rule (trans fat). |
+| recalls.json | 0.18 MB (30 KB zipped) | v2.72: about 2,900 barcodes with an EU Safety Gate alert (cosmetics, chemical products): date, alert id, substance, risk. Rebuilt every week; the app reads it like an app file (no new cache VERSION). |
 | db-meta.json | 0.38 MB (63 KB zipped) | Level names and reason texts in EN/DE/BG, 82 function names, EU annex entries (limits, conditions, expert opinion links), ED and IARC entries, sources. |
 
 ## Sources (all free)
 
-- **names-food.json** (v2.21): plain food ingredient names (about 48,000, 15 languages) from the Open Food Facts taxonomies (ingredients.txt, additives.txt), licence ODbL. Build: `python tools/build_names.py <openfoodfacts-server>/taxonomies data/names-food.json`. Used only to know a name; it adds no warnings. v2.66: plus 642 frequent names from the offline pack's product texts (tools/names-food-extra.txt, picked by hand: no allergens, oils, additive classes or cosmetic names).
+- **names-food.json** (v2.21): plain food ingredient names (about 48,000, 15 languages) from the Open Food Facts taxonomies (ingredients.txt, additives.txt), licence ODbL. Build: `python tools/build_names.py <openfoodfacts-server>/taxonomies data/names-food.json`. Used only to know a name; it adds no warnings. v2.66: plus 642 frequent names from the offline pack's product texts (tools/names-food-extra.txt, picked by hand: no allergens, oils, additive classes or cosmetic names). v2.72: plus 99 vitamin and mineral names (EN/DE/BG).
 
 | Source | Used for | Downloaded |
 |---|---|---|
@@ -24,6 +25,8 @@ Built 2026-11-02 by `tools/build_db.py`. Works offline. Test: `node tools/test_d
 | Regulation (EU) 1169/2011, Annex II | the 14 food allergens | – |
 | [EMA / European Commission: Annex to the guideline "Excipients in the labelling and package leaflet of medicinal products for human use" (SANTE-2017-11668), revision 5](https://www.ema.europa.eu/en/annex-european-commission-guideline-excipients-labelling-package-leaflet-medicinal-products-human) – all-languages XLSX, sheets EN/DE/BG | medicines: 45 fillers with a known effect and their package-leaflet warnings → `ema-excipients.json` (built by `tools/build_ema.py`) | 2026-11-28 |
 | [EFSA: Overview on Tolerable Upper Intake Levels](https://www.efsa.europa.eu/sites/default/files/2024-05/ul-summary-report.pdf), version 11 (Aug 2025) | supplements: upper limits for adults (in `db.js`, checkDoses) | 2026-11-28 |
+| [Regulation (EC) 1925/2006, Annex III](https://eur-lex.europa.eu/eli/reg/2006/1925/oj) (Part A banned, Part B limited, Part C under EU review; monacolins: EU vote of 13 May 2026 for a ban) | food: ephedra, yohimbe, aloe-emodin / emodin / danthron = red; red yeast rice, senna / cascara / frangula / rhubarb root = orange; green tea extract (EGCG) in supplements = blue i (in `db.js`, checkAnnex3; v2.72) | 2026-12-01 |
+| [EU Safety Gate](https://ec.europa.eu/safety-gate-alerts/screen/webReport) weekly reports (XML; (c) European Union, reuse authorised, Decision 2011/833/EU) | cosmetics and chemical products with an EU safety alert, by barcode → `recalls.json` (built every Saturday by `tools/build_recalls.py`, workflow recalls.yml; last 3 years; v2.72) | weekly |
 
 Credit in the app: "Ingredient data: European Commission (CosIng, food additives database), edlists.org, IARC/WHO, Open Food Facts (ODbL)."
 

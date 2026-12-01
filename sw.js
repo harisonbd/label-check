@@ -1,7 +1,7 @@
 /* Label Check — service worker.
    Keeps the app files and the ingredient database on the phone so the app opens without internet.
    When you change any app file or the database, raise the version number below. */
-const VERSION = 'label-check-v89';
+const VERSION = 'label-check-v90';
 const SHARE = 'lc-share';   // a photo shared to the app waits here until the page picks it up
 const FILES = [
   './',
@@ -21,7 +21,8 @@ const FILES = [
   'data/db-food.json',
   'data/ema-excipients.json',
   'data/names-food.json',
-  'data/products.json'
+  'data/products.json',
+  'data/recalls.json'
 ];
 
 self.addEventListener('install', event => {
@@ -49,6 +50,8 @@ self.addEventListener('activate', event => {
 // App files: answer from the phone at once, then update the copy in the background.
 // Database files (data/) and reader files (ocr/): answer from the phone only; data/ changes only with a new
 // VERSION, ocr/ only with a new folder name (saves mobile data).
+// v2.72: data/recalls.json (EU Safety Gate, rebuilt every week) is treated like an app file: a new week arrives
+// without a new VERSION.
 // Product lookups (other websites) are not touched here.
 self.addEventListener('fetch', event => {
   const req = event.request;
@@ -69,7 +72,7 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  const isData = url.pathname.includes('/data/') || url.pathname.includes('/ocr/') || url.pathname.includes('/ocr-paddle/');
+  const isData = (url.pathname.includes('/data/') && !url.pathname.endsWith('/data/recalls.json')) || url.pathname.includes('/ocr/') || url.pathname.includes('/ocr-paddle/');
   event.respondWith(
     caches.open(VERSION).then(async cache => {
       const cached = await cache.match(req, { ignoreSearch: true });

@@ -625,6 +625,30 @@
     return out.sort((x, y) => x.at - y.at);
   }
 
+  // ---------- v2.72: Regulation (EC) No 1925/2006, Annex III: substances banned (Part A), limited (Part B) or under EU
+  // review (Part C) in food. Small fixed list, checked 1 Dec 2026 (EUR-Lex; monacolins: Part B since 2022/860, EU vote of
+  // 13 May 2026 to move them to Part A). Names in EN / DE / BG and the Latin plant names that labels use.
+  // -> [{ id, part, name, at }] in label order; one entry per id
+  const A3B = '(?<![\\p{L}])', A3E = '(?![\\p{L}])';
+  const ANNEX3 = [
+    { id: 'ephedra', part: 'A', rx: A3B + '(?:ephedra|ephedrae|ephedrin|ephedrine|ephedrakraut|ma[\\s-]?huang|ефедра|ефедрин)' + A3E },
+    { id: 'yohimbe', part: 'A', rx: A3B + '(?:yohimbe|yohimbin|yohimbine|johimbe|johimbin|pausinystalia(?:\\s+(?:yohimbe|johimbe))?|corynanthe\\s+johimbe|йохимбе|йохимбин)' + A3E },
+    { id: 'had', part: 'A', rx: A3B + '(?:aloe[\\s-]?emodin|emodin|danthron|dantron|aloe[\\s-]?latex|алое[\\s-]?емодин|емодин|дантрон)' + A3E },
+    { id: 'ryr', part: 'B', rx: A3B + '(?:red\\s+yeast\\s+rice|fermented\\s+red\\s+rice|monascus(?:\\s+purpureus)?|monacolin(?:e|s)?(?:\\s+k)?|monakolin(?:e)?(?:\\s+k)?|rotschimmelreis|roter\\s+(?:fermentierter|hefe)\\s*reis|монаколин(?:\\s+k)?|червен\\s+(?:ферментирал|дрождев|мая)\\s+ориз|ферментирал\\s+червен\\s+ориз)' + A3E },
+    { id: 'egcg', part: 'B', rx: A3B + '(?:egcg|epigallocatechin(?:[\\s-]?3[\\s-]?gallat(?:e)?)?|green\\s+tea(?:\\s+leaf)?\\s+extract|gr[üu]ntee[\\s-]?(?:blatt)?extrakt|gr[üu]ner[\\s-]tee[\\s-]extrakt|camellia\\s+sinensis(?:\\s+leaf)?\\s+extract|екстракт\\s+(?:от\\s+)?зелен\\s+чай|зелен\\s+чай\\s+екстракт)' + A3E, supp: true },
+    { id: 'hadplants', part: 'C', rx: A3B + '(?:senna|sennes(?:bl[äa]tter|fr[üu]chte|schoten)?|cassia\\s+(?:angustifolia|acutifolia|senna)|frangula|faulbaum(?:rinde)?|cascara(?:\\s+sagrada)?|rhamnus(?:\\s+\\p{L}+)?|rhubarb\\s+root|rhabarberwurzel|rheum\\s+(?:palmatum|officinale)|сена|зърнастец|кора\\s+от\\s+зърнастец|корен\\s+от\\s+ревен)' + A3E }
+  ].map(x => Object.assign(x, { rx: new RegExp(x.rx, 'giu') }));
+  function checkAnnex3(text, supplement) {
+    const s = String(text || ''), out = [];
+    for (const x of ANNEX3) {
+      if (x.supp && !supplement) continue;
+      x.rx.lastIndex = 0;
+      const m = x.rx.exec(s);
+      if (m) out.push({ id: x.id, part: x.part, name: m[0].replace(/\s+/g, ' ').trim(), at: m.index });
+    }
+    return out.sort((a, b) => a.at - b.at);
+  }
+
   // ---------- v2.50: medicines: fillers (excipients) with a known effect, EMA list
   const MEDICINE_RE = /wirkstoff|sonstige bestandteile|hilfsstoff|arzneimittel|gebrauchsinformation|zul\.?-?nr|ph\.? ?eur|excipient|active (?:substance|ingredient)|each (?:tablet|capsule|film-coated tablet|lozenge|sachet|ml) contains|помощн(?:и|о) веществ|активн(?:о|и|ото) веществ|лекарствен|всяка таблетка съдържа|homöopath|хомеопат|\d\s?mg\/(?:g|ml)(?![\p{L}])/iu;
   const isMedicine = text => MEDICINE_RE.test(String(text || ''));
@@ -1138,6 +1162,6 @@
 
   const api = { load, norm, splitIngredients, labelSegments, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
-    excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside, findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
+    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside, findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

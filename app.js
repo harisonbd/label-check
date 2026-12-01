@@ -243,6 +243,18 @@
   const ownReady = fetch('data/products.json').then(r => r.json())
     .then(j => { OWN = (j.products || []).filter(o => o && o.id && o.ingredients); })
     .catch(() => { OWN = []; });
+  // v2.72: EU Safety Gate alerts (cosmetics and chemical products) by barcode. data/recalls.json is built every week by
+  // tools/build_recalls.py (GitHub). Missing file = no check (the app works as before).
+  let RECALLS = null;
+  fetch('data/recalls.json').then(r => (r.ok ? r.json() : null)).then(j => { RECALLS = j && j.r ? j : null; }).catch(() => { RECALLS = null; });
+  function recallOf(code) {
+    if (!RECALLS || !/^\d{8,14}$/.test(String(code || ''))) return null;
+    for (const c of codeForms(String(code))) {
+      const x = RECALLS.r[c];
+      if (x) return { code: c, date: x[0], id: x[1], subst: x[2] || '', risks: x[3] || [], kind: x[4], fake: x[5] === 1 };
+    }
+    return null;
+  }
   const isBarcode = c => /^\d{8,14}$/.test(String(c || ''));
   const ownCode = o => (isBarcode(o.code) ? o.code : 'own-' + o.id);
   function ownProduct(o) {
@@ -288,6 +300,21 @@
 
   // ---------- Analysis ----------
   // Every ingredient becomes a row with a level (b c u r n) and a group (red orange info green).
+  // v2.72 (database check, 1 Dec): pieces of a database list that are no ingredient. Found in 30,000 Open Food Facts lists:
+  // one or two letters, "quot" / "lt" (broken HTML), web and phone pieces, addresses, storage notes, "pasteurised" etc.
+  const NOISE_PIECE = new RegExp('^(?:' + [
+    '\\p{L}{1,2}\\.?', 'quot', 'lt', 'gt', 'amp', 'www', 'org', 'com', 'tel', 'fax', 'str', 'nr', 'no', 'reg', 'rep', 'jud', 'kg', 'unknown',
+    '(?:sector|etaj|jud\\.?|str\\.?|mun\\.?)\\s.*', '.*\\d{5,}.*', '\\p{L}{1,2}-\\d{4,5}.*', '[\\d\\s:+/.-]+',
+    '(?:once|after) open(?:ed|ing).*', 'store .*', '.*dry place.*', '.*cool place.*', '.*protective atmosphere.*', 'suitable for vegetarians',
+    'de preferin.*', 'a se p[aă]stra.*', 'nach dem [öo]ffnen.*', 'k[üu]hl (?:und trocken )?lagern.*', 'trocken lagern.*', 'съхранява.*', 'след отваряне.*',
+    '(?:ultra)?hocherhitzt', 'homogeni[sz]ie?r?t', 'homogeni[sz]ed', 'pasteuri[sz]ie?r?t', 'pasteuri[sz]ed', 'länger haltbar', 'frisch', 'gegart',
+    'getrocknet', 'gemahlen', 'handelsklasse \\p{L}', 'standardi[sz]ed', 'standardizat',
+    'romania', 'rom[aâ]nia', 'bulgaria', 'българия', 'moldova', 'bucure[sşș]ti', 'bucharest', 'chi[sşș]in[aă]u', 'hamburg', 'wien', 'sofia', 'софия'
+  ].join('|') + ')$', 'iu');
+  function noisePiece(text) {
+    const s = String(text || '').replace(/[*_"'„“”«»]/g, '').replace(/^[\s.,;:()\[\]-]+|[\s.,;:()\[\]-]+$/g, '').trim();
+    return !s || NOISE_PIECE.test(s);
+  }
   function analyze(p) {
     const text = p.ingredientsText || '';
     let rows = p.kind === 'cosmetic' || p.kind === 'household' ? analyzeCosmetic(text, p.use, p.kind === 'household') : analyzeFood(p, text);
@@ -337,6 +364,14 @@
       // v2.51: a mineral or vitamin form that is not on the EU list for food supplements (blue i, information)
       for (const f of LCDB.checkSupplementForms(doseText)) rows.push(formRow(f));
     }
+    // v2.72: Regulation (EC) 1925/2006, Annex III: banned in food (red), limited or under EU review (orange); EGCG in a
+    // supplement = blue i (the limit is a daily amount)
+    if (p.kind !== 'cosmetic' && p.kind !== 'household') {
+      for (const x of LCDB.checkAnnex3(doseText, isSupplementText(doseText))) rows.push(annexRow(x));
+    }
+    // v2.72: an EU Safety Gate alert has this barcode (orange; a fake of the product = blue i)
+    const recall = recallOf(p.code);
+    if (recall) rows.push(recallRow(recall));
     // v2.50: a medicine: fillers with a known effect (EU list, EMA). Your allergens among them = a red person row
     // (only when no row has that allergen yet); every filler with its EU warning is in Details.
     let meds = null;
@@ -389,8 +424,11 @@
     // v2.71 (user 30 Nov: "Yes, fix it"): a list from a database is "Clear" only when at least half of its names are
     // recognised ("S" or letters from a scan showed a green "Clear · 0 of 1 checked"); else "Incomplete result"
     if (!unrec && verdict0 === 'ok' && (p.source === 'off' || p.source === 'obf') && !p.readOk && !p.claude) {
-      const its = readItems(p, { rows }), u = its.filter(x => x.state === 'q' || x.state === 'none').length;
+      // v2.72: pieces that are no ingredient (an address, "once opened", "pasteurised", one letter) do not count
+      const unk = x => x.state === 'q' || x.state === 'none';
+      const all = readItems(p, { rows }), its = all.filter(x => !(unk(x) && noisePiece(x.r.text))), u = its.filter(unk).length;
       if (its.length && u * 2 > its.length) unrec = u;
+      else if (!its.length && all.some(unk)) unrec = all.filter(unk).length;   // only noise ("S"): nothing could be read
     }
     const verdict = unrec ? 'partial' : verdict0;
     return {
@@ -473,6 +511,21 @@
   function formRow(f) {   // v2.51: a supplement form that is not on the EU list (Directive 2002/46/EC, Annex II)
     return { pos: null, kind: 'extra', label: cap(f.form), text: '', level: 'r', group: 'info', why: 'formNotEU', form: f, sub: { lvl: { text: t('tag.formNotEU'), g: 'info' }, parts: [t('form.src')] } };
   }
+  function annexRow(x) {   // v2.72: Regulation (EC) 1925/2006, Annex III
+    const g = x.part === 'A' ? 'red' : x.id === 'egcg' ? 'info' : 'orange';
+    return { pos: null, kind: 'extra', label: t('annex.n.' + x.id), text: '', level: g === 'red' ? 'b' : g === 'info' ? 'r' : 'c', group: g,
+      why: g === 'red' ? 'b' : g === 'info' ? 'annexInfo' : 'annex', annex: x,
+      sub: { lvl: { text: t(g === 'red' ? 'chip.b' : g === 'info' ? 'tag.annexInfo' : 'tag.annex' + x.part), g }, parts: [t('annex.w.' + x.id)] } };
+  }
+  function recallRow(rc) {   // v2.72: EU Safety Gate alert for this barcode
+    const g = rc.fake ? 'info' : 'orange';
+    const risk = rc.risks.map(k => t('recall.rt.' + k)).join(', ');
+    return { pos: null, kind: 'extra', label: t(rc.fake ? 'recall.nFake' : 'recall.n'), text: '', level: rc.fake ? 'r' : 'c', group: g,
+      why: rc.fake ? 'recallFake' : 'recall', recall: rc,
+      sub: { lvl: { text: t('tag.recall'), g }, parts: [fmtDate(Date.parse(rc.date)), rc.subst, risk].filter(Boolean) } };
+  }
+  const SAFETY_GATE = id => 'https://ec.europa.eu/safety-gate-alerts/screen/webReport/alertDetail/' + encodeURIComponent(id);
+  const ANNEX3_URL = 'https://eur-lex.europa.eu/eli/reg/2006/1925/oj';
   function medInfoRow(m) {   // v2.50: a medicine filler with an EU warning (blue i, information)
     const first = (m.warn.match(/^.*?(?<![\s(.]\p{L})[.!?](?=\s+\p{Lu}\p{Ll})/u) || [m.warn])[0];   // first sentence; "e.g.", "z. B.", "напр." do not end it
     return { pos: null, kind: 'extra', label: m.name, text: '', level: 'r', group: 'info', why: 'medInfo', med: m, sub: { lvl: { text: t('tag.medInfo'), g: 'info' }, parts: [first] } };
@@ -784,6 +837,8 @@
       if (counts.orange > 1) return t('sum.orN', { n: counts.orange });
       const r = rows.find(x => x.group === 'orange');
       if (r.why === 'dose') return t('sum.dose', { name: r.label });   // v2.48
+      if (r.why === 'annex') return t('sum.annex', { name: r.label });   // v2.72
+      if (r.why === 'recall') return t('sum.recall');
       if (r.ask) return t('sum.ask', { name: niceName(r.ask.to) });
       return t(r.level === 'u' ? 'sum.or1.u' : 'sum.or1.c', { name: shortName(r) });
     }
@@ -816,13 +871,14 @@
     if (first.length >= 4 && k(name).includes(first)) return name;
     return (brand + ' ' + name).slice(0, 160);
   }
-  function fromApi(p, kind, base, code) {
+  function fromApi(p, kind0, base, code) {
     const text = p.ingredients_text || p.ingredients_text_de || p.ingredients_text_bg || p.ingredients_text_en || '';
     const brand = String(p.brands || '').split(',')[0].trim();
+    const kind = dbKind(kind0, text);   // v2.72: a cream filed as food is checked as a cosmetic
     return {
       code,
       kind,
-      source: kind === 'food' ? 'off' : 'obf',
+      source: kind0 === 'food' ? 'off' : 'obf',
       name: withBrand(p.product_name || p.product_name_de || p.product_name_bg || p.product_name_en || p.generic_name || '', brand),
       brand,
       image: p.image_front_small_url || p.image_small_url || '',
@@ -830,7 +886,7 @@
       texts: [text, p.ingredients_text_de, p.ingredients_text_bg, p.ingredients_text_en].filter((x, i, all) => x && all.indexOf(x) === i),
       tags: [].concat(p.ingredients_tags || [], p.additives_tags || []),
       allergens: p.allergens_tags || [],
-      traces: kind === 'food' ? (Array.isArray(p.traces_tags) ? p.traces_tags : []) : undefined,   // v2.51: "may contain" from the database
+      traces: kind0 === 'food' ? (Array.isArray(p.traces_tags) ? p.traces_tags : []) : undefined,   // v2.51: "may contain" from the database (v2.72: kind0, else a re-kinded cream is fetched again on each visit)
       analysis: p.ingredients_analysis_tags || [],
       nutriscore: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : null,
       nova: p.nova_group || null,
@@ -1298,7 +1354,7 @@
     }
     if (v !== 'unknown' && a.rows.length) card.append(sourceMark(p));
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
-    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
+    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {
       const shown = hot.slice(0, HOT_MAX);
       card.append(el('ul', { class: 'qlist', id: 'qList' },
@@ -1485,7 +1541,7 @@
     if (a.verdict === 'check') {
       const or = a.rows.filter(r => r.group === 'orange');
       if (!or.length && a.traces && a.traces.mine.length) return [el('p', { class: 'qy', text: t('qa.mayContain', { names: a.traces.mine.map(x => cap(x.name)).join(', ') }) })];   // v2.47
-      return [el('p', { class: 'qy', text: names(or) }), el('p', { class: 'qr', text: t(or.every(r => r.ask) ? 'qa.orReasonAsk' : or.every(r => r.banCos) ? 'qa.orReasonCos' : or.every(r => r.why === 'dose') ? 'qa.orReasonDose' : 'qa.orReason') })];
+      return [el('p', { class: 'qy', text: names(or) }), el('p', { class: 'qr', text: t(or.every(r => r.ask) ? 'qa.orReasonAsk' : or.every(r => r.banCos) ? 'qa.orReasonCos' : or.every(r => r.why === 'dose') ? 'qa.orReasonDose' : or.every(r => r.why === 'annex') ? 'qa.orReasonAnnex' : or.every(r => r.why === 'recall') ? 'qa.orReasonRecall' : 'qa.orReason') })];
     }
     if (a.verdict === 'ok') return [checkedLine(p)];
     if (a.verdict === 'partial' && a.noList && !a.unknown) {
@@ -1913,7 +1969,7 @@
       const hidden = term && !nrm(r.label || '').includes(nrm(term)) && !nrm(nm).includes(nrm(term));
       return t('chip.mine') + ': ' + nm + (hidden ? ' (' + cap(term) + ')' : '');
     }
-    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
+    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
       : r.why === 'fragrance' ? 'chip.frag' : r.why === 'vegan' ? 'chip.vegan' : r.banCos ? 'chip.banCos'
       : r.group === 'orange' ? (r.level === 'u' ? 'chip.u' : 'chip.c')
       : r.group === 'info' ? (r.level === 'r' ? 'chip.r' : r.traceOnly ? 'chip.traces' : r.allergen || (r.allergens && r.allergens.length) ? 'chip.alg' : 'chip.maybeVegan') : null;
@@ -1977,6 +2033,11 @@
   function showNotFound(code) {
     hideAll();
     showStatus(t('status.notFound', { code }));
+    // v2.72: no product data, but an EU Safety Gate alert has this barcode: say it here
+    const rc = recallOf(code);
+    if (rc) $('status').append(el('p', { class: 'status-text nfrecall', id: 'nfRecall' },
+      t(rc.fake ? 'recall.nfFake' : 'recall.nf', { date: fmtDate(Date.parse(rc.date)), what: rc.subst || rc.risks.map(k => t('recall.rt.' + k)).join(', ') }), ' ',
+      link(SAFETY_GATE(rc.id), t('recall.open'))));
     openLabel({ code }, true);
     renderPick(code);
     $('nfSearchRow').hidden = false;   // v2.53
@@ -2415,7 +2476,7 @@
 
     const top = r.why === 'mine' ? t('tag.mine') : r.why === 'allergen' ? t('tag.allergenYours')
       : r.why === 'fragrance' ? t('tag.fragranceAvoid') : r.why === 'vegan' ? t('chip.vegan') : r.why === 'use' ? t('chip.use')
-      : r.ask ? t('chip.ask') : r.group === 'nodata' ? t('tile.nodata') : levelName(r.level);
+      : r.ask ? t('chip.ask') : r.group === 'nodata' ? t('tile.nodata') : (r.recall || r.annex) && r.sub ? r.sub.lvl.text : levelName(r.level);   // v2.72
     body.push(badge(r.group, top));
 
     // Personal reasons (your list, allergens, fragrance)
@@ -2427,6 +2488,15 @@
     if (r.vegan && state.vegan && r.vegan.no.length) mineP.push(el('p', { text: t('d.veganNo', { names: r.vegan.no.join(', ') }) }));
     if (r.vegan && state.vegan && r.vegan.maybe.length) mineP.push(el('p', { text: t('d.veganMaybe', { names: r.vegan.maybe.join(', ') }) }));
     if (mineP.length) body.push(el('div', { class: 'd-card' }, mineP));
+    if (r.annex) body.push(el('div', { class: 'd-card' }, el('h3', { text: t('d.why') }),   // v2.72
+      el('p', { text: t('annex.d.' + r.annex.id) }),
+      el('p', { class: 'd-meta' }, t('d.asOnLabel') + ': ', el('em', { text: r.annex.name })),
+      el('p', { class: 'minor' }, t('d.source') + ': ', link(ANNEX3_URL, t('annex.src', { part: r.annex.part })))));
+    if (r.recall) body.push(el('div', { class: 'd-card' }, el('h3', { text: t('d.why') }),   // v2.72
+      el('p', { text: t(r.recall.fake ? 'recall.dFake' : 'recall.d') }),
+      el('p', { class: 'd-meta', text: [fmtDate(Date.parse(r.recall.date)), r.recall.subst, r.recall.risks.map(k => t('recall.rt.' + k)).join(', ')].filter(Boolean).join(' · ') }),
+      el('p', {}, link(SAFETY_GATE(r.recall.id), t('recall.open'))),
+      el('p', { class: 'minor', text: t('recall.note') })));
     if (r.household && !r.det && r.src && (r.src.reasons || []).some(isCosRule)) body.push(el('p', { class: 'minor', text: t('hh.note') }));
 
     if (r.kind === 'cosmetic') {
@@ -2824,6 +2894,14 @@
     const foodOnly = rows.filter(r => !r.fragrance && LCDB.knownFood(r.text)).length;
     if (foodOnly >= 4 && foodOnly / segs.length >= 0.5) return { kind: 'food', n: cos, of: segs.length };
     return cos / segs.length >= 0.6 ? { kind: 'cosmetic', n: cos, of: segs.length } : { kind: 'food', n: cos, of: segs.length };
+  }
+  // v2.72 (database check, 1 Dec): Open Food Facts has some creams, shampoos and toothpastes as food ("Aqua, Parfum ...").
+  // Such a list is checked as a cosmetic. Only with a clear cosmetic name (Aqua, Parfum, PEG-..., CI 12345 ...) AND the
+  // usual cosmetic guess, so that short food lists ("Wasser, Meersalz") stay food.
+  const INCI_MARK = /(?:^|[^\p{L}])(?:aqua|parfum|alcohol denat|paraffinum|dimethicone|cetearyl|laureth|peg-\d+|ci ?\d{5}|petrolatum|cocamidopropyl|butyrospermum)(?![\p{L}])/iu;
+  function dbKind(kind, text) {
+    if (kind !== 'food' || !INCI_MARK.test(text || '') || !window.LCDB) return kind;
+    try { const g = guessKind(text); return g && g.kind === 'cosmetic' ? 'cosmetic' : kind; } catch (e) { return kind; }
   }
   function updateKindGuess() {
     const note = $('kindNote');
@@ -5028,7 +5106,12 @@
       el('h4', { class: 'rules-sub', text: t('rules.curated') }),
       el('ul', { class: 'rulelist' }, Object.values(m.curated).map(c => el('li', {},
         el('span', { class: 'lvl g-' + LEVEL_GROUP[c.lv], text: levelName(c.lv) + ': ' }), tr(c),
-        el('span', { class: 'src' }, t('d.source') + ': ', link(c.src.url, c.src.label))))),
+        el('span', { class: 'src' }, t('d.source') + ': ', link(c.src.url, c.src.label)))).concat(
+        // v2.72: rules that live in the app (not in db-meta.json)
+        el('li', {}, el('span', { class: 'lvl g-red', text: t('chip.b') + ': ' }), t('rules.annex'),
+          el('span', { class: 'src' }, t('d.source') + ': ', link(ANNEX3_URL, 'Regulation (EC) 1925/2006, Annex III'))),
+        el('li', {}, el('span', { class: 'lvl g-orange', text: t('tag.recall') + ': ' }), t('rules.recall'),
+          el('span', { class: 'src' }, t('d.source') + ': ', link('https://ec.europa.eu/safety-gate-alerts/screen/webReport', 'EU Safety Gate'))))),
       // v2.70: the sources are in their own Settings row ("Sources", renderSources)
       el('p', { class: 'minor', text: t('rules.version', { v: m.version, c: DBINFO.cosmetics.toLocaleString(LOCALE[LANG]), a: DBINFO.additives }) })
     );
@@ -5049,7 +5132,9 @@
       { id: 'iarc', meta: 'iarc', name: 'IARC Monographs (WHO)', url: 'https://monographs.iarc.who.int/list-of-classifications/' },
       { id: 'eu14', meta: 'eu14', name: 'Regulation (EU) 1169/2011, Annex II', url: 'https://eur-lex.europa.eu/eli/reg/2011/1169/oj' },
       { id: 'ema', date: '2026-11-28', name: 'EMA / European Commission: excipients annex', url: 'https://www.ema.europa.eu/en/annex-european-commission-guideline-excipients-labelling-package-leaflet-medicinal-products-human' },
-      { id: 'efsa', date: '2026-11-28', name: 'EFSA: Tolerable Upper Intake Levels', url: 'https://www.efsa.europa.eu/sites/default/files/2024-05/ul-summary-report.pdf' }]],
+      { id: 'efsa', date: '2026-11-28', name: 'EFSA: Tolerable Upper Intake Levels', url: 'https://www.efsa.europa.eu/sites/default/files/2024-05/ul-summary-report.pdf' },
+      { id: 'annex3', date: '2026-12-01', name: 'Regulation (EC) 1925/2006, Annex III', url: 'https://eur-lex.europa.eu/eli/reg/2006/1925/oj' },
+      { id: 'sg', name: 'EU Safety Gate', url: 'https://ec.europa.eu/safety-gate-alerts/screen/webReport', recalls: true }]],
     ['gRead', [
       { id: 'tess', name: 'Tesseract OCR', url: 'https://github.com/tesseract-ocr/tesseract', lic: 'Apache 2.0' },
       { id: 'paddle', name: 'PaddleOCR (PP-OCR)', url: 'https://github.com/PaddlePaddle/PaddleOCR', lic: 'Apache 2.0' },
@@ -5062,7 +5147,7 @@
     box.replaceChildren(...SOURCES.flatMap(([g, list]) => [
       el('h4', { class: 'srchead', text: t('src.' + g) }),
       el('ul', { class: 'srclist' }, list.map(x => {
-        const m = x.meta && ms.find(y => y.id === x.meta), d = (m && m.fetched) || x.date;
+        const m = x.meta && ms.find(y => y.id === x.meta), d = (m && m.fetched) || (x.recalls && RECALLS && RECALLS.built) || x.date;   // v2.72: Safety Gate = date of the weekly file
         const meta = [x.lic ? t('src.lic', { l: x.lic }) : '', d ? t('rules.fetched', { date: fmtDate(Date.parse(d)) }) : ''].filter(Boolean).join(' · ');
         return el('li', { 'data-src': x.id }, link(x.url, x.name), el('span', { class: 'w', text: t('src.w.' + x.id) }), meta ? el('span', { class: 'm', text: meta }) : null);
       }))]));
@@ -5820,15 +5905,15 @@
     return o;
   }
   function packProduct(code, r, date) {
-    const kind = r[0] === 'c' ? 'cosmetic' : 'food', text = r[3] || '';
+    const kind0 = r[0] === 'c' ? 'cosmetic' : 'food', text = r[3] || '', kind = dbKind(kind0, text);   // v2.72: a cream filed as food = cosmetic
     const list = (s, pre) => String(s || '').split(',').filter(Boolean).map(x => pre + x);
     return {
-      code, kind, source: kind === 'food' ? 'off' : 'obf', pack: date || true,
+      code, kind, source: kind0 === 'food' ? 'off' : 'obf', pack: date || true,
       name: withBrand(r[1], r[2]), brand: r[2] || '', image: '',   // v2.66: + brand
       ingredientsText: text, texts: text ? [text] : [],
       tags: list(r[6], 'en:'), allergens: list(r[4], 'en:'), traces: list(r[5], 'en:'), analysis: [],
       nutriscore: null, nova: null, nut: nutFromPack(r[7]), updated: null, fetchedAt: Date.now(),
-      url: (kind === 'food' ? OFF : OBF) + '/product/' + code
+      url: (kind0 === 'food' ? OFF : OBF) + '/product/' + code
     };
   }
   // After a result from the pack: when online, ask the online database quietly (pictures, categories for "Instead", newer text).
