@@ -348,6 +348,26 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
       'a "contains …" sentence after a full stop is its own piece; other sentences stay where they were');
   }
 
+  console.log('\n27 v2.73: headings inside a list, " | " / " - " separators, two names without a comma, "B6" alone (1 Dec)');
+  {
+    const sp = t => LCDB.splitIngredients(t).join('|');
+    ok(sp('Gel Ingredients: AQUA, GLYCERIN') === 'AQUA|GLYCERIN' && sp('INGREDIENTS/SASTOJCI/СЪСТАВКИ: AQUA, PARFUM') === 'AQUA|PARFUM'
+      && sp('Talc, CI 77891 Powder: INGREDIENTS: MICA') === 'Talc|CI 77891|MICA' && sp('Ingredients Seifenmantel: Stearic Acid') === 'Stearic Acid'
+      && sp('Weizenmehl, Zucker. Ingredients: wheat flour, sugar') === 'Weizenmehl|Zucker|wheat flour|sugar' && sp('Ingredients Aqua, Glycerin') === 'Aqua|Glycerin',
+      'a heading inside a piece is cut off; the name before it stays (' + sp('Talc, CI 77891 Powder: INGREDIENTS: MICA') + ')');
+    ok(sp('50% FRUIT CONFETTURA Ingredienti: frutti di bosco, zucchero') === 'frutti di bosco|zucchero' && sp('Zucker, Füllung (Zutaten: Kakao, Zucker), Salz') === 'Zucker|Füllung (Zutaten: Kakao, Zucker)|Salz'
+      && sp('Parfum. Please be aware that ingredient lists are updated') === 'Parfum. Please be aware that ingredient lists are updated' && sp('Backzutaten, Salz') === 'Backzutaten|Salz',
+      'not cut: a heading inside brackets, "ingredient lists …" (small letter), "Backzutaten"; the product name before the first heading is dropped');
+    const cs = t => LCDB.checkCosmetic(t, 'en').map(r => (r.found ? '+' : '-') + r.text).join('|');
+    ok(cs('AQUA | GLYCERIN | PARFUM | TALC') === '+AQUA|+GLYCERIN|+PARFUM|+TALC' && cs('DIMETHICONE - AQUA - ISODODECANE - TALC') === '+DIMETHICONE|+AQUA|+ISODODECANE|+TALC'
+      && cs('Aqua, Glyce - rin, Limo - nene') === '+Aqua|+Glyce - rin|+Limo - nene' && cs('HYDROGENATED CASTOR OIL，POLYHYDROXYSTEARIC ACID') === '+HYDROGENATED CASTOR OIL|+POLYHYDROXYSTEARIC ACID',
+      '" | " and " - " split only when the list uses them (3 or more); a full-width comma splits (' + cs('Aqua, Glyce - rin, Limo - nene') + ')');
+    ok(cs('LIMONENE LINALOOL') === '+LIMONENE|+LINALOOL' && cs('Linalool. Limonene') === '+Linalool|+Limonene' && cs('Citronellol** Geraniol***') === '+Citronellol|+Geraniol'
+      && cs('PEG-40 Hydrogenated Castor Oil') === '+PEG-40 Hydrogenated Castor Oil' && cs('Xyzzy Glycerin') === '-Xyzzy Glycerin',
+      'two known names without a comma are two names; a known long name and an unknown half stay one piece');
+    ok(['B6', 'b12', 'D3', 'K2', 'Б6'].every(LCDB.knownFood) && !LCDB.knownFood('B4') && !LCDB.knownFood('K9'), '"B6", "B12", "D3", "K2" alone are vitamins; "B4" is not');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

@@ -301,12 +301,14 @@
   function knownFood(seg) {
     if (!FOODNAMES) return false;
     const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
+    if (VIT_CODE.test(base)) return true;   // v2.73: "Vitamin C, B6, B12" -> "B6" alone is a vitamin
     return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg));
   }
   // v2.68 (user 30 Nov: "Цинков цитрат, магнезиев л-аспартат дихидрат, вит Б6" were "not recognised"): a vitamin by its
   // letter ("вит Б6", "Vit. B12", "витамин D3") and a mineral form ("Zinkcitrat", "магнезиев л-аспартат дихидрат"), with
   // "dihydrate" / "дихидрат" / "wasserfrei" around it. Whether the form is on the EU list is checkSupplementForms' job.
   const VIT_NAME = /^(?:vitamin[ae]?|vit|витамин[иа]?|вит) (?:a|b ?\d{1,2}|c|d ?\d?|e|k ?\d?|h|а|б ?\d{1,2}|ц|д ?\d?|е|к ?\d?)$/;
+  const VIT_CODE = /^(?:b ?(?:1|2|3|5|6|7|9|12)|d ?[23]|k ?[12]|б ?(?:1|2|3|5|6|7|9|12)|д ?[23]|к ?[12])$/;   // v2.73: the code alone
   const HYDRATE_N = /(?:^| )(?:(?:mono|di|tri|tetra|penta|hexa|hepta|semi|hemi|моно|ди|три|тетра|хекса|хепта)?(?:hydrat|hydrate|хидрат)|wasserfrei|anhydrous|безводен|l|л)(?= |$)/g;
   function knownForm(seg) {
     const t = String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' ').trim();
@@ -362,7 +364,22 @@
   // v2.66: "Sonnenblumenöl&quot;" in some Open Food Facts texts: the ";" of an HTML code is no separator
   const ENT = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ', '#39': "'" };
   const unEnt = t => String(t || '').replace(/&(quot|amp|lt|gt|apos|nbsp|#39);?/g, (m, k) => ENT[k]);
+  // v2.73 (30,000-product check): a list heading inside a piece, after a section name or another language:
+  // "Gel Ingredients: AQUA", "INGREDIENTS/SASTOJCI/СЪСТАВКИ: AQUA", "CI 77891 Powder: INGREDIENTS: TALC", "Ingredients: water".
+  // Not inside brackets ("Füllung (Zutaten: …)" stays as it is).
+  const PIECE_HEAD = /^(.*?)(?:^|(?<=[\s.:;]))(?:\p{L}+[\s:]+)?(?:n?gredients?|ingr[eé]dients?|ingredienti|ingredientes|zutaten|inhaltsstoffe|sastojci|sestavine|složení|składniki|összetevők|съставки)(?:\s*\/\s*\p{L}+)*((?:\s+\p{L}+)?\s*[:：]\s*|\s+)([^\s:].*)$/iu;
+  function dehead(piece, first) {
+    const m = PIECE_HEAD.exec(piece);
+    // without a colon only before a capital letter: "Ingredients Aqua", not "ingredient lists for …"
+    if (!m || /[(\[]/.test(m[1]) || (!/[:：]/.test(m[2]) && m[3][0] === m[3][0].toLowerCase())) return [piece];
+    const before = m[1].replace(/[\s.:;-]+$/, '').trim();   // "CI 77891" before "Powder: INGREDIENTS: …"
+    // in the first piece the text before the heading is the product name or a claim, not an ingredient
+    return (before && !first ? [before] : []).concat([m[3].trim()]);
+  }
   function splitIngredients(text) {
+    return splitPieces(text).flatMap((x, i) => dehead(x, i === 0));
+  }
+  function splitPieces(text) {
     const s = stripClaims(medHeads(stripLabelWord(unEnt(text)))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
@@ -469,8 +486,15 @@
     let mayContain = false, pos = 0;
     for (const p of parts) {
       if (/^(\[?\(?\+\s*\/\s*-\)?\]?|may contain|kann enthalten|peut contenir|може да съдържа)$/i.test(p.trim())) { mayContain = true; continue; }
-      for (const seg of splitIngredients(p)) {
-        if (!key(seg)) continue;
+      // v2.73: " | ", " - " and "，" separate names in some database lists ("AQUA | GLYCERIN", "DIMETHICONE - AQUA / WATER")
+      // Only when the list uses them as separators (3 or more, more than commas): OCR texts break words as "Limo - nene".
+      const sepN = re => (p.match(re) || []).length, commas = sepN(/,/g);
+      let p2 = p.replace(/，/g, ', ');
+      if (sepN(/\s[|¦]\s/g) >= 3 && sepN(/\s[|¦]\s/g) > commas) p2 = p2.replace(/\s+[|¦]\s+/g, ', ');
+      if (sepN(/\s[-–]\s/g) >= 3 && sepN(/\s[-–]\s/g) > commas) p2 = p2.replace(/\s[-–]\s(?=\p{L})/gu, ', ');
+      for (const seg0 of splitIngredients(p2)) {
+        if (!key(seg0)) continue;
+        for (const seg of gluedCos(seg0)) {
         pos++;
         const { it, nano } = resolveCosmetic(seg);
         if (!it) { rows.push({ pos, text: seg, found: false, level: 'n', mayContain, nano, fragrance: isFragranceWord(seg) }); continue; }
@@ -483,9 +507,22 @@
           functions: fns.map(i => tr(META.functions[i], lang)),
           reasons: reasonsFor(refs, flags, lang, { nano })
         });
+        }
       }
     }
     return rows;
+  }
+  // v2.73: two names without a comma ("LIMONENE LINALOOL", "Linalool. Limonene", "Citronellol** Geraniol***"):
+  // split only when the piece is unknown and both halves are names the app knows exactly.
+  function gluedCos(seg) {
+    if (resolveCosmetic(seg).it) return [seg];
+    const t = seg.replace(/[*°¹²³†‡]+/g, ' ').replace(/\.\s+/g, ' ').replace(/\s+/g, ' ').trim(), w = t.split(' ');
+    if (w.length < 2 || w.length > 8) return [seg];
+    for (let i = 1; i < w.length; i++) {
+      const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
+      if (resolveCosmetic(a).it && resolveCosmetic(b).it) return [a, b];
+    }
+    return [seg];
   }
 
   // ---------- v2.48: supplement doses vs. the EU upper limits for adults
