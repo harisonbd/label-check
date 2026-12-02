@@ -28,7 +28,9 @@ if errorlevel 1 (
   exit /b
 )
 rem The monthly database update on GitHub may have added a commit: take it first.
-git pull --rebase >> push-log.txt 2>&1
+rem (2 Dec 2026, v2.75) Claude makes each build from the newest GitHub state, so the build already has that commit's changes.
+rem When both changed the same line (sw.js version: GitHub v93, build v94), the build wins (-X theirs = this build's commit).
+git pull --rebase -X theirs >> push-log.txt 2>&1
 if errorlevel 1 (
   git rebase --abort >nul 2>&1
   type push-log.txt

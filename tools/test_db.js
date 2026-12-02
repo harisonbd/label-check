@@ -405,6 +405,30 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(nm('E440a', 'de') && nm('E342', 'bg') && nm('E1100', 'bg'), 'every additive row has a name (E440a in German was empty: ' + nm('E440a', 'de') + ')');
   }
 
+  console.log('\n29 v2.75: "free from" next to an allergen word cancels only that word; Bulgarian cereal word forms; "ядки" (2 Dec)');
+  {
+    const al = t => LCDB.checkFood(t, 'en').allergens.filter(a => !a.trace).map(a => a.id).sort().join(' ') || '-';
+    const T = [
+      ['Rice flour, sugar. Gluten free.', '-'], ['Разтворимо кафе Без глутен. Дозировка 1,3 гр', '-'], ['Prodotto senza glutine: farina di mais, zucchero', '-'],
+      ['Pirinčano brašno, šećer. Ne sadrži gluten.', '-'], ['Riso, zucchero. Non contiene latte.', '-'], ['Farine de riz, sucre. Ne contient pas de lait.', '-'],
+      ['Mąka ryżowa, cukier. Nie zawiera mleka.', '-'], ['Farinha de arroz, açúcar. Sem glúten.', '-'], ['Riso, zucchero, senza latte e uova', '-'],
+      ['Rice, sugar, does not contain milk or eggs', '-'], ['Kukuruzna krupica. Neobsahuje lepek.', '-'], ['Pileće meso grudi bez kožice, voda', '-'],
+      // these stay
+      ['Haselnüsse ohne Schale, Zucker', 'nuts'], ['Burro senza lattosio, zucchero', 'milk'], ['Latte senza lattosio', 'milk'], ['Crème sans lactose', 'milk'],
+      ['Gluten free oats, honey', 'gluten'], ['Пшенични влакнини без глутен, сол', 'gluten'], ['Sojabohnen ohne Gentechnik, Salz', 'soybeans'],
+      ['Senza glutine. Farina di frumento, latte', 'gluten milk'], ['Mąka pszenna, mleko, bez konserwantów', 'gluten milk'],
+      // Bulgarian word forms of the gluten cereals; "ядки" after a seed or oat word is no nut
+      ['Пшенични трици, пшенична мая', 'gluten'], ['ръжено брашно, ръжен-малц', 'gluten'], ['ечемичен малц', 'gluten'], ['овесени ядки, мед', 'gluten'],
+      ['тиквени ядки, слънчогледови ядки, сол', '-'], ['орехови ядки, захар', 'nuts'], ['Да се изхвърли в одобрено съоръжение', '-']
+    ];
+    for (const [t, want] of T) ok(al(t) === want, '"' + t + '" -> ' + al(t) + (al(t) === want ? '' : ' (want ' + want + ')'));
+    const es = t => LCDB.checkFood(t, 'en').additives.map(a => a.e).sort().join(' ');
+    ok(es('sweeteners (aspartame, acesulfame-k)') === 'E950 E951' && es('Süßungsmittel (Aspartam, Acesulfam K)') === 'E950 E951' && es('Salt of aspartame-acesulfame') === 'E962',
+      'a comma inside brackets is a border: "(aspartame, acesulfame-k)" = E951 + E950, not E962 (' + es('sweeteners (aspartame, acesulfame-k)') + ')');
+    ok(es('Säureregulator (Natriumcitrate, Citronensäure), 1,2-Propandiol').includes('E330'), 'a comma between digits is no border (1,2-Propandiol)');
+    ok(LCDB.splitIngredients('Rice flour, sugar. Gluten free.').join('|') === 'Rice flour|sugar', '"Gluten free." is a claim, no ingredient row (' + LCDB.splitIngredients('Rice flour, sugar. Gluten free.').join('|') + ')');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

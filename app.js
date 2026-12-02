@@ -430,6 +430,14 @@
       if (its.length && u * 2 > its.length) unrec = u;
       else if (!its.length && all.some(unk)) unrec = all.filter(unk).length;   // only noise ("S"): nothing could be read
     }
+    // v2.75 (user 2 Dec, review item 4 "many unknown names"): text typed or pasted in the label box (no photo: no "read") with
+    // fewer than 70 % known names (PARTIAL_MIN, as for typed cosmetics) is "Incomplete result" until you fix the names or tap
+    // "All correct" ("Weizenmehl, Xyloquatsch, Zucker, Blorbitol …": 3 of 6 not recognised was a big green "Clear"). Shared products stay.
+    if (!unrec && verdict0 === 'ok' && p.source === 'label' && !p.read && !p.shared && !p.readOk && !p.claude) {
+      const unk = x => x.state === 'q' || x.state === 'none';
+      const its = readItems(p, { rows }).filter(x => !(unk(x) && noisePiece(x.r.text))), u = its.filter(unk).length;
+      if (its.length && u > its.length * (1 - PARTIAL_MIN)) unrec = u;
+    }
     const verdict = unrec ? 'partial' : verdict0;
     return {
       verdict, rows, counts, known, unknown, unrec, noList, weak, traces, doses, meds, supplement: p.kind !== 'cosmetic' && p.kind !== 'household' && isSupplementText(text),
@@ -871,6 +879,68 @@
     if (first.length >= 4 && k(name).includes(first)) return name;
     return (brand + ' ' + name).slice(0, 160);
   }
+  // v2.75 (user 2 Dec, chose "B · List switch"): the ingredient list can differ by country (Coca-Cola Zero: cyclamate in the
+  // German and Bulgarian list, not in the English one). When the lists name different additives, allergens or words of your
+  // lists, the result shows "Lists differ by country" with a button for each list; the list in the app language opens first,
+  // a tap checks the product again with that list (remembered for the barcode). A list cut short ("sugar, palm oil") is no choice.
+  const CL_LANGS = ['en', 'de', 'bg'];
+  const clCache = new Map();
+  function langTexts(p) {
+    const o = {};
+    for (const l of CL_LANGS) { const x = String(p['ingredients_text_' + l] || '').trim(); if (x) o[l] = x; }
+    return Object.keys(o).length ? o : undefined;
+  }
+  function clSig(text) {
+    const r = LCDB.checkFood(text, LANG), m = new Map();
+    for (const a of r.additives) m.set('e:' + a.e, cap(a.name || a.e) + ' (' + a.e + ')');
+    for (const a of r.allergens) if (!a.trace) m.set('a:' + a.id, a.name);
+    for (const item of state.avoid) { const h = matchAvoidItem(item, [text]); if (h) m.set('m:' + item.id, h.name); }
+    return { m, n: LCDB.splitIngredients(text).length };
+  }
+  function countryLists(p) {
+    if (!p || p.source !== 'off' || p.kind !== 'food' || !p.listTexts || !window.LCDB || !DBINFO) return null;
+    const key = [p.code, LANG, state.avoid.map(x => x.id).join(','), CL_LANGS.map(l => (p.listTexts[l] || '').length).join(',')].join('|');
+    if (clCache.has(key)) return clCache.get(key);
+    const sigs = {};
+    for (const l of CL_LANGS) if (p.listTexts[l]) sigs[l] = clSig(p.listTexts[l]);
+    const maxN = Math.max(0, ...Object.values(sigs).map(x => x.n));
+    const langs = CL_LANGS.filter(l => sigs[l] && sigs[l].n >= 3 && sigs[l].n >= maxN * 0.6);
+    const keys = l => [...sigs[l].m.keys()].sort().join('|');
+    const res = langs.length >= 2 && new Set(langs.map(keys)).size > 1 ? { langs, sigs } : null;
+    clCache.set(key, res);
+    return res;
+  }
+  // Before a check: the list you picked for this barcode, else the list in the app language (only when the lists differ)
+  function applyListPick(p) {
+    const cl = countryLists(p);
+    if (!cl) return;
+    const pick = (store.get('listPick', {}) || {})[p.code];
+    const l = cl.langs.includes(pick) ? pick : cl.langs.includes(LANG) ? LANG : null;
+    if (l && p.ingredientsText !== p.listTexts[l]) { p.ingredientsText = p.listTexts[l]; saveProduct(p); verdictCache.delete(p.code); }
+  }
+  function pickList(p, l) {
+    const m = store.get('listPick', {}) || {};
+    m[p.code] = l; store.set('listPick', m);
+    p.ingredientsText = p.listTexts[l]; saveProduct(p); verdictCache.delete(p.code);
+    showProduct(p);
+  }
+  function countryBox(p) {
+    const cl = countryLists(p);
+    if (!cl) return null;
+    const cur = cl.langs.find(l => p.listTexts[l] === p.ingredientsText) || null;
+    let only = [], not = [];
+    if (cur) {
+      const mine = cl.sigs[cur].m, others = cl.langs.filter(l => l !== cur);
+      only = [...mine.entries()].filter(([k]) => others.some(l => !cl.sigs[l].m.has(k))).map(([, v]) => v);
+      not = [...new Map(others.flatMap(l => [...cl.sigs[l].m.entries()])).entries()].filter(([k]) => !mine.has(k)).map(([, v]) => v);
+    }
+    return el('div', { class: 'qcountry', id: 'qCountry' },
+      el('p', { class: 'qcountry-h', text: '⚠ ' + t('cl.differ') }),
+      only.length ? el('p', { class: 'qcountry-d', text: t('cl.only', { x: only.slice(0, 4).join(', ') }) }) : null,
+      not.length ? el('p', { class: 'qcountry-d', text: t('cl.not', { x: not.slice(0, 4).join(', ') }) }) : null,
+      el('div', { class: 'qcountry-b', role: 'group', 'aria-label': t('cl.pick') }, cl.langs.map(l =>
+        el('button', { type: 'button', class: l === cur ? 'on' : null, 'aria-pressed': l === cur ? 'true' : 'false', 'data-l': l, text: t('cl.' + l), onclick: () => pickList(p, l) }))));
+  }
   function fromApi(p, kind0, base, code) {
     const text = p.ingredients_text || p.ingredients_text_de || p.ingredients_text_bg || p.ingredients_text_en || '';
     const brand = String(p.brands || '').split(',')[0].trim();
@@ -884,6 +954,7 @@
       image: p.image_front_small_url || p.image_small_url || '',
       ingredientsText: text,
       texts: [text, p.ingredients_text_de, p.ingredients_text_bg, p.ingredients_text_en].filter((x, i, all) => x && all.indexOf(x) === i),
+      listTexts: kind0 === 'food' ? langTexts(p) : undefined,   // v2.75: for "Lists differ by country"
       tags: [].concat(p.ingredients_tags || [], p.additives_tags || []),
       allergens: p.allergens_tags || [],
       traces: kind0 === 'food' ? (Array.isArray(p.traces_tags) ? p.traces_tags : []) : undefined,   // v2.51: "may contain" from the database (v2.72: kind0, else a re-kinded cream is fetched again on each visit)
@@ -1180,6 +1251,7 @@
       return;
     }
     applyName(p);
+    applyListPick(p);   // v2.75
     pushState({ tab: 'scan', view: 'result', code: p.code });
     state.filter = null;
     state.open = null;
@@ -1352,7 +1424,7 @@
         chipGroups.map(g => el('button', { type: 'button', class: 'qchip g-' + g, 'data-g': g, onclick: () => openGroup(g) },
           el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(a.counts[g]) }), ' ' + t('legend.' + g))))));
     }
-    if (v !== 'unknown' && a.rows.length) card.append(sourceMark(p));
+    if (v !== 'unknown' && a.rows.length) { card.append(sourceMark(p)); const cb = countryBox(p); if (cb) card.append(cb); }
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {

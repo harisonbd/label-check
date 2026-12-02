@@ -94,7 +94,9 @@
   // Measured on 342 German Open Food Facts products: missed allergens 95 -> 55, no new wrong finds.
   const ALLERGEN_STEMS = {
     gluten: [['weizen', 'buchweizen'], ['dinkel'], ['roggen'], ['gerste'], ['hafer'], ['grunkern'], ['emmer'], ['kamut'], ['einkorn'], ['triticale'],
-      ['tarwe'], ['rogge'], ['hvete', 'bokhvete'], ['hvede', 'boghvede'], ['havre'], ['haver'], ['pszen'], ['psenic'], ['jeczmien'], ['owsian'], ['orkisz'], ['vehna'], ['kaura', 'blackaur']],
+      ['tarwe'], ['rogge'], ['hvete', 'bokhvete'], ['hvede', 'boghvede'], ['havre'], ['haver'], ['pszen'], ['psenic'], ['jeczmien'], ['owsian'], ['orkisz'], ['vehna'], ['kaura', 'blackaur'],
+      // v2.75: Bulgarian word forms ("пшенични трици", "пшенична мая", "ръжено брашно", "ечемичен малц", "овесени ядки") were missed
+      ['пшенич'], ['пшениц'], ['ръжен', '', 'start'], ['ечемик'], ['ечемичн'], ['ечемичен'], ['овес', '', 'start'], ['лимец']],   // "ръжен" not in "съоръжение"
     milk: [['milch', 'kokosmilch|mandelmilch|hafermilch|sojamilch|reismilch|cashewmilch|milchsaure'], ['sahne'], ['rahm'],
       ['butter', 'kakaobutter|cacaobutter|sheabutter|erdnussbutter|mandelbutter|nussbutter|kokosbutter|mangobutter'], ['molke'],
       ['kase', 'kasein'], ['kasein'], ['joghurt', 'sojajoghurt|kokosjoghurt|joghurtkultur'], ['quark'], ['laktose', 'laktosefrei'],
@@ -146,11 +148,44 @@
     [/ (coconut|almond|oat|rice|soy|soya|cashew|kokosov\w*|zobeno|sojino|bademovo|rizino|кокосово|бадемово|овесено|соево|оризово) (?:milk|drink|mlijeko|napitak|мляко|напитка)(?= )/g, ' $1'],
     [/ (kakao|cacao) (?:maslac|maslo|boter|smor)(?= )/g, ' $1'],
     [/ (?:noix|noci|noce|nuez|noz) (?:(?:de|di|du) )?(coco|cocco|muscade|moscata|moscada)(?= )/g, ' $1'],
-    [/ orzech kokosowy(?= )/g, ' kokos'], [/ ble noir(?= )/g, ' sarrasin'], [/ trigo sarraceno(?= )/g, ' sarraceno']
+    [/ orzech kokosowy(?= )/g, ' kokos'], [/ ble noir(?= )/g, ' sarrasin'], [/ trigo sarraceno(?= )/g, ' sarraceno'],
+    // v2.75: Bulgarian "ядки" = nuts, but "овесени ядки" = oat flakes, "тиквени / слънчогледови ядки" = seeds, "кедрови ядки" = pine nuts (no EU nut)
+    [/ (овесени|слънчогледови|тиквени|ленени|конопени|кедрови|пиниеви) ядки(?= )/g, ' $1']
   ];
   const plantOnly = t => NOT_ALLERGEN.reduce((x, [re, to]) => x.replace(re, to), t.replace(PLANT_BUTTER, ' $1'));
   // v2.67: the rewrites work inside one name: "(sugar, soy, milk powder)" must not become "soy milk powder" -> "soy powder"
   const allergenText = raw => ' ' + String(raw || '').split(/[,;:()[\]{}]/).map(p => plantOnly(' ' + norm(lig(p)) + ' ')).join('|') + ' ';
+  // v2.75: "free from" words in the label languages (after norm: no accents, lower case). Before the allergen word:
+  // "senza glutine", "ne contient pas de lait", "nie zawiera mleka"; after it: "gluten free", "gluten frei", "gluten mentes".
+  const NEG_BEFORE = new RegExp('(?:^| )(?:senza|sans|sin|sem|bez|brez|без|ohne|without|zonder|fara|no|free from|frei von|does not contain|' +
+    'do not contain|contains no|non contiene|no contiene|nao contem|ne contient pas(?: de| d)?|nie zawiera|ne sadrzi|не съдържа|не садржи|' +
+    'не содржи|nu contine|neobsahuje|ne vsebuje|bevat geen|enthalt keine?n?) (?=[^ |])', 'g');
+  const NEG_AFTER = /^ (?:free|frei|vrij|mentes|nem tartalmaz)(?= )/;
+  const NEG_CONJ = new Set(['and', 'und', 'e', 'et', 'y', 'i', 'и', 'a', 'es', 'en', 'oraz', 'si', 'ili', 'or', 'oder', 'o', 'ou', 'nor', 'или']);
+  const LACTOSE_RE = /^(?:lact|lakt|latto|лакт)/;   // lactose-free is not milk-free: "burro senza lattosio" is still milk
+  const FREE_END_RE = /(?:frei|free|vrij|mentes)$/;
+  function negatedSpans(s) {
+    const out = [];
+    for (const m of s.matchAll(NEG_BEFORE)) {
+      let p = m.index + m[0].length - 1;   // the space before the next word
+      for (;;) {   // allergen word, then "and" + allergen word, ...
+        const hit = allergenNames.find(([t]) => s.startsWith(' ' + t + ' ', p));
+        if (!hit || LACTOSE_RE.test(hit[0])) break;
+        out.push([p + 1, p + 1 + hit[0].length]);
+        p += 1 + hit[0].length;
+        const nx = s.slice(p + 1).split(' ')[0];
+        if (!NEG_CONJ.has(nx)) break;
+        p += 1 + nx.length;
+      }
+    }
+    if (/ (?:free|frei|vrij|mentes|nem tartalmaz) /.test(s)) {
+      for (const [t] of allergenNames) {
+        if (LACTOSE_RE.test(t)) continue;
+        for (let j = s.indexOf(' ' + t + ' '); j >= 0; j = s.indexOf(' ' + t + ' ', j + 1)) if (NEG_AFTER.test(s.slice(j + t.length + 1))) out.push([j + 1, j + 1 + t.length]);
+      }
+    }
+    return out;
+  }
   // Fragrance that the EU list does not mark (move into build_db.py later):
   // essential oils (leaf, flower, peel, bark, root, wood … oil with a fragrance function) and fragrance words on labels.
   const ESSENTIAL_OIL = /\b(LEAF|LEAVES|FLOWER|PEEL|HERB|BARK|ROOT|WOOD|NEEDLE|TWIG|BUD|RESIN|GUM|RHIZOME|STEM|PLANT|TIP|CONE|BRANCH)\b[^,]*\bOIL$/;
@@ -310,8 +345,9 @@
   // ---------- label splitting
   // v2.47: "free from" claims are no ingredients ("Fără parfum, parabeni și coloranți.", "Ohne Parfum", "parfümfrei", "fragrance-free").
   // The claim runs to the end of its sentence. Before, "parfum" in such a claim counted as fragrance.
-  const CLAIM_RE = /(^|[.;,]\s*)(?:fără|fara|ohne|frei\s+von|без|bez|senza|sans|sin|free\s+from|without|no\s+added)\s+[^.;]*/giu;
-  const CLAIM_WORD_RE = /(^|[.;,]\s*)[\p{L}-]+(?:frei|-free)(?=\s*(?:[.;,]|$))/giu;
+  // v2.75: + the "does not contain" sentences ("Non contiene latte.", "Ne sadrži gluten.", "Nie zawiera mleka.", "Не съдържа глутен.")
+  const CLAIM_RE = /(^|[.;,]\s*)(?:fără|fara|ohne|frei\s+von|без|bez|senza|sans|sin|free\s+from|without|no\s+added|non\s+contiene|no\s+contiene|n[ãa]o\s+cont[ée]m|ne\s+contient\s+pas|nie\s+zawiera|ne\s+sadr[žz]i|не\s+съдържа|не\s+садржи|не\s+содржи|nu\s+con[țţt]ine|neobsahuje|ne\s+vsebuje|bevat\s+geen|enth[äa]lt\s+kein\w*|does\s+not\s+contain|contains\s+no)\s+[^.;]*/giu;
+  const CLAIM_WORD_RE = /(^|[.;,]\s*)[\p{L}-]+(?:frei|-free|\s+free|vrij|mentes)(?=\s*(?:[.;,]|$))/giu;   // v2.75: + "Gluten free", "glutenvrij", "gluténmentes"
   const stripClaims = t => {
     const s = String(t || ''), r = s.replace(CLAIM_RE, '$1').replace(CLAIM_WORD_RE, '$1');
     return r === s ? s : r.replace(/([.;,])(?:\s*[.;,])+/g, '$1').replace(/[\s.;,]+$/, '');   // no ". . ." left where a claim was
@@ -694,7 +730,9 @@
     lang = lang || 'en';
     const { segs: rawSegs, traceFrom } = labelSegments(text);
     const segs = rawSegs.map(x => norm(lig(x)));
-    const whole = ' ' + segs.join(' | ') + ' ';
+    // v2.75: a comma inside brackets is a border too: "sweeteners (aspartame, acesulfame-k)" is E951 + E950, not E962
+    // "aspartame-acesulfame" (no additive name has a comma; a comma between digits is no border)
+    const whole = ' ' + rawSegs.map(x => String(x).split(/,(?!\d)/).map(y => norm(lig(y))).filter(Boolean).join(' | ')).join(' | ') + ' ';
     const posOf = t => { const i = segs.findIndex(s => (' ' + s + ' ').includes(' ' + t + ' ')); return i >= 0 ? i + 1 : null; };
     const found = new Map();
     const raw = latinE(text).toLowerCase();
@@ -737,12 +775,25 @@
       else if (pos && !old.posAll.includes(pos)) old.posAll.push(pos);   // v2.47: every place ("Vollmilchpulver" and "Butterreinfett" are both milk)
     };
     const segsA = rawSegs.map(allergenText);
+    // v2.75 (user OK 2 Dec): a "free from" word right next to an allergen word cancels only that word
+    // ("Gluten free", "senza glutine", "без глутен", "ne sadrži gluten", "non contiene latte", "senza latte e uova").
+    // Other words still count ("gluten-free oats": the oats; "Haselnüsse ohne Schale": the hazelnuts). Lactose is never cancelled.
+    const negAt = segsA.map(negatedSpans);
+    const inNeg = (sp, a, b) => sp.some(([s0, e0]) => a >= s0 && b <= e0);
     for (const [t, al] of allergenNames) {
-      segsA.forEach((s, i) => { if (s.includes(' ' + t + ' ')) addAl(al, t, i + 1); });
+      segsA.forEach((s, i) => {
+        let j = s.indexOf(' ' + t + ' ');
+        while (j >= 0 && inNeg(negAt[i], j + 1, j + 1 + t.length)) j = s.indexOf(' ' + t + ' ', j + 1);
+        if (j >= 0) addAl(al, t, i + 1);
+      });
     }
-    // German compound words
+    // German compound words ("glutenfrei", "bezglutenowy", "безглутенов" are claims, not ingredients)
     segsA.forEach((s, i) => {
-      for (const w of s.split(/[ |]+/)) { if (!w) continue; const x = stemAllergen(w); if (x && alById.has(x.id)) addAl(alById.get(x.id), w, i + 1); }
+      for (const m of s.matchAll(/[^ |]+/g)) {
+        const w = m[0];
+        if (inNeg(negAt[i], m.index, m.index + w.length) || (!LACTOSE_RE.test(w) && (FREE_END_RE.test(w) || /^(?:bez|без)./.test(w)))) continue;
+        const x = stemAllergen(w); if (x && alById.has(x.id)) addAl(alById.get(x.id), w, i + 1);
+      }
     });
     const rules = [];
     for (const r of FOOD.rules) {

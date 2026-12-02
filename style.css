@@ -1452,6 +1452,13 @@ body.setup-open { overflow: hidden; }
   border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .qsrc-chip svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .qsrc-chip small { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
+/* v2.75: "Lists differ by country" under the source chip, with a button for each list */
+.qcountry { margin: 10px 0 0; padding: 10px 12px; border-radius: 14px; text-align: left; font-size: 0.9rem;
+  background: color-mix(in srgb, var(--orange) var(--tint), transparent); border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent); }
+.qcountry p { margin: 0; } .qcountry-h { font-weight: 700; color: var(--orange-ink); } .qcountry-d { color: var(--muted); margin-top: 2px !important; }
+.qcountry-b { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.qcountry-b button { font: inherit; font-weight: 700; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.qcountry-b button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .qsrc-chip.db { border-color: color-mix(in srgb, var(--green) 60%, transparent); background: color-mix(in srgb, var(--green) 12%, var(--card)); }
 .qsrc-chip.db svg { color: var(--green-ink); }
 .qsrc-hint { display: block; margin: 3px 0 0; font-size: 0.8rem; color: var(--muted); }
