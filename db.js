@@ -348,8 +348,11 @@
   // v2.75: + the "does not contain" sentences ("Non contiene latte.", "Ne sadrži gluten.", "Nie zawiera mleka.", "Не съдържа глутен.")
   const CLAIM_RE = /(^|[.;,]\s*)(?:fără|fara|ohne|frei\s+von|без|bez|senza|sans|sin|free\s+from|without|no\s+added|non\s+contiene|no\s+contiene|n[ãa]o\s+cont[ée]m|ne\s+contient\s+pas|nie\s+zawiera|ne\s+sadr[žz]i|не\s+съдържа|не\s+садржи|не\s+содржи|nu\s+con[țţt]ine|neobsahuje|ne\s+vsebuje|bevat\s+geen|enth[äa]lt\s+kein\w*|does\s+not\s+contain|contains\s+no)\s+[^.;]*/giu;
   const CLAIM_WORD_RE = /(^|[.;,]\s*)[\p{L}-]+(?:frei|-free|\s+free|vrij|mentes)(?=\s*(?:[.;,]|$))/giu;   // v2.75: + "Gluten free", "glutenvrij", "gluténmentes"
+  // v2.76 (Spezi Zero): "Enthält eine Phenylalaninquelle" (the aspartame warning) is a note, not an ingredient. Both words in
+  // one piece (no comma), so an amino acid in a list ("L-Phenylalanin") stays.
+  const PHE_RE = /(^|[.;,]\s*)(?=[^.;,]*?(?:ph[ée]nylalanin|fenilalanin|fenylalanin|fenyloalanin|фенилаланин|φαινυλαλανίν))(?=[^.;,]*?(?:quelle|source|fonte|fuente|bron|źródło|zdroj|forr[áa]s|surs[ăa]|izvor|vir\s|vir$|източник|извор|πηγή|kilde|källa))[^.;,]*/giu;
   const stripClaims = t => {
-    const s = String(t || ''), r = s.replace(CLAIM_RE, '$1').replace(CLAIM_WORD_RE, '$1');
+    const s = String(t || ''), r = s.replace(CLAIM_RE, '$1').replace(CLAIM_WORD_RE, '$1').replace(PHE_RE, '$1');
     return r === s ? s : r.replace(/([.;,])(?:\s*[.;,])+/g, '$1').replace(/[\s.;,]+$/, '');   // no ". . ." left where a claim was
   };
   function stripLabelWord(text) {

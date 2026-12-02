@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.75' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.76' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1095,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v94')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v95')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1183,7 +1183,7 @@ with sync_playwright() as p:
     pl = pg.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(); return { vh: innerHeight, check: r('checkBar').bottom, again: r('againRow').bottom, img: r('cropImg').bottom, title: getComputedStyle(document.querySelector('#labelPanel .appbar')).display, nav: document.querySelector('nav') ? document.querySelector('nav').getBoundingClientRect().top : 0 } }")
     pl2 = pg.evaluate("() => { const s = document.getElementById('ocrStatus'); s.hidden = false; s.textContent = 'Looking for the ingredient list… · photo 5 of 8'; const r = id => document.getElementById(id).getBoundingClientRect(); const o = { status: r('ocrStatus').bottom, checkTop: r('checkBar').top, doc: document.documentElement.scrollHeight - innerHeight }; s.hidden = true; return o }")
     ok(pl2['status'] <= pl2['checkTop'] + 1, 'v2.18.2: while reading ("photo 5 of 8") the status line is above the Check bar, no scrolling needed (%s)' % pl2)
-    ok(pl['title'] == 'none' and pl['again'] <= pl['vh'] and pl['check'] <= pl['vh'] and pl['img'] < pl['check'], 'v2.18: the photo screen (picture, box, Another photo, Check) fits one screen (%s)' % pl)
+    ok(pl['title'] != 'none' and pl['again'] <= pl['vh'] and pl['check'] <= pl['vh'] and pl['img'] < pl['check'], 'v2.18: the photo screen (picture, box, Another photo, Check) fits one screen; v2.76: with the Back bar (%s)' % pl)
     gk = pg.evaluate("(tx) => LC.guessKind(tx)", "Glycerin, Pantuene Cetyl Alcohol, Glyceryl Stearate, Dicaprylyl Ether, Propyl Myristate, Allantoin, Caprylyl Glycol, Caprylhydroxamic Acid, Citric Acid, Panthenol, Sodium Hydroxide, Aqua, Parfum")
     ok(gk and gk['kind'] == 'cosmetic', 'v2.20.3: a cream list with Glycerin / Citric Acid (also food) is typed Cosmetic by its cosmetic-only names (%s)' % gk)
     gw = pg.evaluate("(tx) => LC.guessKind(tx)", "Wasser, Zucker, Salz, Glycerin, Zitronensäure, Aroma, Sonnenblumenöl, Weizenmehl")
@@ -1701,16 +1701,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v94'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v95'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v94' not in keys: break
+        if 'label-check-v95' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v94' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v95' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3373,6 +3373,91 @@ with sync_playwright() as p:
     type_code(pg, '5449000131805'); pg.wait_for_selector('#qCountry'); pg.wait_for_timeout(300)
     ok(pg.locator('#qCountry button.on').inner_text() == 'Български', 'v2.75: in the Bulgarian app the Bulgarian list opens first (%s)' % pg.locator('#qCountry button.on').inner_text())
     ctx.close()
+    # ---------- v2.76 (user 2 Dec): Back while a label is read, reading fixes, clean row titles, unnamed products ----------
+    print('\nv2.76: Back while reading, reading fixes, row titles, unnamed products')
+    photo76 = os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')
+    def busy76(pg, on=True, ms=60000):
+        for _ in range(ms // 100):
+            if bool(pg.evaluate("LC.readBusy() || document.getElementById('labelPanel').classList.contains('reading')")) == on: return True
+            pg.wait_for_timeout(100)
+        return False
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: the photo screen has the Back button (user: "no button" while the label is read)')
+    pg.click('#ocrRead'); busy76(pg)
+    ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: Back is there while the label is read')
+    pg.click('#labelPanel > .appbar .panel-back'); pg.wait_for_timeout(400)
+    ok(pg.is_visible('#cardLabel') and pg.is_hidden('#labelPanel'), 'v2.76: Back while reading goes to the start screen')
+    busy76(pg, False); pg.wait_for_timeout(300)
+    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: the read that was running is dropped: no result opens later by itself')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
+    pg.click('#ocrRead'); busy76(pg); pg.go_back(); pg.wait_for_timeout(400)
+    ok(pg.is_visible('#cardLabel'), 'v2.76: phone Back while reading goes to the start screen')
+    busy76(pg, False); pg.wait_for_timeout(300)
+    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: phone Back: no result opens later')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
+    pg.click('#ocrRead'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
+    ok(pg.is_visible('#answer'), 'v2.76: the next read works as before')
+    # reading fixes (texts of the user's Sprite / Spezi Zero / orange juice photos)
+    c1 = pg.evaluate("LC.cleanOcr('Zutaten: Wasser, Süßungs-\\nmittel: Acesulfam K, Mono- und Diglyceride, natürliche Zitronen- und Limettenaromen, Antioxidations- mittel Ascorbinsäure, Säureregulator (Natriumcitrate) 4.')")
+    ok('Süßungsmittel: Acesulfam' in c1 and 'Antioxidationsmittel Ascorbinsäure' in c1 and 'Mono- und Diglyceride' in c1 and 'Zitronen- und Limettenaromen' in c1 and c1.endswith('(Natriumcitrate)'),
+       'v2.76: a word cut at the line end is joined ("Süßungs- mittel"), not before "und"; no "4." after the last name (%s)' % c1)
+    ok(pg.evaluate("LC.joinCut('Stabilisator Polyoxyethylensorbi tantristearat')") == 'Stabilisator Polyoxyethylensorbitantristearat' and pg.evaluate("LC.joinCut('Zucker salz')") is None
+       and 'Polyoxyethylensorbitantristearat' in pg.evaluate("LC.repairNames('Zutaten: Wasser, Stabilisator Polyoxyethylensorbi tantristearat, Zucker')"),
+       'v2.76: "Polyoxyethylensorbi tantristearat" (E436) is joined; two known words are not')
+    oj = "DCA (A)(D)(CH) 100% Orangensaft aus Orangensaftkonzentrat. Geöffnet gekühlt 3 Tage haltbar. Mindestens haltbar bis: siehe oben. (I) 100% Succo di arancia da concentrato. Se aperto conservare in frigo (3 giorni). (F) 100% Jus d'orange à base de concentré de jus d'orange."
+    ok(pg.evaluate("t => LC.cleanOcr(t)", oj) == '100% Orangensaft aus Orangensaftkonzentrat'
+       and pg.evaluate("LC.countryBlock('(GB) Orange juice from concentrate. Keep cool. (D) Orangensaft aus Orangensaftkonzentrat.')") == 'Orange juice from concentrate'
+       and pg.evaluate("LC.countryBlock('Wasser, Zucker (E) 330, Salz')") is None,
+       'v2.76: a pack with country blocks and no "Ingredients:" (orange juice): the first sentence of the block is the list')
+    spezi = 'Zutaten: Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid, Süßungsmittel: Acesulfam K, Cyclamat, Aspartam; Stabilisator Polyoxyethylensorbitantristearat. Enthält eine Phenylalaninquelle. Ohne Konservierungsmittel.'
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    read_label(pg, spezi, 'food')
+    rows = pg.evaluate("LC.state.current.a.rows.filter(r => r.pos).map(r => r.text)")
+    ok(word(pg) == 'Check' and not any('Phenylalanin' in r or 'Konservierung' in r for r in rows), 'v2.76: "Enthält eine Phenylalaninquelle" is a note, not an ingredient row (%s)' % rows)
+    ok(pg.locator('#qList li strong', has_text='Aspartame · E951').count() == 1, 'v2.76: row title = name in the app language + E-number ("Aspartame · E951")')
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    read_label(pg, 'Състав: захар, оцветител: тартразин, вода', 'food')
+    li = pg.locator('#qList li', has_text='E102').first
+    ok(li.locator('strong').inner_text() == 'Tartrazine · E102' and 'on the label: оцветител: тартразин' in li.locator('small').inner_text().lower(),
+       'v2.76: a Bulgarian label in the English app: "Tartrazine · E102", the label words in the small line (%s / %s)' % (li.locator('strong').inner_text(), li.locator('small').inner_text()))
+    ok(pg.locator('#qList li.mlong').count() == 0 and li.locator('.qaccbtn').bounding_box()['y'] < li.locator('strong').bounding_box()['y'] + 30, 'v2.76: a short name keeps "OK for me" on the right')
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    read_label(pg, 'Aqua, Glycerin, Methylisothiazolinone, Parfum', 'cosmetic')
+    li = pg.locator('#qList li.mlong').first
+    bs, bb = li.locator('.qtx strong').bounding_box(), li.locator('.qaccbtn').bounding_box()
+    ok(li.count() == 1 and bb['y'] >= bs['y'] + bs['height'] - 1 and bs['width'] > 200 and no_side_scroll(pg),
+       'v2.76: a long name ("Methylisothiazolinone") gets the full width, "OK for me" goes under it (%s / %s)' % (bs, bb))
+    pg.screenshot(path=os.path.join(SHOTS, 'v276-rows.png'))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    rec = pg.locator('#recentList li strong').first
+    ok(rec.inner_text().startswith('Aqua, Glycerin, Methylisothiazolinone') and 'noname' in (rec.get_attribute('class') or '')
+       and pg.evaluate("getComputedStyle(document.querySelector('#recentList li strong.noname')).fontStyle") == 'italic',
+       'v2.76: Recent: a product with no name shows its first ingredients in grey italics (%s)' % rec.inner_text())
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    hs = pg.locator('#historyList li strong.noname').all_inner_texts()
+    ok(len(hs) >= 3 and hs[1].startswith('захар, оцветител: тартразин, вода') and any(h.startswith('Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid…') for h in hs),
+       'v2.76: History: unnamed products show the start of their list, not "Unnamed product" (%s)' % hs[:3])
+    ok(pg.locator('#historyList li', has_text='Unnamed product').count() == 0, 'v2.76: no "Unnamed product" left in History')
+    ctx.close()
+    # photos from the in-app camera: Back while they are read
+    bcam76 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    for how in ('Back', 'phone Back'):
+        cctx = bcam76.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera'])
+        pg = cctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
+        pg.click('#shutter'); pg.wait_for_timeout(700); pg.click('#shutter'); pg.wait_for_timeout(700)
+        pg.click('#ocrRead'); busy76(pg)
+        if how == 'Back': pg.click('#labelPanel > .appbar .panel-back')
+        else: pg.go_back()
+        pg.wait_for_timeout(500)
+        ok(pg.is_visible('#cardLabel') and pg.is_hidden('#labelPanel') and pg.evaluate("!document.getElementById('camVideo').srcObject"),
+           'v2.76: in-app camera photos: %s while they are read goes to the start screen, the camera is off' % how)
+        busy76(pg, False); pg.wait_for_timeout(300)
+        ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: in-app camera, %s: no result opens later' % how)
+        cctx.close()
+    bcam76.close()
     b.close()
 srv.shutdown()
 

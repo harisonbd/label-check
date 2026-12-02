@@ -415,7 +415,8 @@
     // v2.15: a photo read is "No warnings" only with proof of a full list: at least 3 names and an end that is not cut off.
     const total = rows.filter(r => r.pos).length;
     const garbledN = rows.filter(r => r.garbled).length;
-    const weak = (p.read && p.read.photo && !noList ? weakRead(text, total + (traces ? traces.n : 0), p.read.conf) : '') || (garbledN >= 2 && garbledN / Math.max(1, total) >= 0.2 ? 'Blur' : '');
+    // v2.76: a one-ingredient pack found by its country blocks ("100% Orangensaft aus Orangensaftkonzentrat") is not "few names"
+    const weak = (p.read && p.read.photo && !noList ? weakRead(text, p.read.single && total === 1 ? 3 : total + (traces ? traces.n : 0), p.read.conf) : '') || (garbledN >= 2 && garbledN / Math.max(1, total) >= 0.2 ? 'Blur' : '');
     const verdict0 = counts.red ? 'avoid' : counts.orange || (traces && traces.mine.length) ? 'check' : rows.length ? (partial || noList || weak ? 'partial' : 'ok') : 'unknown';
     // v2.66 (user 30 Nov, "do all 3"): a photo read with names the app did not recognise is not "Clear" until you fix them,
     // keep them ("All correct") or Claude checked it (the misread Lindor: 6 of 9 recognised was a green "Clear")
@@ -1192,6 +1193,8 @@
   function closePanel() {
     const v = history.state && history.state.view;
     if (v === 'label' || v === 'search' || v === 'type' || v === 'check') { try { history.back(); return; } catch (e) { /* fall through */ } }
+    // v2.76: photos read from the in-app camera: the step under the camera is the label screen, so 2 steps back = the start screen
+    if (v === 'cam' && history.length > 2) { try { closeCam(true); history.go(-2); return; } catch (e) { /* fall through */ } }
     showScanner();
   }
 
@@ -1405,6 +1408,16 @@
     document.documentElement.classList.add('noscroll');
     $('pvClose').focus();
   }
+  // v2.76 (review item 2, A): a food row with one additive: the title is its name in the app language + E-number
+  // ("Tartrazine · E102"); the words of the label move to the small line ("on the label: Оцветител: тартразин").
+  function rowTitle(r) {
+    const ad = r.kind === 'food' && r.additives && r.additives.length === 1 ? r.additives[0] : null;
+    if (!ad || !ad.name || !ad.e) return { title: r.label, why: whyOf(r) };
+    const key = ad.e + ' ' + ad.name, k = x => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const rest = r.sub ? r.sub.parts.filter(x => x && x !== key) : [];
+    const onLabel = r.pos && k(r.label) !== k(ad.name) && k(r.label) !== k(ad.e) ? t('qa.onLabel', { text: r.label }) : null;
+    return { title: cap(ad.name) + ' · ' + ad.e, why: [...rest, onLabel].filter(Boolean).join(' · ') };
+  }
   function answerCard(p, a) {
     const v = a.verdict, word = t('v.' + v);
     const items = v === 'unknown' ? [] : readItems(p, a);
@@ -1431,15 +1444,17 @@
       const shown = hot.slice(0, HOT_MAX);
       card.append(el('ul', { class: 'qlist', id: 'qList' },
         shown.map(r => {
-          const why = [...new Set([chipOf(r), whyOf(r)].filter(Boolean))].join(' · ');
-          return el('li', { class: r.group === 'orange' ? 'qacc-li' : null }, el('button', { type: 'button', class: 'qrow', onclick: e => openDetail(r.i, e.currentTarget) },
+          const rt = rowTitle(r), title = rt.title + (r.why === 'allergen' && r.traceOnly ? ' (' + t('qa.traceMark') + ')' : '');
+          const why = [...new Set([chipOf(r), rt.why].filter(Boolean))].join(' · ');
+          // v2.76 (review item 1, A): a long name gets the full width, "OK for me" goes under it
+          return el('li', { class: r.group === 'orange' ? 'qacc-li' + (title.length > 20 ? ' mlong' : '') : null }, el('button', { type: 'button', class: 'qrow', onclick: e => openDetail(r.i, e.currentTarget) },
             rdot(r),
             el('span', { class: 'qtx' },
-              el('strong', { text: r.label + (r.why === 'allergen' && r.traceOnly ? ' (' + t('qa.traceMark') + ')' : '') }),
+              el('strong', { text: title }),
               why ? el('small', { text: why }) : null),
             icon(ICON.chev, 'chev')),
             // v2.39: "Приемам" = OK for me in this product only (orange only; red = your list / your allergens / not allowed)
-            r.group === 'orange' ? el('button', { type: 'button', class: 'qaccbtn', text: t('qa.accept'), 'aria-label': t('qa.acceptAria', { name: r.label }),
+            r.group === 'orange' ? el('button', { type: 'button', class: 'qaccbtn', text: t('qa.accept'), 'aria-label': t('qa.acceptAria', { name: rt.title }),
               onclick: () => acceptRow(p, r, true) }) : null);
         }),
         hot.length > shown.length ? el('li', {}, el('button', { type: 'button', class: 'qrow more', onclick: () => openGroup(hot[shown.length].group),
@@ -2336,17 +2351,28 @@
   }
   const KIND_ICON = { food: 'food', cosmetic: 'bottle', household: 'spray' };
 
+  // v2.76 (review item 3, A): a product with no name shows the start of its list ("Weizenmehl, Zucker, Salz…"),
+  // grey italics (.noname). History entries have no text: it comes from the saved product.
+  function firstNames(p) {
+    const txt = p.ingredientsText || (p.texts || [])[0] || '';
+    if (!txt) return '';
+    let segs = [];
+    try { segs = LCDB.splitIngredients(txt); } catch (e) { return ''; }
+    segs = segs.map(x => String(x).replace(/\s*\([^)]*\)?/g, '').trim()).filter(x => /\p{L}{2}/u.test(x));
+    return segs.length ? segs.slice(0, 3).join(', ') + '…' : '';
+  }
   // v2.34: one row for a product. Start: picture square, name, day, verdict on the right. History / favourites: dot, name, "day · 1 red", arrow.
   function productListItem(item, opts) {
     opts = opts || {};
     const v = verdictOf(item.code, item.verdict);
     const p = productBy(item.code) || item;
-    const name = p.name || t('ph.unnamed');
+    const first = p.name ? '' : firstNames(p), name = p.name || first || t('ph.unnamed');
+    const nm = el('strong', { text: name, class: first ? 'noname' : null });
     if (opts.start) {
       return el('li', { class: 'srow' },
         el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
           thumbOf(p),
-          el('span', { class: 'tx' }, el('strong', { text: name }), el('span', { class: 'sub', text: fmtDay(opts.time) })),
+          el('span', { class: 'tx' }, nm, el('span', { class: 'sub', text: fmtDay(opts.time) })),
           el('span', { class: 'vv v-' + v.verdict }, el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }), el('span', { text: t('v.' + v.verdict) }))));
     }
     const g = v.groups || [], nRed = g.filter(x => x === 'red').length, nOr = g.filter(x => x === 'orange').length;
@@ -2356,7 +2382,7 @@
       el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }),
       thumbOf(p),                                   // v2.44: product photo
       el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
-        el('strong', { text: name }),
+        nm,
         el('span', { class: 'sub', text: [opts.time ? fmtDay(opts.time) : p.brand, extra].filter(Boolean).join(' · ') })),
       opts.remove ? opts.remove : icon(ICON.chev, 'chev'));
   }
@@ -3044,6 +3070,7 @@
 
   function openLabel(p, keepStatus) {
     labelFor = p && p.code ? p : null;
+    labelGen++;                                     // v2.76: a read still running from before is dropped
     const keep = keepStatus && !$('status').hidden;
     showPanel('labelPanel');
     pickCode = null;
@@ -3525,6 +3552,11 @@
   const OCR_LOW = 60;   // reader confidence below this: read again with the other alphabet
   const OCR_BAD = 50;   // below this: orange line instead of "Done" (wrong alphabet gave 31–48, good reads 75–95)
   let ocrFile = null, ocrWorker = null, ocrSeq = 0, ocrBusy = false, claudeNext = false;
+  // v2.76 (user 2 Dec: "when the app analyses the label I cannot close it or go back, no button"): the Back bar now stays
+  // on the photo screen. A read that is still running when you leave (Back) or open the label screen again is dropped,
+  // so no result opens later by itself.
+  let labelGen = 0, partsBusy = false;
+  const readLeft = gen => gen !== labelGen || $('labelPanel').hidden;
   // v2.16: a round bottle needs two photos. prevPart = { text, list } of the first photo; the second read is joined to it.
   let prevPart = null, joinNext = false;
   function joinParts(a, b) {
@@ -3948,12 +3980,12 @@
   const nameKnown = n => { try { const r = LCDB.checkCosmetic(n, LANG); if (r.length === 1 && r[0].found) return true; return LCDB.checkFood(n, LANG).additives.length > 0 || LCDB.knownFood(n); } catch (e) { return false; } };
   async function readParts() {
     if (!partsList.length || ocrBusy) return;
-    const files = partsList.map(p => p.file), base = prevPart;
+    const files = partsList.map(p => p.file), base = prevPart, gen = labelGen;
     prevPart = null;
     camOpen = false; stopPhotoCam();
     setCamUi(false, true);
     $('photoStart').hidden = true;
-    collect = [];
+    collect = []; partsBusy = true;
     const pc = $('photoCam'), lp = $('labelPanel');
     if (files.length > 1) {                                       // v2.18.3: stay on one screen: the small pictures show which one is read now
       pc.hidden = false; pc.classList.add('nolive', 'reading'); lp.classList.add('reading');
@@ -3965,10 +3997,12 @@
         loadPhoto(files[i]);
         if (findTask) await findTask;
         if (files.length > 1) setProg((i + 0.45) / files.length);
+        if (readLeft(gen)) break;                     // v2.76: you left: stop reading the other photos
         await onOcrRead();
         if (files.length > 1) setProg((i + 1) / files.length);
       }
-    } finally { partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); }
+    } finally { partsBusy = false; partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); }
+    if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(files) };
     // frames that are too blurry (a sweep) add only junk: keep reads with confidence 50+ and some text
@@ -3983,7 +4017,7 @@
       rep.merge = { used: use.length, of: got.length, names, joined: names.length >= 3 };
     }
     const confs = use.map(x => x.conf).concat(base && typeof base.conf === 'number' ? [base.conf] : []);
-    lastRead = { photo: true, list: use.some(x => x.list) || !!(base && base.list), conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: files.length + (base && base.text ? 1 : 0) };
+    lastRead = { photo: true, list: use.some(x => x.list) || !!(base && base.list), single: use.length === 1 && !(base && base.text) && !!use[0].single, conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: files.length + (base && base.text ? 1 : 0) };
     clearParts();
     setPhotoMode(true);
     $('labelText').value = text;
@@ -4430,6 +4464,17 @@
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
   // v2.35: the same for a piece with a food additive ("агент за обработка на брашна (натриев метабисулфит)")
   function hasAdditive(seg) { try { return LCDB.checkFood(seg).additives.length > 0; } catch (e) { return false; } }
+  // v2.76 (Spezi Zero: "Polyoxyethylensorbi tantristearat"): a long name cut at the line end without a hyphen. Two
+  // neighbour words are joined only when neither is a known name and the joined word is one.
+  function joinCut(seg) {
+    const w = String(seg).split(' ');
+    for (let i = 0; i + 1 < w.length; i++) {
+      const a = w[i], b = w[i + 1], tail = (b.match(/[.,;:)\]]+$/) || [''])[0], bb = b.slice(0, b.length - tail.length);
+      if (!/\p{L}{4}$/u.test(a) || !/^\p{Ll}{3,}$/u.test(bb) || (a + bb).length < 12 || HYPH_CONJ.test(bb)) continue;
+      if (nameKnown(a + bb) && !nameKnown(a) && !nameKnown(bb)) return w.slice(0, i).concat([a + bb + tail], w.slice(i + 2)).join(' ');
+    }
+    return null;
+  }
   function repairNames(text) {
     if (!DBINFO || !text) return text;
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
@@ -4437,6 +4482,7 @@
     for (const seg of segs) {
       if (!/\p{L}{3}/u.test(seg) || nameKnown(seg)) { out.push(seg); continue; }
       if (CONTACT_LINE.test(seg)) continue;                                 // v2.25: address, phone, web, e-mail: not an ingredient
+      const jc = joinCut(seg); if (jc) { out.push(jc); continue; }
       // v2.25: running text with known names inside ("... Gefahr. SODIUM C14-16 OLEFIN SULFONATE. Enthält MENTHA ARVENSIS LEAF OIL ..."):
       // keep the names, drop the sentences. Not for a "may contain / traces" line: that keeps its words.
       const allergen = hasAllergen(seg) || hasAdditive(seg);
@@ -4522,8 +4568,25 @@
     b = cutLabelTail(b);   // v2.38: nutrition table and label text after the list
     return s.slice(0, s.indexOf(st) + st.length) + (/\s$/.test(st) ? '' : ' ') + b.trim();
   }
+  // v2.76 (Spezi Zero: "Süßungs- mittel"): a word cut at the line end is joined, also when the line break became a space;
+  // not before "and / or" words ("Mono- und Diglyceride", "Zitronen- und Limettenaromen")
+  const HYPH_CONJ = /^(?:und|oder|bzw|sowie|u|and|or|et|ou|e|o|y|i|a|és|vagy|en|of|og|och|eller|in|ali|ili|lub|oraz|albo|nebo|și|si|sau|и|или|ή|και)(?!\p{L})/iu;
+  const joinHyphens = s => s.replace(/(\p{L})[-‐‑–]\s+(?=\p{Ll})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
+  // v2.76 (Rauch orange juice): no "Ingredients:" heading, but blocks per country ("(A)(D)(CH) 100% Orangensaft aus
+  // Orangensaftkonzentrat. Geöffnet gekühlt 3 Tage haltbar. (I) 100% Succo di arancia …"): a one-ingredient product. The
+  // block (English first, then Bulgarian, else the first one) gives its first sentence = the product = its ingredient.
+  const CC_RE = /(?:\((?:A|D|CH|I|F|E|H|P|B|L|NL|GB|UK|IE|BG|RO|PL|CZ|SK|SLO|SI|HR|SRB|MNE|BIH|MK|GR|DK|S|N|FIN|EST|LV|LT|TR|UA)\)\s*)+/g;
+  function countryBlock(s) {
+    const m = [...String(s).matchAll(CC_RE)];
+    if (m.length < 2) return null;
+    const blocks = m.map((x, i) => ({ codes: x[0].match(/[A-Z]+/g), text: s.slice(x.index + x[0].length, i + 1 < m.length ? m[i + 1].index : undefined).trim() }));
+    const rk = b => (b.codes.some(c => c === 'GB' || c === 'UK' || c === 'IE') ? 0 : b.codes.includes('BG') ? 1 : 2);
+    const b = blocks.slice().sort((x, y) => rk(x) - rk(y))[0];
+    const first = (b.text.match(/^(.+?[\p{L})%])\.(?:\s|$)/u) || [])[1];
+    return first && !first.includes(',') && first.split(/\s+/).length <= 8 && /\p{L}{4}/u.test(first) ? first : null;
+  }
   function cleanOcr(text) {
-    let s = String(text || '').replace(/[­]/g, '').replace(/(\p{L})-\s*\n\s*(\p{Ll})/gu, '$1$2');
+    let s = joinHyphens(String(text || '').replace(/[­]/g, ''));
     s = s.replace(/(\d\s?)(?:[тm][дg]|мд)(?!\p{L})/gu, '$1mg');   // v2.33: the reader reads "mg" as "тд" / "тg" after a number
     s = LCDB.splitGlued(s);   // v2.33: "лактозамонохидрат" -> "лактоза монохидрат" (Cyrillic words the reader glued together)
     // Lists with dots between the names ("AQUA · GLYCERIN"): the reader turns the dots into - : » ° and so on.
@@ -4537,7 +4600,7 @@
     }
     s = s.replace(/\s*\n\s*/g, ' ').replace(/[|_]{1,}/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').trim();
     let heads = [...s.matchAll(HEAD_RE)];
-    if (!heads.length) return s;
+    if (!heads.length) return countryBlock(s) || s;
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
     // v2.24: several languages: the English block first, then the Cyrillic one (a block with fewer than 3 names does not win)
     if (heads.length > 1 && new Set(heads.map(h => headLang(h[1]))).size > 1) {
@@ -4558,7 +4621,7 @@
       const between = s.slice(start, h.index).replace(/[^\p{L}]/gu, '');
       if (between.length >= 15 && headLang(h[1]) !== first) { s = s.slice(0, h.index).trim(); break; }
     }
-    s = finishList(s);
+    s = finishList(s).replace(/\)\s+\d{1,2}[.,]?$/, ')');   // v2.76 (Sprite: "(Natriumcitrate) 4.")
     return joined ? s.slice(s.match(HEAD_RE)[0].length).trim() : s;
   }
 
@@ -4567,7 +4630,7 @@
     if (ocrBusy) return;
     ocrBusy = true;
     $('ocrRead').disabled = true;
-    const t0 = performance.now();
+    const t0 = performance.now(), gen = labelGen;
     ocrStatus(t('ocr.reading'), 'busy');
     try {
       if (findTask) await findTask;                        // the box may still move onto the list
@@ -4605,14 +4668,17 @@
           if (headOf(rb) || rb.conf > r.conf + 10) { r = rb; used = 'bul'; switched = true; }
         } catch (e) { /* the Bulgarian reader is not on the phone yet and no internet: keep the Latin text */ }
       }
+      if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: you left the label screen while it was read
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
       const fromList = listFromPieces(tsvPieces(r.tsv));
       let text = repairNames(cleanOcr(fromList || r.text));
       // The list was found when the read text has its heading (in the read box, or as "Zutaten:" in the text)
-      lastRead = { photo: true, list: !!fromList || new RegExp(HEAD_RE.source, 'iu').test(r.text), conf: Math.round(r.conf) };
+      const headed = !!fromList || new RegExp(HEAD_RE.source, 'iu').test(r.text);
+      const single = !headed && !!countryBlock(String(r.text || '').replace(/\s*\n\s*/g, ' '));   // v2.76: one-ingredient pack
+      lastRead = { photo: true, list: headed || single, single, conf: Math.round(r.conf) };
       const frame = { engine: r.engine, lang: used, switched, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
       if (collect) {                                                    // v2.17: one of several photos: keep the text, check later
-        collect.push({ text, conf: r.conf, list: lastRead.list, fr: frame });
+        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame });
         return;
       }
       if (!prevPart || !rep) rep = { frames: [], photos: [] };          // v2.21: the report keeps every photo of this product
@@ -5725,6 +5791,8 @@
       showPanel('checkPanel');
       renderCheck();
     } else if (st.view === 'label' || st.view === 'cam') {
+      // v2.76: phone Back while photos from the in-app camera are read: one more step, to the start screen (like ‹); the read is dropped
+      if (st.view === 'label' && (ocrBusy || partsBusy)) { try { history.back(); return; } catch (e) { /* stay */ } }
       showPanel('labelPanel');
       if (st.view === 'label' && camUiOn()) closeCam(true);
     } else if (st.view === 'scan') {                 // v2.60: Back from a screen opened from the camera: the camera again
@@ -6452,7 +6520,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
 
   init();
 })();

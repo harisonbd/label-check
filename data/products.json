@@ -1,6 +1,6 @@
 {
   "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from.",
-  "updated": "2026-11-30",
+  "updated": "2026-12-02",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
@@ -56,6 +56,28 @@
       "ingredients": "98% тиквено семе, 2% трапезна сол. Може да съдържа следи от зърнени култури, съдържащи глутен, лактоза, фъстъци, соя, лешници, орехи, кашу, пеканови ядки, бразилски орехи, шамфъстък, орехи макадамия и сусамово семе.",
       "note": "200 g, Lidl Bulgaria label",
       "added": "2026-11-30"
+    },
+    {
+      "id": "sprite-lemon-lime-1500-at",
+      "code": "5000112673517",
+      "name": "Sprite Lemon-Lime",
+      "brand": "Sprite",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Wasser, Zucker, Kohlensäure, Säuerungsmittel (Citronensäure, Weinsäure [L+]), natürliche Zitronen- und Limettenaromen, Säureregulator (Natriumcitrate).",
+      "note": "1.5 L bottle, Austrian label (Coca-Cola HBC Austria)",
+      "added": "2026-12-02"
+    },
+    {
+      "id": "spezi-zero-1500-at",
+      "code": "9015160001515",
+      "name": "Spezi Zero",
+      "brand": "Spezi",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid, 1,0% Zitronensaft aus Zitronensaftkonzentrat, natürliches Orangen-Aroma mit anderen natürlichen Aromen, Aroma: Koffein, Säureregulator Kaliumcitrate, Säuerungsmittel: Citronensäure, Phosphorsäure; Farbstoff Ammoniumsulfit-Zuckerkulör, Antioxidationsmittel Ascorbinsäure, Süßungsmittel: Acesulfam K, Cyclamat, Aspartam; Stabilisator Polyoxyethylensorbitantristearat. Enthält eine Phenylalaninquelle.",
+      "note": "1.5 L bottle, Austrian label (Almdudler); cola-mix orange lemonade with sweeteners",
+      "added": "2026-12-02"
     }
   ]
 }

@@ -901,7 +901,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .camlight[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .camlight[hidden], .camzoom[hidden] { display: none; }
 .camzoom { position: absolute; right: 12px; bottom: 34px; width: min(34%, 130px); margin: 0; accent-color: var(--accent); }
-#labelPanel.photomode .appbar { display: none; }
+/* v2.76: the Back bar stays on the photo screen (it was hidden: no way out while the label was read) */
 #labelPanel.photomode .cropwrap { margin: 6px 0 8px; }
 #labelPanel.photomode #oneNote { display: none; }
 #labelPanel.photomode .ocrstatus { margin: 6px 0; padding: 8px 12px; }
@@ -1055,6 +1055,8 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .hrow .dot { width: 10px; height: 10px; }
 .hrow .open { padding: 8px 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
 .hrow .open strong { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* v2.76 (review item 3, A): no name: the start of the list, grey italics */
+.hrow .open strong.noname, .srow .tx strong.noname { font-style: italic; font-weight: 600; color: var(--muted); }
 .hrow .sub { font-size: 0.78rem; }
 .hrow > .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #clearHistory { margin-top: 16px; }
@@ -1254,6 +1256,10 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 /* v2.39: "Приемам" on an orange name (only this product) + the accepted line with "Върни" */
 .qlist li.qacc-li { display: flex; align-items: center; gap: 8px; }
 .qlist li.qacc-li > .qrow { flex: 1; min-width: 0; }
+/* v2.76 (review item 1, A): a long name gets the full width; "OK for me" goes under the text */
+.qlist li.qacc-li.mlong { flex-wrap: wrap; gap: 0 8px; }
+.qlist li.qacc-li.mlong > .qrow { flex: 1 1 100%; }
+.qlist li.qacc-li.mlong > .qaccbtn { margin: -6px 0 12px 52px; }
 .qaccbtn { flex: none; font: inherit; font-size: 0.86rem; font-weight: 650; min-height: 40px; padding: 6px 12px; border-radius: 999px;
   border: 1px solid var(--orange); background: transparent; color: var(--ink); cursor: pointer; }
 .qaccbtn.undo { border-color: var(--line); color: var(--muted); }

@@ -429,6 +429,20 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(LCDB.splitIngredients('Rice flour, sugar. Gluten free.').join('|') === 'Rice flour|sugar', '"Gluten free." is a claim, no ingredient row (' + LCDB.splitIngredients('Rice flour, sugar. Gluten free.').join('|') + ')');
   }
 
+  {
+    console.log('\n30 v2.76: the aspartame warning "Enthält eine Phenylalaninquelle" is no ingredient row (Spezi Zero, 2 Dec)');
+    const sp = t => LCDB.splitIngredients(t).join('|');
+    const T = [
+      ['Zutaten: Wasser, Aspartam; Stabilisator E436. Enthält eine Phenylalaninquelle. Ohne Konservierungsmittel.', 'Wasser|Aspartam|Stabilisator E436'],
+      ['Ingredients: water, sweetener (aspartame), contains a source of phenylalanine, flavouring.', 'water|sweetener (aspartame)|flavouring'],
+      ['Състав: вода, подсладител аспартам. Съдържа източник на фенилаланин.', 'вода|подсладител аспартам'],
+      ['Összetevők: víz, aszpartám. Fenilalanin-forrást tartalmaz.', 'víz|aszpartám'],
+      ['Ingredients: L-Phenylalanine, L-Leucine, maltodextrin', 'L-Phenylalanine|L-Leucine|maltodextrin'],
+      ['Zutaten: Zucker, Aspartam, enthält eine Phenylalaninquelle', 'Zucker|Aspartam'],
+    ];
+    for (const [t, want] of T) ok(sp(t) === want, '"' + t.slice(0, 50) + '…" -> ' + sp(t) + (sp(t) === want ? '' : ' (want ' + want + ')'));
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
