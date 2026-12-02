@@ -2900,6 +2900,9 @@
   // usual cosmetic guess, so that short food lists ("Wasser, Meersalz") stay food.
   const INCI_MARK = /(?:^|[^\p{L}])(?:aqua|parfum|alcohol denat|paraffinum|dimethicone|cetearyl|laureth|peg-\d+|ci ?\d{5}|petrolatum|cocamidopropyl|butyrospermum)(?![\p{L}])/iu;
   function dbKind(kind, text) {
+    // v2.74: Open Beauty Facts also has washing-up liquids and detergents ("5-15 % anionische Tenside, Seife, Duftstoffe"):
+    // a list with the EU detergent words is checked as a household product (the words are known there, an EU cosmetics ban is orange)
+    if (kind === 'cosmetic' && window.LCDB) { try { const g = guessKind(text || ''); return g && g.kind === 'household' ? 'household' : kind; } catch (e) { return kind; } }
     if (kind !== 'food' || !INCI_MARK.test(text || '') || !window.LCDB) return kind;
     try { const g = guessKind(text); return g && g.kind === 'cosmetic' ? 'cosmetic' : kind; } catch (e) { return kind; }
   }

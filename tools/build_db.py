@@ -249,7 +249,21 @@ TRANS_FAT_TERMS = {'en': ['partially hydrogenated*', 'partly hydrogenated*'],
                    'sk': ['čiastočne hydrogenovan*', 'čiastočne stužen*'],
                    'sl': ['delno hidrogeniran*', 'delno hidrogenirane*']}
 # Label languages for additive and allergen names (the app screens stay EN / DE / BG).
-NAME_LANGS = ('en', 'de', 'bg', 'hu', 'cs', 'sk', 'sl', 'ro')   # v2.35: + Romanian (labels in RO)
+NAME_LANGS = ('en', 'de', 'bg', 'hu', 'cs', 'sk', 'sl', 'ro',   # v2.35: + Romanian (labels in RO)
+              'fr', 'it', 'es', 'nl', 'pl', 'hr', 'pt', 'sr', 'mk')   # v2.74: the label languages of names-food.json + NL, PT
+# v2.74: names in the Open Food Facts lists that mean something else on a label (measured on 31,660 pack products).
+# Allergens: Croatian "sir" / Swedish "ost" = cheese but also other words, Polish "ostra" = spicy (not oyster), "lactique" =
+# lactic acid (not milk), "choco" = chocolate (not cuttlefish), "grano saraceno" = buckwheat, "bleu" = blue (E133 "bleu brillant").
+ALLERGEN_SKIP = {'ost', 'ser', 'sir', 'voi', 'room', 'creme', 'crème', 'valle', 'ovo', 'tun', 'kala', 'polvo', 'raž', 'lactique', 'lactiques',
+                 'bleu', 'ostra', 'choco', 'grano', 'cereales', 'céréales', 'fruits secs', 'łuskane', 'lieu'}
+# Additives: a salt name alone is no additive ("Citrate", "Lactate" are often a mineral form: "magnésium citrate";
+# bare "Citrat" was E330 87 times in the sample, Open Food Facts agreed 4 times), Slovene "izvleček" = extract (not E306),
+# Romanian "țara de origine" is no tara gum, "cera" is any wax, "aromat karmelowy" is a flavour (not the colour E150a),
+# Italian "grassi saturi" is the saturated fat line of the nutrition table (not E570).
+ADDITIVE_SKIP = {'lactate', 'mleczan', 'citrate', 'citrat', 'zitrat', 'citrát', 'citraten', 'citrato', 'cytrynian', 'acetat', 'acetate',
+                 'gluconate', 'gluconato', 'tartrate', 'tartrat', 'tara', 'cera', 'izvleček',
+                 'liquorice', 'aromat karmelowy', 'karmelowy', 'karmelowe', 'mliječna kiselinska kultura',
+                 'grasso saturo', 'grassi saturi'}   # Italian "saturated fat" (nutrition table), no E570
 
 # ---------------------------------------------------------------- helpers
 def off_blocks(path):
@@ -488,12 +502,12 @@ for b in add_blocks:
             tgt = food_seen[base]
             for lang in NAME_LANGS:
                 tgt['n'].setdefault(lang, [])
-                tgt['n'][lang] += [n for n in b['names'].get(lang, [])[1:] if n not in tgt['n'][lang]]
+                tgt['n'][lang] += [n for n in b['names'].get(lang, [])[1:] if n not in tgt['n'][lang] and n.lower() not in ADDITIVE_SKIP]
             continue
         k = base
     if k in food_seen:
         continue
-    names = {lang: [n for n in b['names'].get(lang, []) if not re.match(r'^E\s?\d', n, re.I) and len(n) >= 2 and '\\' not in n]
+    names = {lang: [n for n in b['names'].get(lang, []) if not re.match(r'^E\s?\d', n, re.I) and len(n) >= 2 and '\\' not in n and n.lower() not in ADDITIVE_SKIP]
              for lang in NAME_LANGS}
     if not names.get('en'):
         other = [n for b2 in add_blocks if e_key(b2['names']['en'][0]) == k + 'a' for n in b2['names']['en'][1:2]]
@@ -543,6 +557,10 @@ for b in add_blocks:
     food_items.append(item); food_seen[k] = item
     stats['food.' + lv] += 1
 
+# v2.74: a variant without names in a language left an empty list there; the app then showed no name (E440a in German)
+for it in food_items:
+    it['n'] = {l: v for l, v in it['n'].items() if v}
+
 al_blocks = off_blocks(P('allergens.txt'))
 allergens = []
 for b in al_blocks:
@@ -550,7 +568,8 @@ for b in al_blocks:
     if not en: continue
     aid = re.sub(r'[^a-z0-9]+', '-', en[0].lower()).strip('-')
     if aid in EU14:
-        allergens.append({'id': aid, 'n': {l: b['names'].get(l, [])[:40] for l in NAME_LANGS if b['names'].get(l)}})
+        nm = {l: [n for n in b['names'].get(l, []) if n.lower() not in ALLERGEN_SKIP][:40] for l in NAME_LANGS}
+        allergens.append({'id': aid, 'n': {l: v for l, v in nm.items() if v}})
 assert len(allergens) == 14, 'expected 14 EU allergens, got %d' % len(allergens)
 
 # ---------------------------------------------------------------- meta
@@ -587,7 +606,7 @@ SOURCES = [
     {'id': 'ed', 'label': 'EU endocrine disruptor lists I–III (edlists.org, run by 6 EU national authorities)', 'url': 'https://edlists.org/the-ed-lists', 'fetched': fetched(EDJ)},
     {'id': 'iarc', 'label': 'IARC Monographs – list of classifications (WHO)', 'url': 'https://monographs.iarc.who.int/list-of-classifications/', 'fetched': (FETCHED.get('iarc') or '2026-10-20')[:10]},
     {'id': 'fad', 'label': 'EU food additives database (Food and Feed Information Portal)', 'url': 'https://ec.europa.eu/food/food-feed-portal/screen/food-additives/search', 'fetched': fetched(FAD)},
-    {'id': 'off', 'label': 'Open Food Facts taxonomies – additive names (EN/DE/BG), EFSA links, allergens', 'url': 'https://github.com/openfoodfacts/openfoodfacts-server/tree/main/taxonomies', 'fetched': (FETCHED.get('off') or '2026-10-20')[:10], 'licence': 'ODbL'},
+    {'id': 'off', 'label': 'Open Food Facts taxonomies – additive and allergen names in 17 label languages, EFSA links', 'url': 'https://github.com/openfoodfacts/openfoodfacts-server/tree/main/taxonomies', 'fetched': (FETCHED.get('off') or '2026-10-20')[:10], 'licence': 'ODbL'},
     {'id': 'eu14', 'label': 'EU food allergens – Regulation (EU) 1169/2011, Annex II', 'url': 'https://eur-lex.europa.eu/eli/reg/2011/1169/oj'},
 ]
 

@@ -368,6 +368,43 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(['B6', 'b12', 'D3', 'K2', 'Б6'].every(LCDB.knownFood) && !LCDB.knownFood('B4') && !LCDB.knownFood('K9'), '"B6", "B12", "D3", "K2" alone are vitamins; "B4" is not');
   }
 
+  console.log('\n28 v2.74: additive and allergen names in FR IT ES NL PL HR PT SR MK from the Open Food Facts lists, names that mean something else (1 Dec)');
+  {
+    const ids = r => r.res.additives.map(a => a.e).join(' ') + ' / ' + r.res.allergens.filter(a => !a.trace).map(a => a.id).join(' ');
+    const fr = food('Farine de froment, sucre, sirop de glucose, émulsifiant : lécithines de soja, acidifiant : acide citrique, conservateur : sorbate de potassium, dioxyde de soufre');
+    ok(fr.e('E330') && fr.e('E202') && fr.e('E220') && fr.al('gluten') && fr.al('soybeans') && fr.al('sulphur-dioxide-and-sulphites'), 'French list: citric acid, potassium sorbate, sulphur dioxide, wheat, soya (' + ids(fr) + ')');
+    const pl = food('Mąka pszenna, cukier, emulgator: lecytyny (z soi), regulator kwasowości: kwas cytrynowy, gorczyca, jaja, żelatyna wieprzowa');
+    ok(pl.e('E330') && pl.e('E322') && pl.al('soybeans') && pl.al('mustard') && pl.al('eggs'), 'Polish list: "z soi", "gorczyca", "jaja" (' + ids(pl) + ')');
+    const hr = food('Pšenično brašno, ječmeni slad, sojino brašno, konzervans: kalijev sorbat, sumporni dioksid, sjemenke gorušice');
+    ok(hr.e('E202') && hr.al('gluten') && hr.al('soybeans') && hr.al('mustard') && hr.al('sulphur-dioxide-and-sulphites'), 'Croatian list: barley malt, soya flour, mustard seeds (' + ids(hr) + ')');
+    const sr = food('Pirinač, mononatrijum glutaminat, natrijum hidrogenkarbonat, kalijum sorbat, seme susama, žumance');
+    ok(sr.e('E621') && sr.e('E500') && sr.e('E202') && sr.al('sesame-seeds') && sr.al('eggs'), 'Serbian (Latin) list: MSG, baking soda, sesame, egg yolk (' + ids(sr) + ')');
+    const it = food('Farina di frumento, zucchero, colorante: caramello semplice, acido ascorbico, glutine di frumento, nocciole');
+    ok(it.e('E150A') && it.e('E300') && it.al('gluten') && it.al('nuts'), 'Italian list (' + ids(it) + ')');
+    // names in the Open Food Facts lists that mean something else on a label (ALLERGEN_SKIP / ADDITIVE_SKIP in tools/build_db.py)
+    const neg = [
+      ['Papryka ostra, sól, cukier', r => !r.al('molluscs'), 'Polish "ostra" (spicy) is no oyster'],
+      ['Acide lactique, sucre, sel', r => !r.al('milk') && r.e('E270'), '"acide lactique" is lactic acid (E270), not milk'],
+      ['Grano saraceno, riso, mais', r => !r.al('gluten'), '"grano saraceno" (buckwheat) is no gluten'],
+      ['Ulei de floarea-soarelui, sare. Țara de origine: UE', r => !r.e('E417'), 'Romanian "țara de origine" is no tara gum (E417)'],
+      ['Choco chips (sugar, cocoa butter), salt', r => !r.al('molluscs'), '"choco" is chocolate, not cuttlefish'],
+      ['Grassi 12 g, di cui grassi saturi 3 g', r => !r.e('E570'), 'Italian "grassi saturi" (nutrition table) is no E570'],
+      ['Citrate de magnésium, citrate de zinc', r => !r.e('E330'), '"citrate" alone is no citric acid (E330)'],
+      ['Aromat karmelowy, cukier', r => !r.e('E150A') && !r.e('E150'), '"aromat karmelowy" is a flavour, not the colour E150a'],
+      ['Bleu brillant FCF, sucre', r => !r.al('milk') && r.e('E133'), '"bleu brillant" is the colour E133, not blue cheese'],
+      ['Crème de cacao, sucre', r => !r.al('milk'), '"crème" alone is not milk'],
+      ['Magnesium, Citrat, Zink', r => !r.e('E330'), 'German "Citrat" alone is no citric acid'],
+      ['Rožmarinov izvleček, sol', r => !r.e('E306'), 'Slovene "izvleček" (extract) is no E306']
+    ];
+    for (const [label, test, msg] of neg) { const r = food(label); ok(test(r), msg + ' (' + ids(r) + ')'); }
+    ok(LCDB.addName('e330', 'fr') === 'Acide citrique' && LCDB.addName('e330', 'en') === 'Citric acid', 'the app-language name stays first (' + LCDB.addName('e330', 'fr') + ')');
+    const sw = t => { const s = LCDB.suggestCosmetic(t); return s ? s.inci + ' ' + s.d : '-'; };
+    ok(sw('Famesol') === 'FARNESOL 1' && sw('Camosine') === 'CARNOSINE 1' && sw('Hydrolyzed Com Protein') === 'HYDROLYZED CORN PROTEIN 1',
+      '"rn" read as "m" is a one-letter fix (' + [sw('Famesol'), sw('Camosine'), sw('Hydrolyzed Com Protein')].join(', ') + ')');
+    const nm = (t, l) => (LCDB.checkFood(t, l).additives[0] || {}).name;
+    ok(nm('E440a', 'de') && nm('E342', 'bg') && nm('E1100', 'bg'), 'every additive row has a name (E440a in German was empty: ' + nm('E440a', 'de') + ')');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

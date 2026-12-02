@@ -37,94 +37,56 @@
   // v2.67 (user OK 30 Nov): names the data missed. Cheese, cream and fish names need no "milk"/"fish" word on an EU label,
   // and products in Austria often carry FR / IT / ES / NL / PL / HR / Nordic text. Short words that mean something else in
   // another language (ost, ser, sir, voi, room, creme, ovo, tun) are left out on purpose.
+  // v2.74: the data now has the Open Food Facts allergen names in FR IT ES NL PL HR PT SR MK (tools/build_db.py, with its
+  // ALLERGEN_SKIP list); the names it already has were taken out here. What is left: cheese names, Nordic, words OFF lacks.
   const MORE_ALLERGEN_NAMES = {
-    milk: ['mozzarella', 'ricotta', 'mascarpone', 'parmesan', 'parmigiano', 'pecorino', 'feta', 'gouda', 'emmental', 'brie', 'halloumi', 'paneer',
-      'ghee', 'kefir', 'quark', 'curd', 'casein', 'caseinate', 'caseinates', 'sodium caseinate', 'skyr', 'schlagobers', 'obers', 'kaffeeobers', 'jogurt', 'schmand',
-      'lait', 'laits', 'beurre', 'fromage', 'fromages', 'lactosérum', 'petit-lait', 'babeurre', 'caséine', 'caséinate', 'caséinates', 'yaourt', 'yoghourt',
-      'crème fraîche', 'crème fraiche', 'crème liquide', 'crème entière', 'crème légère', 'matière grasse lactique',
-      'latte', 'burro', 'panna', 'formaggio', 'formaggi', 'lattosio', 'caseina', 'caseinato', 'siero di latte',
-      'leche', 'mantequilla', 'queso', 'quesos', 'lactosa', 'yogur', 'caseinato', 'lácteo', 'lácteos',
-      'melk', 'boter', 'roomboter', 'slagroom', 'zure room', 'kaas', 'wei', 'weipoeder', 'weiproduct', 'weiproducten',
-      'mleko', 'mleka', 'mlekiem', 'masło', 'śmietana', 'śmietanka', 'serwatka', 'serwatki', 'laktoza', 'laktozy', 'kazeina', 'kazeinian',
-      'mlijeko', 'mlijeka', 'mliječni', 'mliječna', 'mliječne', 'maslac', 'vrhnje', 'sirutka', 'sirutke', 'kazein',
-      'mjölk', 'mjölkpulver', 'skummjölkspulver', 'grädde', 'smör', 'vassle', 'vasslepulver', 'laktos',
-      'mælk', 'mælkepulver', 'skummetmælkspulver', 'fløde', 'vallepulver', 'melkepulver', 'fløte', 'myse', 'mysepulver', 'smør',
-      'maito', 'maitojauhe', 'kerma', 'juusto', 'herajauhe', 'laktoosi', 'leite', 'manteiga', 'natas', 'queijo'],
-    eggs: ['œuf', 'œufs', 'jaune d\'œuf', 'blanc d\'œuf', 'ovoproduits', 'uovo', 'uova', 'tuorlo', 'albume', 'huevo', 'huevos', 'yema',
-      'eieren', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'jaja', 'jajka', 'jajko', 'jaj', 'żółtko', 'jaje', 'jajima',
-      'ägg', 'äggula', 'äggvita', 'æg', 'æggeblomme', 'æggehvide', 'eggeplomme', 'eggehvite', 'kananmuna'],
-    gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
-      'blé', 'farine de blé', 'seigle', 'orge', 'avoine', 'épeautre', 'frumento', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'farro', 'orzo',
-      'segale', 'avena', 'trigo', 'cebada', 'centeno', 'espelta', 'tarwe', 'rogge', 'gerst', 'haver', 'pszenica', 'żyto', 'żytnia', 'żytni', 'jęczmień', 'owies',
-      'orkisz', 'pšenica', 'ječam', 'zob', 'vete', 'vetemjöl', 'vetegluten', 'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre',
-      'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
-    nuts: ['almond', 'hazelnut', 'walnut', 'pecans', 'pistachios', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts',
-      'noisette', 'noisettes', 'amande', 'amandes', 'noix', 'noix de cajou', 'pistache', 'pistaches', 'fruits à coque',
-      'nocciola', 'nocciole', 'mandorla', 'mandorle', 'noce', 'noci', 'pistacchio', 'pistacchi', 'anacardi', 'frutta a guscio',
-      'avellana', 'avellanas', 'almendra', 'almendras', 'nuez', 'nueces', 'pistacho', 'pistachos', 'anacardo', 'anacardos', 'frutos de cáscara',
-      'hazelnoot', 'hazelnoten', 'amandel', 'amandelen', 'walnoot', 'walnoten', 'cashewnoot', 'cashewnoten', 'pecannoot', 'pecannoten', 'noten',
-      'orzechy', 'orzech', 'orzechów', 'migdały', 'migdał', 'migdałów', 'pistacje', 'nerkowca', 'lješnjak', 'lješnjaci', 'badem', 'bademi', 'orah', 'orasi',
-      'hasselnöt', 'hasselnötter', 'mandel', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
-    peanuts: ['arachide', 'arachides', 'arachidi', 'cacahuète', 'cacahuètes', 'cacahouète', 'cacahuete', 'cacahuetes', 'maní', 'cacahuate', 'pinda', 'pinda\'s',
-      'pindakaas', 'orzeszki ziemne', 'orzeszków ziemnych', 'kikiriki', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä', 'amendoim'],
-    soybeans: ['sojowa', 'sojowy', 'sojowej', 'sojowe', 'soija', 'soijalesitiini'],
-    fish: ['anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats',
-      'poisson', 'poissons', 'saumon', 'thon', 'cabillaud', 'anchois', 'maquereau', 'hareng', 'truite', 'colin', 'merlu',
-      'pesce', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici', 'sgombro', 'aringa', 'trota',
-      'pescado', 'atún', 'bacalao', 'anchoa', 'anchoas', 'sardina', 'sardinas', 'caballa', 'arenque', 'trucha', 'merluza',
-      'vis', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis', 'makreel', 'haring', 'forel',
-      'ryba', 'ryby', 'ryb', 'rybny', 'rybne', 'łosoś', 'tuńczyk', 'dorsz', 'śledź', 'makrela', 'pstrąg', 'sardynki', 'riba', 'ribe', 'riblji', 'losos',
-      'bakalar', 'inćuni', 'srdela', 'srdele', 'skuša', 'haringa', 'pastrva',
-      'fisk', 'lax', 'tonfisk', 'torsk', 'sill', 'makrill', 'sild', 'laks', 'makrel', 'ansjos', 'lohi', 'tonnikala', 'turska', 'silli', 'silakka',
-      'peixe', 'salmão', 'atum', 'bacalhau', 'anchova', 'sardinha'],
-    crustaceans: ['prawns', 'shrimps', 'scampi', 'krill', 'langoustine', 'langoustines', 'crevette', 'crevettes', 'crabe', 'homard', 'écrevisse', 'crustacés',
-      'gamberi', 'gamberetti', 'granchio', 'aragosta', 'crostacei', 'gambas', 'langostinos', 'camarones', 'cangrejo', 'langosta', 'crustáceos',
-      'garnalen', 'garnaal', 'krab', 'kreeft', 'schaaldieren', 'krewetki', 'skorupiaki', 'homar', 'škampi', 'rakovi', 'kozice',
-      'räkor', 'kräftdjur', 'krabba', 'rejer', 'reker', 'katkarapu', 'katkaravut', 'äyriäiset', 'camarão', 'lagosta'],
-    molluscs: ['moules', 'huîtres', 'calamar', 'calamars', 'seiche', 'poulpe', 'escargot', 'escargots', 'mollusques',
-      'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'molluschi', 'mejillones', 'almejas', 'ostras', 'calamares', 'sepia', 'pulpo', 'moluscos',
-      'mosselen', 'oesters', 'inktvis', 'weekdieren', 'małże', 'mięczaki', 'ostrygi', 'kalmary', 'dagnje', 'kamenice', 'lignje', 'hobotnica', 'školjke', 'mekušci',
-      'musslor', 'ostron', 'bläckfisk', 'blötdjur', 'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset', 'lula'],   // not 'polvo' (Spanish 'en polvo' = powder)
-    celery: ['céleri', 'sedano', 'apio', 'selderij', 'selder', 'knolselderij', 'seler', 'selera', 'celer', 'selleri', 'aipo'],
-    mustard: ['moutarde', 'senape', 'mostaza', 'mosterd', 'gorczyca', 'gorczycy', 'musztarda', 'gorušica', 'senap', 'sennep', 'sinappi', 'mostarda'],
-    'sesame-seeds': ['sesamo', 'sésamo', 'sezam', 'sezamowe', 'sezamu', 'seesami', 'tahini', 'tahin', 'tahina'],
-    lupin: ['lupino', 'lupini', 'altramuz', 'altramuces', 'łubin', 'lupina', 'lupiini', 'tremoço'],
-    'sulphur-dioxide-and-sulphites': ['anhydride sulfureux', 'anidride solforosa', 'dióxido de azufre', 'zwaveldioxide', 'siarczyny', 'dwutlenek siarki',
-      'sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi', 'dióxido de enxofre']
+    milk: ['parmigiano', 'pecorino', 'feta', 'brie', 'halloumi', 'paneer', 'ghee', 'kefir', 'quark', 'curd', 'casein', 'caseinates', 'sodium caseinate',
+      'skyr', 'schlagobers', 'obers', 'kaffeeobers', 'schmand', 'laits', 'fromages', 'caséinates', 'yoghourt', 'crème liquide', 'crème entière',
+      'crème légère', 'matière grasse lactique', 'burro', 'formaggio', 'formaggi', 'caseina', 'caseinato', 'siero di latte', 'yogur', 'caseinato',
+      'roomboter', 'slagroom', 'zure room', 'wei', 'weipoeder', 'weiproduct', 'weiproducten', 'mlekiem', 'serwatki', 'kazeina', 'kazeinian',
+      'mliječni', 'sirutke', 'kazein', 'mjölk', 'mjölkpulver', 'skummjölkspulver', 'grädde', 'smör', 'vassle', 'vasslepulver', 'laktos', 'mælk',
+      'mælkepulver', 'skummetmælkspulver', 'fløde', 'vallepulver', 'melkepulver', 'fløte', 'myse', 'mysepulver', 'smør', 'maito', 'maitojauhe',
+      'kerma', 'juusto', 'herajauhe', 'laktoosi'],
+    eggs: ['ovoproduits', 'tuorlo', 'albume', 'yema', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'żółtko', 'jajima', 'ägg', 'äggula', 'äggvita', 'æg',
+      'æggeblomme', 'æggehvide', 'eggeplomme', 'eggehvite', 'kananmuna'],
+    gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
+      'avoine', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'avena', 'zob', 'vete', 'vetemjöl', 'vetegluten',
+      'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre', 'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
+    nuts: ['almond', 'hazelnut', 'walnut', 'pecans', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts', 'noisette', 'amande', 'nocciola',
+      'mandorla', 'noce', 'pistacchio', 'anacardi', 'avellana', 'almendra', 'anacardo', 'orzech', 'orzechów', 'nerkowca', 'hasselnöt',
+      'hasselnötter', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
+    peanuts: ['maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
+    soybeans: ['sojowej', 'soija', 'soijalesitiini'],
+    fish: ['anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
+      'sgombro', 'aringa', 'trota', 'bacalao', 'anchoas', 'caballa', 'arenque', 'trucha', 'merluza', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis',
+      'makreel', 'haring', 'forel', 'tuńczyk', 'dorsz', 'pstrąg', 'sardynki', 'riblji', 'bakalar', 'inćuni', 'srdela', 'srdele', 'haringa',
+      'pastrva', 'fisk', 'lax', 'tonfisk', 'torsk', 'sill', 'makrill', 'sild', 'laks', 'makrel', 'ansjos', 'lohi', 'tonnikala', 'turska', 'silli',
+      'silakka', 'anchova'],
+    crustaceans: ['prawns', 'shrimps', 'scampi', 'krill', 'langoustines', 'gamberi', 'gamberetti', 'granchio', 'aragosta', 'langostinos', 'camarones',
+      'garnalen', 'garnaal', 'krab', 'kreeft', 'krewetki', 'škampi', 'rakovi', 'kozice', 'räkor', 'kräftdjur', 'krabba', 'rejer', 'reker',
+      'katkarapu', 'katkaravut', 'äyriäiset'],
+    molluscs: ['calamars', 'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'calamares', 'pulpo', 'mosselen', 'oesters', 'inktvis', 'małże',
+      'ostrygi', 'kalmary', 'dagnje', 'kamenice', 'lignje', 'hobotnica', 'školjke', 'mekušci', 'musslor', 'ostron', 'bläckfisk', 'blötdjur',
+      'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset'],
+    celery: ['selder', 'knolselderij', 'selleri'],
+    mustard: ['musztarda', 'gorušica', 'senap', 'sennep', 'sinappi'],
+    'sesame-seeds': ['seesami', 'tahini', 'tahin', 'tahina'],
+    lupin: ['lupino', 'lupiini'],
+    'sulphur-dioxide-and-sulphites': ['sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi']
   };
   // v2.67: æ ø œ are no accent marks: "mælk" -> "maelk", "smør" -> "smor", "œuf" -> "oeuf" (before norm, allergen check only)
   const lig = t => String(t || '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae').replace(/Æ/g, 'AE').replace(/[øØ]/g, 'o').replace(/ł/g, 'l').replace(/Ł/g, 'L');
-  // Additive names seen on real labels but missing in the data (move into build_db.py later).
+  // Additive names seen on real labels but missing in the data. v2.74: the data now has the Open Food Facts additive names
+  // in FR IT ES NL PL HR PT SR MK (tools/build_db.py); only names that the Open Food Facts lists do not have are left here.
   const EXTRA_ADDITIVE_NAMES = {
     e464: { bg: ['хипромелоза'] }, e551: { bg: ['силиконов диоксид', 'силициев двуокис'] },
-    // e322, e290, e410 (HU / DE names): with the v2.69 languages below
-    // v2.67: the data has "Paprikaextrakt (Capsanthin und Capsorubin)", "Kalumlactat" (typo) and plural forms only
-    e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] }, e331: { de: ['natriumcitrat', 'natriumcitrate'], bg: ['натриев цитрат', 'тринатриев цитрат'] },
-    e341: { de: ['calciumphosphat', 'calciumorthophosphat', 'calciumorthophosphate'] }, e343: { de: ['magnesiumorthophosphat'] },
-    // v2.69 (user 30 Nov, Tuc Cheese with a French list): common additives in FR / IT / ES / NL / PL / HR / PT (the data has EN DE BG HU CS SK SL RO)
-    e330: { fr: ['acide citrique'], it: ['acido citrico'], es: ['ácido cítrico'], nl: ['citroenzuur'], pl: ['kwas cytrynowy'], hr: ['limunska kiselina'], pt: ['ácido cítrico'] },
-    e300: { fr: ['acide ascorbique'], it: ['acido ascorbico'], es: ['ácido ascórbico'], nl: ['ascorbinezuur'], pl: ['kwas askorbinowy'], hr: ['askorbinska kiselina'] },
-    e270: { fr: ['acide lactique'], it: ['acido lattico'], es: ['ácido láctico'], nl: ['melkzuur'], pl: ['kwas mlekowy'], hr: ['mliječna kiselina'] },
-    e296: { fr: ['acide malique'], it: ['acido malico'], es: ['ácido málico'], nl: ['appelzuur'], pl: ['kwas jabłkowy'] },
-    e327: { fr: ['lactate de calcium'], it: ['lattato di calcio'], es: ['lactato cálcico', 'lactato de calcio'], nl: ['calciumlactaat'], pl: ['mleczan wapnia'] },
-    e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'], fr: ['lécithine', 'lécithines', 'lécithine de soja', 'lécithines de soja', 'lécithine de tournesol'], it: ['lecitina', 'lecitine', 'lecitina di soia', 'lecitina di girasole'],
-      es: ['lecitina', 'lecitinas', 'lecitina de soja', 'lecitina de girasol'], nl: ['lecithine', 'sojalecithine', 'zonnebloemlecithine'], pl: ['lecytyna', 'lecytyny', 'lecytyna sojowa', 'lecytyna słonecznikowa'], hr: ['lecitin', 'lecitini', 'sojin lecitin'] },
-    e415: { fr: ['gomme xanthane'], it: ['gomma di xantano', 'gomma xantana'], es: ['goma xantana', 'goma xantano'], nl: ['xanthaangom'], pl: ['guma ksantanowa'], hr: ['ksantan guma', 'ksantan'] },
-    e412: { fr: ['gomme de guar', 'gomme guar'], it: ['gomma di guar', 'farina di semi di guar'], es: ['goma guar', 'goma de guar'], nl: ['guargom'], pl: ['guma guar'], hr: ['guar guma'] },
-    e410: { de: ['johannisbrotkernmehl'], fr: ['farine de graines de caroube', 'gomme de caroube'], it: ['farina di semi di carrube'], es: ['goma garrofín', 'goma de algarrobo'], nl: ['johannesbroodpitmeel'], pl: ['mączka chleba świętojańskiego'] },
-    e414: { fr: ['gomme arabique'], it: ['gomma arabica'], es: ['goma arábiga'], nl: ['arabische gom'], pl: ['guma arabska'], hr: ['arapska guma'] },
-    e440: { fr: ['pectine', 'pectines'], it: ['pectina', 'pectine'], es: ['pectina', 'pectinas'], nl: ['pectine'], pl: ['pektyna', 'pektyny'], hr: ['pektin', 'pektini'] },
-    e407: { fr: ['carraghénanes', 'carraghénane'], it: ['carragenina'], es: ['carragenanos', 'carragenina'], nl: ['carrageen'], pl: ['karagen'], hr: ['karagenan'] },
-    e202: { fr: ['sorbate de potassium'], it: ['sorbato di potassio'], es: ['sorbato potásico', 'sorbato de potasio'], nl: ['kaliumsorbaat'], pl: ['sorbinian potasu'], hr: ['kalijev sorbat'] },
-    e211: { fr: ['benzoate de sodium'], it: ['benzoato di sodio'], es: ['benzoato sódico', 'benzoato de sodio'], nl: ['natriumbenzoaat'], pl: ['benzoesan sodu'], hr: ['natrijev benzoat'] },
-    e471: { fr: ["mono- et diglycérides d'acides gras"], it: ['mono- e digliceridi degli acidi grassi'], es: ['mono- y diglicéridos de ácidos grasos'], nl: ['mono- en diglyceriden van vetzuren'], pl: ['mono- i diglicerydy kwasów tłuszczowych'] },
-    e500: { fr: ['carbonate de sodium', 'carbonates de sodium', 'bicarbonate de sodium', 'carbonate acide de sodium'], it: ['carbonato di sodio', 'carbonati di sodio', 'bicarbonato di sodio', 'carbonato acido di sodio'],
-      es: ['bicarbonato sódico', 'bicarbonato de sodio', 'carbonato sódico', 'carbonatos de sodio'], nl: ['natriumcarbonaat', 'natriumwaterstofcarbonaat'], pl: ['węglany sodu', 'wodorowęglan sodu'], hr: ['natrijevi karbonati'] },
-    e503: { fr: ["carbonates d'ammonium", "carbonate acide d'ammonium"], it: ['carbonati di ammonio', 'carbonato acido di ammonio'], es: ['bicarbonato amónico', 'carbonatos de amonio'], nl: ['ammoniumcarbonaat'], pl: ['węglany amonu'], hr: ['amonijevi karbonati'] },
-    e338: { fr: ['acide phosphorique'], it: ['acido fosforico'], es: ['ácido fosfórico'], nl: ['fosforzuur'], pl: ['kwas fosforowy'], hr: ['fosforna kiselina'] },
-    e290: { de: ['kohlensäure'], fr: ['dioxyde de carbone'], it: ['anidride carbonica'], es: ['dióxido de carbono', 'anhídrido carbónico'], nl: ['koolzuur', 'koolstofdioxide'], pl: ['dwutlenek węgla'], hr: ['ugljični dioksid'] },
-    e621: { fr: ['glutamate monosodique'], it: ['glutammato monosodico'], es: ['glutamato monosódico'], nl: ['mononatriumglutamaat'], pl: ['glutaminian sodu', 'glutaminian monosodowy'], hr: ['mononatrijev glutamat'] },
-    e223: { fr: ['disulfite de sodium', 'métabisulfite de sodium'], it: ['metabisolfito di sodio'], es: ['metabisulfito sódico', 'disulfito sódico'], nl: ['natriummetabisulfiet', 'natriumdisulfiet'], pl: ['pirosiarczyn sodu'], hr: ['natrijev metabisulfit'] }
+    e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] },
+    e331: { de: ['natriumcitrat'], bg: ['натриев цитрат'] }, e341: { de: ['calciumphosphat', 'calciumorthophosphat'] },
+    e343: { de: ['magnesiumorthophosphat'] },
+    e322: { hu: ['szójalecitin', 'napraforgó-lecitin'], de: ['sojalecithin', 'sojalecithine', 'sonnenblumenlecithin', 'sonnenblumenlecithine', 'rapslecithin', 'rapslecithine'], fr: ['lécithine de soja', 'lécithines de soja', 'lécithine de tournesol'], it: ['lecitina di soia', 'lecitina di girasole'], es: ['lecitina de soja', 'lecitina de girasol'], nl: ['sojalecithine', 'zonnebloemlecithine'], pl: ['lecytyna sojowa', 'lecytyna słonecznikowa'], hr: ['sojin lecitin'] },
+    e415: { it: ['gomma xantana'], es: ['goma xantano'] },
+    e410: { de: ['johannisbrotkernmehl'], fr: ['farine de graines de caroube'], it: ['farina di semi di carrube'], nl: ['johannesbroodpitmeel'], pl: ['mączka chleba świętojańskiego'] },
+    e414: { hr: ['arapska guma'] }, e290: { de: ['kohlensäure'], nl: ['koolzuur'] }
   };
   // German compound words (v2.9): "Hartweizengrieß", "Vollmilchpulver", "Haselnusskerne" hold an allergen word inside.
   // [stem, words to skip (regex), mode]: 'in' = anywhere in a longer word (default), 'start' = word starts with it,
@@ -857,6 +819,14 @@
     const from = String(seg || '').replace(/\s*[\[(].*$/, '').replace(/[\s*°¹²³†‡.:]+$/, '').replace(/^[\s*°.:\-–]+/, '');
     const k = key(from);
     if (k.length < 6 || /[а-я]/.test(k) || cosIndex.has(k)) return null;
+    // v2.74: "rn" read as "m" (photo reader, some database lists): "Famesol", "Camosine", "Hydrolyzed Com Protein".
+    // One swap that gives exactly one known name counts as a one-letter fix.
+    const swaps = new Set();
+    for (let i = 0; i < k.length; i++) {
+      const v = k[i] === 'm' ? k.slice(0, i) + 'rn' + k.slice(i + 1) : k.startsWith('rn', i) ? k.slice(0, i) + 'm' + k.slice(i + 2) : null;
+      if (v && cosIndex.has(v)) swaps.add(cosIndex.get(v));
+    }
+    if (swaps.size === 1) { const it = [...swaps][0]; return { from, to: it[0], inci: it[0], d: 1 }; }
     ensureFuzzy();
     const max = k.length <= 8 ? 1 : Math.max(2, Math.floor(k.length * 0.25));
     const tries = [k];

@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.73' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.74' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1095,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v91')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v92')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1701,16 +1701,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v91'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v92'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v91' not in keys: break
+        if 'label-check-v92' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v91' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v92' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3301,6 +3301,32 @@ with sync_playwright() as p:
         "Cassia-Zimt", "Roter Reis", "vollständig gehärtetes Palmfett", "Aloe vera Gel", "Rhabarber"].map(s => LCDB.checkAnnex3(s, true).map(x => x.id).join('+'))''')
     ok(hits == ['ephedra', 'yohimbe', 'had', 'ryr', 'hadplants', '', '', '', '', ''], 'v2.72: Annex III names found; cinnamon, red rice, fully hardened fat, aloe vera gel, rhubarb not (%s)' % hits)
     ok(pg.evaluate("LCDB.checkAnnex3('Green tea extract', false).length") == 0, 'v2.72: green tea extract outside a supplement: no row')
+    ctx.close()
+
+    # ---------- v2.74 (user 1 Dec, "1 and 2"): names in 17 label languages, detergents in Open Beauty Facts ----------
+    print('\nv2.74: French list from Open Food Facts, a detergent in Open Beauty Facts')
+    P74 = {'9001234599201': {'product_name': 'Biscuits', 'brands': 'Example', 'ingredients_text': 'Farine de blé, sucre, huile de tournesol, émulsifiant : lécithines de soja, acidifiant : acide citrique, sel'}}
+    C74 = {'9001234599202': {'product_name': 'Spülmittel', 'brands': 'Example', 'ingredients_text': '5-15 % anionische Tenside, <5 % nichtionische Tenside, Seife, Duftstoffe, Limonene, Benzisothiazolinone'}}
+    def r74(route):
+        u = route.request.url
+        for c, pr in (P74 if 'openfoodfacts' in u else C74).items():
+            if c in u: route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': pr})); return
+        fake_api(route)
+    ctx, pg = new_page(b, base, 'en-GB', dark=True)
+    ctx.route('https://world.openfoodfacts.org/**', r74); ctx.route('https://world.openbeautyfacts.org/**', r74)
+    type_code(pg, '9001234599201'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
+    if pg.locator('#groups .grp.g-green .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-green .grp-head')
+    g = pg.inner_text('#groups')
+    es = pg.evaluate("LC.state.current.a.rows.flatMap(r => (r.additives || []).map(a => a.e))")
+    ok(word(pg) != 'Incomplete result' and 'E330' in es and 'E322' in es, 'v2.74: a French list: "acide citrique" = E330, "lécithines de soja" = E322, not Incomplete (%s / %s)' % (word(pg), es))
+    pg.screenshot(path=os.path.join(SHOTS, 'v274-french.png'))
+    pg.click('#resBack'); pg.wait_for_timeout(300)
+    type_code(pg, '9001234599202'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
+    if pg.locator('#groups .grp.g-green .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-green .grp-head')
+    g = pg.inner_text('#groups')
+    ok(pg.evaluate("LC.state.current.p.kind") == 'household' and word(pg) != 'Incomplete result' and 'Anionic surfactants' in g,
+       'v2.74: washing-up liquid from Open Beauty Facts is checked as a household product (%s, %s / %s)' % (pg.evaluate("LC.state.current.p.kind"), word(pg), g.replace('\n', ' ')[:160]))
+    pg.screenshot(path=os.path.join(SHOTS, 'v274-detergent.png'))
     ctx.close()
     b.close()
 srv.shutdown()
