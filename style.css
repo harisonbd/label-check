@@ -1610,3 +1610,16 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 #scanner.fit .recent { margin-top: 10px; }
 #scanner.fit .checking { margin-top: 10px; }
 #scanner.fit2 #recentList > li:nth-child(n+3) { display: none; }
+
+/* v2.81 (user 3 Dec: "I don't see a way where I can press and see which was the unrecognised item"): "N not recognised" is a
+   button that opens Ingredients at that name; the strip in Ingredients is striped there too, like the count bar */
+.qmiss .qmissbtn { font: inherit; color: inherit; background: none; border: 0; padding: 6px 10px; min-height: 40px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; border-radius: 10px; }
+.qmiss .qmissbtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.strip button.unk, .strip button.unk.g-green, .strip button.unk.g-info { background: repeating-linear-gradient(135deg, var(--orange) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--orange); }
+
+/* v2.81 (user 3 Dec, mockup "B · text up to 24px · inside 10px · icon 48px · centre on · middle on"): icon and text in the
+   middle of each start tile; fitStart() makes the text smaller only when a name does not fit (--tile-fs) */
+.startcards .scard, .startcards .scard.primary, #scanner.fit .startcards .scard { align-items: center; justify-content: center; text-align: center; padding: 10px; gap: 8px; }
+.startcards .scard svg, .startcards .scard.primary svg, #scanner.fit .startcards .scard svg, #scanner.fit .startcards .scard.primary svg { width: 48px; height: 48px; flex: none; }
+.startcards .scard strong, .startcards .scard.primary strong { font-size: var(--tile-fs, 24px); line-height: 1.15; }

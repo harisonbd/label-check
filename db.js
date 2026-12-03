@@ -157,7 +157,7 @@
   const allergenText = raw => ' ' + String(raw || '').split(/[,;:()[\]{}]/).map(p => plantOnly(' ' + norm(lig(p)) + ' ')).join('|') + ' ';
   // v2.75: "free from" words in the label languages (after norm: no accents, lower case). Before the allergen word:
   // "senza glutine", "ne contient pas de lait", "nie zawiera mleka"; after it: "gluten free", "gluten frei", "gluten mentes".
-  const NEG_BEFORE = new RegExp('(?:^| )(?:senza|sans|sin|sem|bez|brez|без|ohne|without|zonder|fara|no|free from|frei von|does not contain|' +
+  const NEG_BEFORE = new RegExp('(?:^| )(?:senza|sans|sin|sem|bez|brez|без|ohne|without|zonder|fara|no|free from|frei von|does not contain|not manufactured with|manufactured without|made without|' +
     'do not contain|contains no|non contiene|no contiene|nao contem|ne contient pas(?: de| d)?|nie zawiera|ne sadrzi|не съдържа|не садржи|' +
     'не содржи|nu contine|neobsahuje|ne vsebuje|bevat geen|enthalt keine?n?) (?=[^ |])', 'g');
   const NEG_AFTER = /^ (?:free|frei|vrij|mentes|nem tartalmaz)(?= )/;
@@ -322,8 +322,8 @@
   // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
   // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
-  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
-  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
+  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|brown|golden|black|white|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
+  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|brown|black|white|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
   const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
     'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
   function knownCore(base) {
@@ -346,7 +346,7 @@
   // v2.47: "free from" claims are no ingredients ("Fără parfum, parabeni și coloranți.", "Ohne Parfum", "parfümfrei", "fragrance-free").
   // The claim runs to the end of its sentence. Before, "parfum" in such a claim counted as fragrance.
   // v2.75: + the "does not contain" sentences ("Non contiene latte.", "Ne sadrži gluten.", "Nie zawiera mleka.", "Не съдържа глутен.")
-  const CLAIM_RE = /(^|[.;,]\s*)(?:fără|fara|ohne|frei\s+von|без|bez|senza|sans|sin|free\s+from|without|no\s+added|non\s+contiene|no\s+contiene|n[ãa]o\s+cont[ée]m|ne\s+contient\s+pas|nie\s+zawiera|ne\s+sadr[žz]i|не\s+съдържа|не\s+садржи|не\s+содржи|nu\s+con[țţt]ine|neobsahuje|ne\s+vsebuje|bevat\s+geen|enth[äa]lt\s+kein\w*|does\s+not\s+contain|contains\s+no)\s+[^.;]*/giu;
+  const CLAIM_RE = /(^|[.;,]\s*)(?:fără|fara|ohne|frei\s+von|без|bez|senza|sans|sin|free\s+from|without|no\s+added|not\s+manufactured\s+with|manufactured\s+without|made\s+without|nicht\s+hergestellt\s+mit|hergestellt\s+ohne|non\s+contiene|no\s+contiene|n[ãa]o\s+cont[ée]m|ne\s+contient\s+pas|nie\s+zawiera|ne\s+sadr[žz]i|не\s+съдържа|не\s+садржи|не\s+содржи|nu\s+con[țţt]ine|neobsahuje|ne\s+vsebuje|bevat\s+geen|enth[äa]lt\s+kein\w*|does\s+not\s+contain|contains\s+no)\s+[^.;]*/giu;
   const CLAIM_WORD_RE = /(^|[.;,]\s*)[\p{L}-]+(?:frei|-free|\s+free|vrij|mentes)(?=\s*(?:[.;,]|$))/giu;   // v2.75: + "Gluten free", "glutenvrij", "gluténmentes"
   // v2.76 (Spezi Zero): "Enthält eine Phenylalaninquelle" (the aspartame warning) is a note, not an ingredient. Both words in
   // one piece (no comma), so an amino acid in a list ("L-Phenylalanin") stays.
@@ -384,6 +384,12 @@
     const s = stripClaims(medHeads(stripLabelWord(unEnt(text)))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
+    // v2.81 (Balea med: "DICAPRYLYL ETHER - {S60- PROPYL MYRISTATE, ALLANTOIN, …"): a "{" that never closes is reading noise
+    // (lists do not use curly brackets); it must not hold the rest of the list together as one name. Round and square
+    // brackets stay as they were (a list cut off inside a bracket keeps its last part together, as before).
+    const lone = new Set(), stack = [];
+    for (let i = 0; i < s.length; i++) { if ('([{'.includes(s[i])) stack.push(i); else if (')]}'.includes(s[i]) && stack.length) stack.pop(); }
+    stack.forEach(i => { if (s[i] === '{') lone.add(i); });
     const subEnd = new Set();   // v2.51: "flavouring blend [sugar, salt, spices (…)]" -> the blend and each of its names are pieces
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
@@ -399,7 +405,7 @@
       if (subEnd.has(i)) { if (cur.trim()) out.push(cur.trim()); cur = ''; afterSub = true; continue; }
       if (afterSub && !cur.trim() && /[.:\s]/.test(ch)) continue;   // ". Packed in …" after the sub-list: no leading dot
       afterSub = false;
-      if ('([{'.includes(ch)) depth++;
+      if ('([{'.includes(ch) && !lone.has(i)) depth++;
       else if (')]}'.includes(ch)) depth = Math.max(0, depth - 1);
       const digitComma = ch === ',' && /\d/.test(s[i - 1] || '') && /\d/.test(s[i + 1] || '');
       // v2.47: "N,N-Bis(…)", "O,O'-…": a single N/O/S before and after the comma, then a hyphen = one chemical name
@@ -492,7 +498,7 @@
       const sepN = re => (p.match(re) || []).length, commas = sepN(/,/g);
       let p2 = p.replace(/，/g, ', ');
       if (sepN(/\s[|¦]\s/g) >= 3 && sepN(/\s[|¦]\s/g) > commas) p2 = p2.replace(/\s+[|¦]\s+/g, ', ');
-      if (sepN(/\s[-–]\s/g) >= 3 && sepN(/\s[-–]\s/g) > commas) p2 = p2.replace(/\s[-–]\s(?=\p{L})/gu, ', ');
+      if (sepN(/\s[-–]\s/g) >= 3 && sepN(/\s[-–]\s/g) > commas) p2 = p2.replace(/\s[-–]\s(?=\p{L}|\{)/gu, ', ');
       for (const seg0 of splitIngredients(p2)) {
         if (!key(seg0)) continue;
         for (const seg of gluedCos(seg0)) {

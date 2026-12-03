@@ -1374,7 +1374,16 @@
     }));
     return el('div', { class: 'qcount' + (miss || you ? '' : ' all'), id: 'qCount' }, bar,
       el('p', { class: 'qcnt' }, el('b', { text: t('cnt.of', { n: done, of: items.length }) }), miss || you ? null : ' ✓'),
-      miss ? el('p', { class: 'qmiss', text: tn('cnt.miss', miss) }) : null,
+      // v2.81 (user 3 Dec: "I don't see a way where I can press and see which was the unrecognised item"): a tap opens
+      // Ingredients at the first one (its strip block marked, its row flashes)
+      miss ? el('p', { class: 'qmiss' }, el('button', { class: 'qmissbtn', id: 'qMiss', type: 'button', text: tn('cnt.miss', miss) + ' ›',
+        onclick: () => {
+          const x = items.find(y => unkState(y));
+          if (!x) return;
+          toggleDetails(true);
+          const k = a.rows.indexOf(x.r), b = document.querySelectorAll('#details .strip button')[k];
+          jumpTo(x.r.i, b || null);
+        } })) : null,
       you ? el('p', { class: 'qyou', text: tn('cnt.you', you) }) : null);
   }
   function sourceMark(p) {
@@ -1594,18 +1603,20 @@
     const medAll = a.meds ? el('div', { class: 'qk1 medall', id: 'medAll' },
       el('strong', { text: t(a.meds.some(m => m.warn) ? 'med.head' : 'med.none') }),
       a.meds.some(m => m.warn) ? el('ul', {}, a.meds.filter(m => m.warn).map(m => el('li', {}, el('b', { text: m.name + ': ' }), m.warn))) : null) : null;
-    return el('div', { class: 'dtop', id: 'dtop' }, ...answerLines(a, p), may, knownLine(p, a), doseAll, medAll, a.supplement ? el('p', { class: 'qk1', id: 'suppNote', text: t('note.supp') }) : null, stripOf(a), legend);
+    return el('div', { class: 'dtop', id: 'dtop' }, ...answerLines(a, p), may, knownLine(p, a), doseAll, medAll, a.supplement ? el('p', { class: 'qk1', id: 'suppNote', text: t('note.supp') }) : null, stripOf(a, p), legend);
   }
 
   // The colour strip (label order; a tap jumps to the ingredient). v2.34: at the top of "Details" (it was on the answer card).
   // Not when the photo text may not be the list (it would show colours of the wrong text).
-  function stripOf(a) {
+  function stripOf(a, p) {
     if (a.verdict === 'unknown' || !a.rows.length || a.noList) return null;
     const named = a.rows.filter(r => r.pos);
+    // v2.81: the names the app did not recognise are striped here too, as in the count bar on the answer card
+    const unk = new Set(p && !p.readOk ? readItems(p, a).filter(x => unkState(x) && x.r.group !== 'red' && x.r.group !== 'orange').map(x => x.r) : []);
     return el('div', { class: 'dstrip' },
       el('div', { class: 'strip' + (a.rows.length > 30 ? ' dense' : ''), role: 'group', 'aria-label': t('strip.aria') },
         a.rows.map(r => el('button', {
-          type: 'button', class: 'g-' + r.group,
+          type: 'button', class: 'g-' + r.group + (unk.has(r) ? ' unk' : ''),
           title: (r.pos ? '#' + r.pos + ' ' : '') + r.label,
           'aria-label': (r.pos ? '#' + r.pos + ' ' : '') + r.label + ', ' + t('g.' + r.group),
           onclick: e => { toggleDetails(true); jumpTo(r.i, e.currentTarget); }
@@ -2371,15 +2382,20 @@
   function fitStart() {
     const sc = $('scanner'), cards = sc && sc.querySelector('.startcards');
     if (!cards || checkOpen) return;   // an open "Checking" box may scroll
-    sc.classList.remove('fit', 'fit2'); cards.style.removeProperty('--tile-h');
+    sc.classList.remove('fit', 'fit2'); cards.style.removeProperty('--tile-h'); cards.style.removeProperty('--tile-fs');
     if (sc.hidden || currentTab !== 'scan' || sc.classList.contains('scanning') || sc.classList.contains('typing')) return;
     const main = sc.closest('main') || document.body, over = () => main.getBoundingClientRect().bottom + scrollY - innerHeight;
-    if (over() <= 0) return;
-    const h0 = cards.firstElementChild.offsetHeight;
-    sc.classList.add('fit');
-    // 2 rows of tiles share the rest: as high as before when there is room, not under 96 px
-    cards.style.setProperty('--tile-h', Math.max(96, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
-    if (over() > 0.5) sc.classList.add('fit2');
+    if (over() > 0) {
+      const h0 = cards.firstElementChild.offsetHeight;
+      sc.classList.add('fit');
+      // 2 rows of tiles share the rest: as high as before when there is room, not under 96 px
+      cards.style.setProperty('--tile-h', Math.max(96, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
+      if (over() > 0.5) sc.classList.add('fit2');
+    }
+    // v2.81 (user 3 Dec, mockup "B · text up to 24px · inside 10px · icon 48px · centre on · middle on"): the tile text is
+    // as big as fits, up to 24 px; the same size in all 4 tiles (a long name like "Barcode-Nummer eingeben" makes all smaller)
+    const tiles = [...cards.children], cut = () => tiles.some(t => t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1);
+    for (let fs = 23; fs >= 14 && cut(); fs--) cards.style.setProperty('--tile-fs', fs + 'px');
   }
   let fitT = 0;
   const fitSoon = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fitStart); };
@@ -4566,6 +4582,12 @@
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
     const segs = LCDB.splitIngredients(text), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
     for (const seg of segs) {
+      // v2.81 (NOW Cat's Claw: "Hypromellose and Stearic Acid (vegetable source)"): the last two names joined by "and" are two
+      // names - not "Mono- und Diglyceride" (a word cut with "-"), not one exact name ("sweet and sour sauce"), not traces
+      const am = seg.match(/^(.*\p{L}{3}[^-\s]*)\s+(?:and|und|и|et|e|y|en|és)\s+(\p{L}.*)$/iu);
+      if (am && !/-$/.test(am[1]) && nameKnown(am[2]) && !LCDB.foodExact(seg) && !LCDB.cosExact(seg) && !TRACE_LINE.test(seg) && !CONTACT_LINE.test(seg)) {
+        out.push(am[1].trim(), am[2].trim()); continue;
+      }
       if (!/\p{L}{3}/u.test(seg) || nameKnown(seg)) { out.push(seg); continue; }
       if (CONTACT_LINE.test(seg)) continue;                                 // v2.25: address, phone, web, e-mail: not an ingredient
       const jc = joinCut(seg); if (jc) { out.push(jc); continue; }
@@ -4617,6 +4639,7 @@
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
   const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
   const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective)/giu;
+  const MAKER_END = /^(?:manufactured\s+(?:by|for)|produced\s+(?:by|for)|distributed\s+by|hergestellt\s+(?:von|f[üu]r|durch)|произведено\s+(?:от|за)|производител)/iu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
     const enough = i => (b.slice(0, i).match(/[,;]/g) || []).length >= 2;            // at least 3 names before it
@@ -4628,7 +4651,10 @@
     }
     for (const m of b.matchAll(LABEL_END)) {
       if (at >= 0 && m.index >= at) break;
-      if (depthOk(m.index) && enough(m.index)) { at = m.index; break; }
+      // v2.81 (NOW Cat's Claw: "… and Stearic Acid (vegetable source). Manufactured by NOW FOODS, 395 S …"): a maker sentence
+      // ends even a short list, when it starts a new sentence
+      const maker = MAKER_END.test(b.slice(m.index, m.index + 40)) && /[.!]\s*$/.test(b.slice(0, m.index)) && /\p{L}{3}/u.test(b.slice(0, m.index));
+      if (depthOk(m.index) && (enough(m.index) || maker)) { at = m.index; break; }
     }
     return at;
   }
@@ -6432,7 +6458,9 @@
   // v2.80 (user 3 Dec: "analyze all products, sometimes there are small things the app doesn't find"): every product you
   // scanned since the last file goes too, without photos. Not again after it was sent; not our list; not one Claude checked.
   function newScans() {
-    const since = store.get('chkSent', 0) || new Date().setHours(0, 0, 0, 0), done = new Set(store.get('chkDone', []));
+    // v2.81 (user 3 Dec: "go back in my history and also fix my bad labels"): the first file after v2.81 has the whole History
+    // (what was not sent before); then only scans since the last file
+    const since = store.get('chkHist81', false) ? store.get('chkSent', 0) || new Date().setHours(0, 0, 0, 0) : 0, done = new Set(store.get('chkDone', []));
     const chk = new Set(toCheck().map(p => p.code));
     return state.history.filter(h => h && h.time > since && !done.has(h.code) && !chk.has(h.code) && !ownBy(h.code))
       .map(h => productBy(h.code)).filter(p => p && !p.claude);
@@ -6595,7 +6623,7 @@
         const a = analyze(p);
         products.push({ code: p.code, name: p.name || '', brand: p.brand || '', kind: p.kind, scan: true,
           from: p.source === 'label' ? (p.read && p.read.typed ? 'typed' : 'photo ✓') : (p.source || ''), verdict: a.verdict, text: p.ingredientsText || '',
-          rows: a.rows.map(r => ({ text: r.text || '', group: r.group })) });
+          rows: a.rows.map(r => ({ text: r.text || r.label || '', group: r.group })) });   // v2.81: extra rows (liquorice …) have only a label
       }
       const data = { app: 'Label Check', version: (document.querySelector('.ver') || {}).textContent || '', created: new Date().toISOString(), language: LANG, batch: products.length, products };
       const d = new Date(), pad = n => String(n).padStart(2, '0');
@@ -6616,6 +6644,7 @@
       for (const p of list) { p.sent = now; saveProduct(p); }
       store.set('chkDone', store.get('chkDone', []).concat(list.concat(scans).map(p => p.code)).slice(-3000));   // v2.80: sent once
       store.set('chkSent', now);
+      store.set('chkHist81', true);
       toast(t('chk.sentToast'));
     } finally { btn.disabled = false; renderCheck(); }
   }

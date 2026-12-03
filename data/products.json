@@ -133,6 +133,29 @@
       "ingredients": "Pomodori datterini interi non pelati, succo di pomodoro, correttore di acidità: acido citrico (E330).",
       "note": "Whole date tomatoes in tomato juice, 400 g jar; producer Giaguaro S.p.A. (user photo 3 Dec 2026). English: whole unpeeled datterini tomatoes, tomato juice, acidity regulator: citric acid (E330). German: ganze, ungeschälte Datteltomaten, Tomatensaft, Säureregulator: Zitronensäure (E330).",
       "added": "2026-12-03"
+    },
+    {
+      "id": "balea-med-ultra-sensitive-panthenol-handcreme-100",
+      "code": "4070765001327",
+      "name": "Ultra Sensitive Panthenol Handcreme",
+      "brand": "Balea med",
+      "kind": "cosmetic",
+      "use": "leave",
+      "lang": "en",
+      "ingredients": "AQUA, GLYCERIN, PANTHENOL, CETYL ALCOHOL, GLYCERYL STEARATE, DICAPRYLYL ETHER, ISOPROPYL MYRISTATE, ALLANTOIN, HELIANTHUS ANNUUS HYBRID OIL, SODIUM CETEARYL SULFATE, CAPRYLYL GLYCOL, CAPRYLHYDROXAMIC ACID, CITRIC ACID, SODIUM HYDROXIDE.",
+      "note": "Hand cream (dm), 5 % panthenol, without perfume; the label separates the names with dots (user photo 3 Dec 2026)",
+      "added": "2026-12-03"
+    },
+    {
+      "id": "now-cats-claw-500-100",
+      "code": "733739046185",
+      "name": "Cat's Claw 500 mg",
+      "brand": "NOW",
+      "kind": "food",
+      "lang": "en",
+      "ingredients": "Cat's Claw (Uncaria tomentosa) bark, Hypromellose (cellulose capsule), Stearic Acid (vegetable source).",
+      "note": "Food supplement, 100 veg capsules; 1 g Cat's Claw bark per 2 capsules. A shop sticker covers part of the list on the user's photo (3 Dec 2026); the list matches NOW's product data for UPC 733739046185.",
+      "added": "2026-12-03"
     }
   ]
 }
