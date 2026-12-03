@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.79</span></h1>
+    <h1>Label Check <span class="ver">v2.80</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -46,7 +46,7 @@
           <p><strong id="bkTitle"></strong> <span data-t="bk.why">Your list, history and saved products are only on this phone.</span></p>
           <div class="row2"><button class="btn btn-primary" id="bkSave" type="button">Save backup</button><button class="linkbtn" id="bkLater" type="button" data-t="bk.later">Later</button></div>
         </div>
-        <p class="startq" data-t="start.ask">What do you want to check?</p>
+        <!-- v2.80 (user 3 Dec): no "What do you want to check?" line; the start screen fits on one page (fitStart) -->
         <div class="startcards">
           <button class="scard primary" id="cardScan" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg>
@@ -214,6 +214,7 @@
         <p class="lead" data-t="chk.lead"></p>
         <ul class="qlist chklist" id="chkList"></ul>
         <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
+        <p class="minor chkscans" id="chkScans" hidden></p>
         <ol class="steps" id="chkSteps">
           <li data-s="1"><i>1</i><span data-t="chk.s1"></span></li>
           <li data-s="2"><i>2</i><span data-t="chk.s2"></span></li>

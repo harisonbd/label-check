@@ -1544,6 +1544,7 @@ details.rowfold[open] { padding-bottom: 12px; }
 /* v2.72: EU Safety Gate alert on the "not found" status */
 .status .nfrecall { margin-top: 8px; color: var(--orange-ink); font-weight: 600; }
 .status .nfrecall a { font-weight: 600; }
+.status .nfstore { margin-top: 8px; color: var(--muted); }
 
 /* v2.77: under the phone's status bar the page does not show through (only in the Android app; 0 px in a browser) */
 body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background-color: var(--bg); z-index: 50; pointer-events: none; }
@@ -1596,3 +1597,16 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 .fixinput { width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg); color: var(--ink); font: inherit; padding: 8px 10px; }
 .fixall { width: 100%; min-height: 220px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg); color: var(--ink); font: inherit; line-height: 1.5; padding: 10px; }
 .readB .rd-editall { width: 100%; margin: 0; min-height: 48px; }
+
+/* v2.80 (user 3 Dec: "the main page on 1 page without scrolling, keep the lists in the bottom"): fitStart() adds these only
+   when the start screen does not fit between the top bar and the tab bar */
+main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: calc(var(--nav-h) + var(--sab) + 12px); }
+#scanner .startcards { margin-top: 12px; }   /* the place of the old question line */
+#scanner.fit .startcards { margin-top: 6px; }
+#scanner.fit .startcards { gap: 12px; }
+#scanner.fit .startcards .scard { min-height: 0; height: var(--tile-h, auto); padding: 10px; gap: 6px; overflow: hidden; }
+#scanner.fit .startcards .scard svg, #scanner.fit .startcards .scard.primary svg { width: 36px; height: 36px; }
+#scanner.fit .srow.tocheck { margin-top: 10px; min-height: 56px; padding-top: 6px; padding-bottom: 6px; }
+#scanner.fit .recent { margin-top: 10px; }
+#scanner.fit .checking { margin-top: 10px; }
+#scanner.fit2 #recentList > li:nth-child(n+3) { display: none; }

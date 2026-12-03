@@ -263,7 +263,8 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(200)
     ok(pg.is_hidden('#labelPanel') and pg.is_hidden('#result') and pg.is_visible('#scanner') and pg.is_visible('#cardScan') and pg.locator('.startcards .scard').count() == 4,
        'v2.49/v2.58: Back from a label result shows the start screen with the 4 tiles (one step, not the label screen)')
-    ok(pg.inner_text('#cardScan') == 'Barcode' and pg.inner_text('#cardLabel') == 'Ingredients' and pg.inner_text('.startq') == 'What do you want to check?', 'v2.34/v2.70: start B: question + tiles (v2.70: no short line)')
+    # v2.80 (user 3 Dec): changed on purpose: no "What do you want to check?" line (the start screen fits on one page)
+    ok(pg.inner_text('#cardScan') == 'Barcode' and pg.inner_text('#cardLabel') == 'Ingredients' and pg.locator('.startq').count() == 0, 'v2.34/v2.70/v2.80: start: tiles, no question line, no short line')
     ok(pg.is_hidden('#manualForm') and pg.is_visible('#codeLink') and pg.is_visible('#topSearch'), 'v2.8: barcode numbers behind a link, search icon in the top bar')
     ok(pg.locator('#recentList li').count() == 1 and 'Shower gel' in pg.inner_text('#recent'), 'start screen: Recent shows the product')
     ok('EU lists' in pg.inner_text('#checking'), 'start screen: "Checking" row')
@@ -604,7 +605,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.79' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.80' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1094,7 +1095,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v98')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v99')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1667,16 +1668,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v98'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v99'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v98' not in keys: break
+        if 'label-check-v99' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v98' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v99' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1684,7 +1685,7 @@ with sync_playwright() as p:
     print('v2.34: new look')
     ctx, pg = new_page(b, base, 'bg-BG', dark=True)
     ok(pg.evaluate("getComputedStyle(document.body).backgroundColor") == 'rgb(15, 17, 21)', 'calmer dark background #0F1115')
-    ok(pg.inner_text('.startq') == 'Какво искаш да провериш?' and pg.inner_text('#cardScan') == 'Баркод' and pg.inner_text('#cardLabel') == 'Съставки', 'start B: question + tiles Баркод / Съставки (v2.70: no small line)')
+    ok(pg.locator('.startq').count() == 0 and pg.inner_text('#cardScan') == 'Баркод' and pg.inner_text('#cardLabel') == 'Съставки', 'start: tiles Баркод / Съставки (v2.80: no question line; v2.70: no small line)')
     read_label(pg, 'Zutaten: Haferflocken, Wasser, Salz', 'food', 'Овесена напитка')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -2050,7 +2051,8 @@ with sync_playwright() as p:
     import tempfile as _tf
     fp = os.path.join(_tf.mkdtemp(), 'f.txt'); dl.value.save_as(fp); body = open(fp, encoding='utf-8').read()
     data = json.loads(body.rstrip().split('\n')[-1])                 # the note (with the answer format) first, the data on the last line
-    ok(body.startswith('NOTE FOR CLAUDE: This file comes from the Label Check app: 2 products to check') and '"labelCheckAnswer":1' in body and data['batch'] == 2
+    # v2.80: changed on purpose: the note counts photo reads and new scans ("2 products. 2 are label photos …; 0 are other new scans")
+    ok(body.startswith('NOTE FOR CLAUDE: This file comes from the Label Check app: 2 products. 2 are label photos the app read; 0 are other new scans') and '"labelCheckAnswer":1' in body and data['batch'] == 2
        and sorted(x['code'] for x in data['products']) == ['label-t0', 'label-t1'] and next(x for x in data['products'] if x['code'] == 'label-t0')['photos'] == ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'],
        'one file: the note for Claude (with the answer format), 2 products, the saved photos inside (%s)' % dl.value.suggested_filename)
     pg.wait_for_timeout(300)
@@ -3585,6 +3587,125 @@ with sync_playwright() as p:
     ok(txt == 'Ingredienti: zucchero, sale, carote, cipolla, basilico, sedano' and pg.locator('#readChips .chip').count() == 6 and 'List saved' in pg.inner_text('#toast'),
        'v2.79: saving the list checks it again; a new line without a comma is a new name (%s)' % txt)
     ok(no_side_scroll(pg), 'v2.79: the Fix panel has no sideways scroll')
+    ctx.close()
+
+    # ---------- v2.80 (user 3 Dec) ----------
+    print('\nv2.80: start screen on one page, "checked before" without barcodes, shop codes, all new scans to Claude, tables, big-letter words, liquorice')
+    import time as _time80
+    now_ms = int(_time80.time() * 1000)
+    hist80 = [{'code': c, 'name': n, 'brand': 'X', 'kind': 'food', 'verdict': 'ok', 'time': now_ms - i * 60000}
+              for i, (c, n) in enumerate([('9001475095349', 'Willi Dungl Bio Tee Halsfreund'), ('4067796002379', 'ESN Designer Whey'), ('9100000050003', 'Spar Kichererbsen'), ('4000000000005', 'Some Cookies')])]
+    prod80 = {h['code']: {'code': h['code'], 'kind': 'food', 'source': 'off', 'name': h['name'], 'brand': 'X', 'ingredientsText': 'Zucker, Salz', 'fetchedAt': now_ms} for h in hist80}
+    prod80['label-r1'] = {'code': 'label-r1', 'kind': 'food', 'source': 'label', 'name': '', 'ingredientsText': 'Zutaten: Zucker, Salz', 'texts': ['Zutaten: Zucker, Salz'],
+                          'read': {'photo': True, 'list': True}, 'fetchedAt': now_ms}
+    def start80(locale, w, h, inset):
+        c = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, locale=locale, service_workers='block')
+        c.route('https://world.openfoodfacts.org/**', fake_api); c.route('https://world.openbeautyfacts.org/**', fake_api)
+        if inset:
+            c.add_init_script("document.addEventListener('DOMContentLoaded', () => { const d = document.documentElement.style; d.setProperty('--safe-area-inset-top', '%dpx'); d.setProperty('--safe-area-inset-bottom', '%dpx'); })" % inset)
+        c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); localStorage.setItem('lc.lastBackup', String(Date.now())); } catch (e) {}")
+        q = c.new_page(); q.on('pageerror', lambda e: errors.append(str(e))); q.goto(base); q.evaluate('LC.dbReady')
+        q.evaluate("([s, h]) => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.setItem('lc.history', JSON.stringify(h)); }", [prod80, hist80[:3]])
+        reload_ready(q); q.wait_for_timeout(500)
+        return c, q
+    FIT = ("() => { const nav = document.querySelector('.tabbar').getBoundingClientRect().top, ch = document.getElementById('checking').getBoundingClientRect();"
+           " return { fits: document.documentElement.scrollHeight <= innerHeight && ch.bottom <= nav, cls: document.getElementById('scanner').className,"
+           " shown: [...document.querySelectorAll('#recentList > li')].filter(x => x.offsetHeight).length, tile: document.querySelector('.startcards .scard').offsetHeight,"
+           " q: document.querySelectorAll('.startq').length, check: !document.getElementById('toCheckRow').hidden }; }")
+    for loc, w, h, inset in (('en-GB', 375, 834, (32, 24)), ('de-AT', 375, 834, (32, 24)), ('bg-BG', 360, 780, (28, 20))):
+        c, q = start80(loc, w, h, inset)
+        r = q.evaluate(FIT)
+        ok(r['fits'] and r['q'] == 0 and r['check'] and r['shown'] == 3 and r['tile'] >= 96 and no_side_scroll(q),
+           'v2.80 %s %dx%d: no question line; tiles, To check, 3 recent and "Checking" fit above the tab bar, no scrolling (%s)' % (loc, w, h, r))
+        c.close()
+    c, q = start80('en-GB', 412, 915, None)
+    r = q.evaluate(FIT)
+    ok(r['fits'] and 'fit' not in r['cls'].split() and r['tile'] >= 132, 'v2.80: a tall phone keeps the tiles as they were (%s)' % r)
+    q.set_viewport_size({'width': 375, 'height': 700}); q.wait_for_timeout(400)
+    r = q.evaluate(FIT)
+    ok(r['fits'] and 'fit' in r['cls'].split(), 'v2.80: a smaller window fits again at once (%s)' % r)
+    c.close()
+    # "Is it one you checked before?": only products without a barcode; shop codes: a note, no box
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("([s, h]) => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.setItem('lc.history', JSON.stringify(h)); }", [prod80, hist80])
+    reload_ready(pg)
+    type_code(pg, '4001234567808'); pg.wait_for_selector('#labelPanel:not([hidden])'); pg.wait_for_timeout(400)
+    names = pg.eval_on_selector_all('#pickBox li .nm strong', 'n => n.map(x => x.textContent)')
+    ok(not any(x in ' '.join(names) for x in ('Halsfreund', 'ESN', 'Kichererbsen', 'Cookies')),
+       'v2.80: "checked before" offers no product that has its own barcode (%s)' % names)
+    pg.evaluate("h => { const s = JSON.parse(localStorage.getItem('lc.products')); s['label-r1'].name = 'Brot vom Markt'; localStorage.setItem('lc.products', JSON.stringify(s));"
+                " localStorage.setItem('lc.history', JSON.stringify([{ code: 'label-r1', name: 'Brot vom Markt', brand: '', kind: 'food', verdict: 'ok', time: Date.now() }].concat(h))); }", hist80)
+    reload_ready(pg); type_code(pg, '4001234567808'); pg.wait_for_selector('#pickBox:not([hidden])')
+    names = pg.eval_on_selector_all('#pickBox li .nm strong', 'n => n.map(x => x.textContent)')
+    ok('Brot vom Markt' in names and not any(x in ' '.join(names) for x in ('Halsfreund', 'ESN', 'Kichererbsen')), 'v2.80: a product without a barcode is still offered (%s)' % names)
+    reload_ready(pg); type_code(pg, '2208076002807'); pg.wait_for_selector('#labelPanel:not([hidden])'); pg.wait_for_timeout(400)
+    ok(pg.is_hidden('#pickBox') and 'shop code' in pg.inner_text('#nfStore') and pg.inner_text('#labelTitle') == 'Read a label',
+       'v2.80: a shop code (22…, price inside) gets a note, no "checked before" box (%s)' % pg.inner_text('#status'))
+    ok(pg.evaluate("[LC.storeCode('2208076002807'), LC.storeCode('20123456'), LC.storeCode('9001475095349'), LC.storeCode('4001234567808')]") == [True, True, False, False],
+       'v2.80: shop codes = GS1 prefix 2 (EAN-13 and EAN-8)')
+    ctx.close()
+    # "Send to Claude": the photo reads + every product scanned since the last file (no photos; not our list; once)
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("([s, h]) => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.setItem('lc.history', JSON.stringify(h)); localStorage.setItem('lc.chkSent', String(Date.now() - 3600e3)); }",
+                [prod80, hist80 + [{'code': 'label-r1', 'name': '', 'brand': '', 'kind': 'food', 'verdict': 'ok', 'time': now_ms - 10 * 3600000}]])
+    reload_ready(pg)
+    ns = pg.evaluate("LC.newScans().map(p => p.code)")
+    ok(ns == ['9001475095349', '4067796002379', '4000000000005'], 'v2.80: new scans = scanned since the last file, not our list (Kichererbsen), not a photo read (%s)' % ns)
+    pg.click('[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#histCheckRow') and '3 new scans' in pg.inner_text('#histCheckSub'), 'v2.80: History shows the new scans for the next file ("%s")' % pg.inner_text('#histCheckSub'))
+    pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#chkSend') == 'Send 4 to Claude' and 'Also goes: 3 new scans' in pg.inner_text('#chkScans') and 'ESN Designer Whey' in pg.inner_text('#chkScans'),
+       'v2.80: the button counts 1 photo read + 3 scans ("%s" · "%s")' % (pg.inner_text('#chkSend'), pg.inner_text('#chkScans')))
+    with pg.expect_download() as dl: pg.click('#chkSend')
+    import tempfile as _tf80
+    fp = os.path.join(_tf80.mkdtemp(), 'f.txt'); dl.value.save_as(fp); raw = open(fp, encoding='utf-8').read(); data = json.loads(raw.rstrip().split('\n')[-1])
+    sc = [x for x in data['products'] if x.get('scan')]
+    ok([x['code'] for x in data['products']] == ['label-r1', '9001475095349', '4067796002379', '4000000000005'] and all('photos' not in x and x['from'] == 'off' and x['rows'] for x in sc)
+       and 'photos' in data['products'][0] and '4 products. 1 are label photos the app read; 3 are other new scans' in raw,
+       'v2.80: the file has the photo read (with photos) and the 3 scans (no photos, with rows and "from") (%s)' % [x['code'] for x in data['products']])
+    pg.wait_for_timeout(300)
+    ok(pg.evaluate("LC.newScans().length") == 0 and pg.inner_text('#chkSend') == 'Send 1 again' and pg.is_hidden('#chkScans'),
+       'v2.80: after the file the scans are not sent again; the button is "Send 1 again" ("%s")' % pg.inner_text('#chkSend'))
+    pg.evaluate("() => { const h = JSON.parse(localStorage.getItem('lc.history')); h[1].time = Date.now(); localStorage.setItem('lc.history', JSON.stringify(h)); }"); reload_ready(pg)
+    ok(pg.evaluate("LC.newScans().length") == 0, 'v2.80: a product opened again after the file does not go again')
+    pg.click('[data-go=history]'); pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
+    pg.evaluate("document.getElementById('chkPasteFold').open = true")
+    pg.fill('#chkPaste', '{"labelCheckAnswer":1,"products":[{"code":"4067796002379","ingredients":null,"note":"looks fine"}]}'); pg.click('#chkPasteBtn'); pg.wait_for_timeout(300)
+    ok(not pg.evaluate("LC.state.products['4067796002379'].claudeNote"), 'v2.80: an answer note for a scan changes nothing on it')
+    ctx.close()
+    # reading: a list printed as a table, a big-letter word cut at the line end or 1 letter wrong, "Kann … enthalten"
+    ctx, pg = new_page(b, base, 'en-GB')
+    cl = lambda t: pg.evaluate("t => LC.repairNames(LC.cleanOcr(t))", t)
+    hol = cl("DE KNUSPERMÜSLI MIT\nZUTATEN:\nVollkorn-Haferflocken\nZichorienwurzelfasern\nWeizenprotein\nSonnenblumenöl\nKakaomasse\nKakaopulver\nWeizengluten\nReismehl\n46%\n19%\n15%\n9%\n3%\n3%\n3%\n2%\nAntioxidationsmittel: tocopherolhaltige Extrakte\nKann Gerste, Roggen, Milch, Mandeln enthalten.")
+    ok(hol.startswith('ZUTATEN: Vollkorn-Haferflocken 46%, Zichorienwurzelfasern 19%, Weizenprotein 15%, Sonnenblumenöl 9%, Kakaomasse 3%, Kakaopulver 3%, Weizengluten 3%, Reismehl 2%, Antioxidationsmittel: tocopherolhaltige Extrakte. Kann Gerste'),
+       'v2.80 HOLIE\'S: names and %% column are joined name by name; "Kann … enthalten" is its own sentence (%s)' % hol)
+    tr = cl("ZUTATEN:\nHaferflocken\nWeizenprotein\nKakaomasse\nAntioxidationsmittel: Extrakte\nKann Gerste, Roggen, Milch. Mandeln, Paranüsse.\nPekannüsse und Erdnüsse enthalten.")
+    trows = pg.evaluate("t => LC.analyze({ code: 'x2', kind: 'food', source: 'label', ingredientsText: t }).rows.map(r => r.label)", tr)
+    ok('Kann Gerste, Roggen, Milch, Mandeln, Paranüsse, Pekannüsse und Erdnüsse enthalten.' in tr and not any(x in ' '.join(trows) for x in ('Milch', 'Mandeln', 'Gerste')),
+       'v2.80: a dot the reader put inside "Kann … enthalten" becomes a comma; Milch and Mandeln stay "may contain", no ingredient rows (%s | %s)' % (tr, trows))
+    hol2 = cl("ZUTATEN:\nVollkorn-Haferflocken\nWeizenprotein\nKakaomasse\nReismehl\n46%\n19%\n15%\nAntioxidationsmittel: Extrakte")
+    ok(hol2.startswith('ZUTATEN: Vollkorn-Haferflocken, Weizenprotein, Kakaomasse, Reismehl, Antioxidationsmittel') and '46%' not in hol2,
+       'v2.80: not the same count: the names get commas, the loose percentages go (%s)' % hol2)
+    nut = pg.evaluate("t => LC.tableZip(t)", "Nährwerte:\nEnergie\nFett\nZucker\n12%\n5%\n3%")
+    ok(nut == "Nährwerte:\nEnergie\nFett\nZucker\n12%\n5%\n3%", 'v2.80: a nutrition table is not joined (%r)' % nut)
+    br = cl("Zutaten: WEIZENMEHL 61%\nWasser, Roggensauerteig (WEIZENMEHL, Wasser, RUG\nGENMEHL, WEZENGLUTEN,WEIZENMALZMEHL), Salz\nunjodiert, Hefe, WE\nIZENGLUTEN, deaktivierte Hefe.")
+    ok(br == 'Zutaten: WEIZENMEHL 61%, Wasser, Roggensauerteig (WEIZENMEHL, Wasser, ROGGENMEHL, WEIZENGLUTEN, WEIZENMALZMEHL), Salz unjodiert, Hefe, WEIZENGLUTEN, deaktivierte Hefe.',
+       'v2.80 SPAR bread: "RUG/GENMEHL" -> ROGGENMEHL, "WE/IZENGLUTEN" -> WEIZENGLUTEN, "WEZENGLUTEN" -> WEIZENGLUTEN (%s)' % br)
+    de = cl("Zutaten: SOJABONEN, ACESULFAM K, SODIUM CHLORIDE, GLYCERYL, POMODORI CILIEGINO")
+    ok(de == 'Zutaten: SOJABOHNEN, ACESULFAM K, SODIUM CHLORIDE, GLYCERYL, POMODORI CILIEGINO', 'v2.80: only a lost letter or a look-alike letter is fixed; ACESULFAM, CHLORIDE, CILIEGINO stay (%s)' % de)
+    keep = cl("Ingredients: AQUA, GLYCERIN, LIMONENE, LINALOOL, EI\nGELB, SODIUM BENZOATE")
+    ok('LIMONENE' in keep and 'LINALOOL' in keep and 'GLYCERIN' in keep and 'EIGELB' not in keep, 'v2.80: real big-letter names stay; "EI" (a word) is not joined (%s)' % keep)
+    # liquorice: blue i, the footnote star goes from the names
+    a = pg.evaluate("(() => { const a = LC.analyze({ code: 'x1', kind: 'food', source: 'off', name: 'Tee', ingredientsText: 'Pfefferminze*, Thymian*, Süßholz*. *aus biologischer Landwirtschaft' });"
+                    " return { v: a.verdict, rows: a.rows.map(r => [r.label, r.group, r.why || '']) }; })()")
+    ok(a['v'] == 'ok' and ['Pfefferminze', 'green', ''] in a['rows'] and ['Süßholz', 'green', ''] in a['rows'] and ['Liquorice (glycyrrhizin)', 'info', 'liqInfo'] in a['rows'],
+       'v2.80 Halsfreund: no "*" after the names; liquorice = blue i, the answer stays Clear (%s)' % a)
+    read_label(pg, 'Zutaten: Pfefferminze*, Thymian*, Süßholz*.', 'food')
+    ok('Liquorice (glycyrrhizin)' in pg.inner_text('#answer') and 'Blood pressure' in pg.inner_text('#answer'), 'v2.80: the answer card lists the liquorice note (%s)' % pg.inner_text('#answer'))
+    pg.locator('#qList li:has-text("Liquorice") button, #qList li:has-text("Liquorice") .qrow').first.click(); pg.wait_for_timeout(500)
+    dt = pg.inner_text('body')
+    ok('glycyrrhizin' in dt and '1169/2011' in dt, 'v2.80: the detail says why and gives the EU rule (Regulation (EU) 1169/2011, Annex III)')
+    ok(pg.evaluate("LC.productBy('8010706722177') && LC.productBy('8010706722177').name") == 'Pomodori Datterini', 'v2.80: Vitale Pomodori Datterini is in our list')
     ctx.close()
     b.close()
 srv.shutdown()

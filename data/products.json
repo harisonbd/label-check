@@ -122,6 +122,17 @@
       "ingredients": "POMODORI CILIEGINO (96,4%), OLIO EXTRA VERGINE DI OLIVA, ZUCCHERO, SALE, CAROTE, CIPOLLA, BASILICO, SEDANO.",
       "note": "Tomato sauce, 330 g bottle; Italian/German label (user photo 3 Dec 2026). German: Kirschtomaten (96,4 %), natives Olivenöl extra, Zucker, Salz, Karotte, Zwiebel, Basilikum, Sellerie.",
       "added": "2026-12-03"
+    },
+    {
+      "id": "vitale-pomodori-datterini-400",
+      "code": "8010706722177",
+      "name": "Pomodori Datterini",
+      "brand": "Vitale",
+      "kind": "food",
+      "lang": "it",
+      "ingredients": "Pomodori datterini interi non pelati, succo di pomodoro, correttore di acidità: acido citrico (E330).",
+      "note": "Whole date tomatoes in tomato juice, 400 g jar; producer Giaguaro S.p.A. (user photo 3 Dec 2026). English: whole unpeeled datterini tomatoes, tomato juice, acidity regulator: citric acid (E330). German: ganze, ungeschälte Datteltomaten, Tomatensaft, Säureregulator: Zitronensäure (E330).",
+      "added": "2026-12-03"
     }
   ]
 }

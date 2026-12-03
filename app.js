@@ -228,7 +228,7 @@
       return ACRONYMS.has(u) || w.length === 1 ? u : w[0].toUpperCase() + w.slice(1);
     });
   }
-  const cleanSeg = s => cap(String(s || '').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim());
+  const cleanSeg = s => cap(String(s || '').replace(/\s+/g, ' ').replace(/[.\s*¹²³†‡]+$/u, '').trim());   // v2.80: no footnote mark ("Pfefferminze*")
 
   // ---------- Database ----------
   let DBINFO = null;   // null = loading, false = failed, object = ready
@@ -256,6 +256,8 @@
     return null;
   }
   const isBarcode = c => /^\d{8,14}$/.test(String(c || ''));
+  // v2.80: GS1 prefix 2: a code the shop makes itself (price or weight inside). Not a product barcode.
+  const storeCode = c => /^2\d{7}$|^2\d{12}$/.test(String(c || ''));
   const ownCode = o => (isBarcode(o.code) ? o.code : 'own-' + o.id);
   function ownProduct(o) {
     return {
@@ -368,6 +370,8 @@
     // supplement = blue i (the limit is a daily amount)
     if (p.kind !== 'cosmetic' && p.kind !== 'household') {
       for (const x of LCDB.checkAnnex3(doseText, isSupplementText(doseText))) rows.push(annexRow(x));
+      const lq = String(doseText || '').match(LIQUORICE);   // v2.80
+      if (lq) rows.push(liqRow(lq[0]));
     }
     // v2.72: an EU Safety Gate alert has this barcode (orange; a fake of the product = blue i)
     const recall = recallOf(p.code);
@@ -525,6 +529,15 @@
     return { pos: null, kind: 'extra', label: t('annex.n.' + x.id), text: '', level: g === 'red' ? 'b' : g === 'info' ? 'r' : 'c', group: g,
       why: g === 'red' ? 'b' : g === 'info' ? 'annexInfo' : 'annex', annex: x,
       sub: { lvl: { text: t(g === 'red' ? 'chip.b' : g === 'info' ? 'tag.annexInfo' : 'tag.annex' + x.part), g }, parts: [t('annex.w.' + x.id)] } };
+  }
+  // v2.80 (user 3 Dec, Willi Dungl "Halsfreund" tea): liquorice root: blue i. Glycyrrhizin in large amounts can raise the blood
+  // pressure. EU: a drink from 50 mg/l or a sweet from 4 g/kg must warn people with high blood pressure (Regulation (EU)
+  // 1169/2011, Annex III, point 3); about 100 mg a day is unlikely to harm most adults (SCF 2003, JECFA 2005).
+  const LIQUORICE = /(?<!\p{L})(?:s[üu](?:ß|ss)holz(?:wurzel|extrakt|saft)?|lakritz(?:e|extrakt|wurzel|saft)?|liquorice(?:\s+(?:root|extract))?|licorice(?:\s+(?:root|extract))?|glycyrrhiz\p{L}*|сладник(?:ов(?:\s+корен)?)?|женско\s+биле)(?!\p{L})/iu;
+  const LIQ_URL = 'https://eur-lex.europa.eu/eli/reg/2011/1169/oj';
+  function liqRow(name) {
+    return { pos: null, kind: 'extra', label: t('liq.n'), text: '', level: 'r', group: 'info', why: 'liqInfo', liq: { name },
+      sub: { lvl: { text: t('tag.liq'), g: 'info' }, parts: [t('liq.w')] } };
   }
   function recallRow(rc) {   // v2.72: EU Safety Gate alert for this barcode
     const g = rc.fake ? 'info' : 'orange';
@@ -1179,6 +1192,7 @@
     renderToCheckRow();
     state.current = null;
     window.scrollTo({ top: 0 });
+    fitSoon();
   }
 
   // Label reading and ingredient search open as their own screen (phone Back returns).
@@ -1439,7 +1453,7 @@
     }
     if (v !== 'unknown' && a.rows.length) { card.append(sourceMark(p)); const cb = countryBox(p); if (cb) card.append(cb); }
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
-    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
+    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'liqInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {
       const shown = hot.slice(0, HOT_MAX);
       card.append(el('ul', { class: 'qlist', id: 'qList' },
@@ -1939,7 +1953,7 @@
       const hidden = term && !nrm(r.label || '').includes(nrm(term)) && !nrm(nm).includes(nrm(term));
       return t('chip.mine') + ': ' + nm + (hidden ? ' (' + cap(term) + ')' : '');
     }
-    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
+    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'liqInfo' ? 'tag.liq' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
       : r.why === 'fragrance' ? 'chip.frag' : r.why === 'vegan' ? 'chip.vegan' : r.banCos ? 'chip.banCos'
       : r.group === 'orange' ? (r.level === 'u' ? 'chip.u' : 'chip.c')
       : r.group === 'info' ? (r.level === 'r' ? 'chip.r' : r.traceOnly ? 'chip.traces' : r.allergen || (r.allergens && r.allergens.length) ? 'chip.alg' : 'chip.maybeVegan') : null;
@@ -2008,6 +2022,8 @@
     if (rc) $('status').append(el('p', { class: 'status-text nfrecall', id: 'nfRecall' },
       t(rc.fake ? 'recall.nfFake' : 'recall.nf', { date: fmtDate(Date.parse(rc.date)), what: rc.subst || rc.risks.map(k => t('recall.rt.' + k)).join(', ') }), ' ',
       link(SAFETY_GATE(rc.id), t('recall.open'))));
+    // v2.80: shop codes (bakery, cheese or meat counter) hold the price or weight, so the code can change
+    if (storeCode(code)) $('status').append(el('p', { class: 'status-text nfstore', id: 'nfStore', text: t('nf.store') }));
     openLabel({ code }, true);
     renderPick(code);
     $('nfSearchRow').hidden = false;   // v2.53
@@ -2034,11 +2050,13 @@
     if (code !== undefined) { pickCode = code; pickQuery = null; }
     const box = $('pickBox');
     const pool = pickPool();
-    if (!pickCode || !pool.length) { box.hidden = true; setLabelTitle(); return; }
+    // v2.80: only products that have no barcode yet can be this barcode. A shop code changes, so no box.
+    const free = pool.filter(x => !isBarcode(x.p.code));
+    if (!pickCode || !free.length || storeCode(pickCode)) { box.hidden = true; setLabelTitle(); return; }
     let items;
     if (pickQuery === null) {
-      const own = pool.filter(x => x.where === 'own' && !isBarcode(x.p.code));
-      items = own.concat(pool.filter(x => x.where === 'recent').slice(0, 3));
+      const own = free.filter(x => x.where === 'own');
+      items = own.concat(free.filter(x => x.where !== 'own').slice(0, 3));
     } else {
       const q = LCDB.norm(pickQuery);
       items = q ? pool.filter(x => LCDB.norm([x.p.brand, x.p.name].join(' ')).includes(q)).slice(0, 8) : [];
@@ -2347,6 +2365,25 @@
     if (k === 'frag') return [t('ci.frag'), t('ci.change'), () => openProfileAt('profCos')];
     return [t('ci.vegan'), t('ci.change'), () => openProfileAt('profDiet')];
   }
+  // v2.80 (user 3 Dec: "the main page on 1 page without scrolling up or down, keep the lists in the bottom"): the start screen
+  // fits between the top bar and the tab bar. Only when it does not fit: less space in the tiles (.fit), then lower tiles
+  // (not under 96 px), then the 3rd recent product goes (.fit2). A tall phone keeps the screen as it was.
+  function fitStart() {
+    const sc = $('scanner'), cards = sc && sc.querySelector('.startcards');
+    if (!cards || checkOpen) return;   // an open "Checking" box may scroll
+    sc.classList.remove('fit', 'fit2'); cards.style.removeProperty('--tile-h');
+    if (sc.hidden || currentTab !== 'scan' || sc.classList.contains('scanning') || sc.classList.contains('typing')) return;
+    const main = sc.closest('main') || document.body, over = () => main.getBoundingClientRect().bottom + scrollY - innerHeight;
+    if (over() <= 0) return;
+    const h0 = cards.firstElementChild.offsetHeight;
+    sc.classList.add('fit');
+    // 2 rows of tiles share the rest: as high as before when there is room, not under 96 px
+    cards.style.setProperty('--tile-h', Math.max(96, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
+    if (over() > 0.5) sc.classList.add('fit2');
+  }
+  let fitT = 0;
+  const fitSoon = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fitStart); };
+
   function renderStart() {
     const chips = [['eu', t('start.eu')]];
     if (state.avoid.length) chips.push(['list', t('start.list', { n: state.avoid.length })]);
@@ -2381,6 +2418,7 @@
     $('bkSave').textContent = t(g ? 'bk.open' : 'bk.save');
     if (due) $('bkTitle').textContent = g ? t('bk.ghFail', { days: Math.floor((now - (g.ok || g.at || 0)) / 864e5) }) : last ? t('bk.old', { days: Math.floor((now - last) / 864e5) }) : t('bk.never');
     $('bkLast').textContent = last ? t('bk.last', { date: fmtDate(last) }) : '';
+    fitSoon();
   }
 
   function openSaved(code) {
@@ -2460,7 +2498,7 @@
 
     const top = r.why === 'mine' ? t('tag.mine') : r.why === 'allergen' ? t('tag.allergenYours')
       : r.why === 'fragrance' ? t('tag.fragranceAvoid') : r.why === 'vegan' ? t('chip.vegan') : r.why === 'use' ? t('chip.use')
-      : r.ask ? t('chip.ask') : r.group === 'nodata' ? t('tile.nodata') : (r.recall || r.annex) && r.sub ? r.sub.lvl.text : levelName(r.level);   // v2.72
+      : r.ask ? t('chip.ask') : r.group === 'nodata' ? t('tile.nodata') : (r.recall || r.annex || r.liq) && r.sub ? r.sub.lvl.text : levelName(r.level);   // v2.72
     body.push(badge(r.group, top));
 
     // Personal reasons (your list, allergens, fragrance)
@@ -2476,6 +2514,10 @@
       el('p', { text: t('annex.d.' + r.annex.id) }),
       el('p', { class: 'd-meta' }, t('d.asOnLabel') + ': ', el('em', { text: r.annex.name })),
       el('p', { class: 'minor' }, t('d.source') + ': ', link(ANNEX3_URL, t('annex.src', { part: r.annex.part })))));
+    if (r.liq) body.push(el('div', { class: 'd-card' }, el('h3', { text: t('d.why') }),   // v2.80
+      el('p', { text: t('liq.d') }),
+      el('p', { class: 'd-meta' }, t('d.asOnLabel') + ': ', el('em', { text: r.liq.name })),
+      el('p', { class: 'minor' }, t('d.source') + ': ', link(LIQ_URL, t('liq.src')))));
     if (r.recall) body.push(el('div', { class: 'd-card' }, el('h3', { text: t('d.why') }),   // v2.72
       el('p', { text: t(r.recall.fake ? 'recall.dFake' : 'recall.d') }),
       el('p', { class: 'd-meta', text: [fmtDate(Date.parse(r.recall.date)), r.recall.subst, r.recall.risks.map(k => t('recall.rt.' + k)).join(', ')].filter(Boolean).join(' · ') }),
@@ -4632,6 +4674,7 @@
   // v2.79 (Vitale, egg spread): a comma the reader lost at a line end or after a percent: "SALE\nCAROTE" (two known names),
   // "(96,4%)\nOLIO EXTRA…" (a bracket closes the line), "gekocht 43% Wasser" (a known name after "43%"). Not inside brackets,
   // not before "and / or" words.
+  const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+съдържа|съдържа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere)/iu;
   function lineCommas(s) {
     const gap = /[ \t]*\n[ \t]*|(?<=\d\s?%)[ \t]+(?=\p{Lu})/gu;
     let out = '', last = 0;
@@ -4645,12 +4688,73 @@
         else if (/%$/.test(before.trimEnd())) comma = /\p{L}/u.test(prev.replace(/\d[\d.,\s]*%$/, '')) && nameKnown(next);   // "gekocht 43%", not "Wasser, 5%"
         else comma = prev.replace(/[^\p{L}]/gu, '').length >= 3 && next.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(prev) && nameKnown(next) && !LCDB.knownFood(prev + ' ' + next);
       }
-      if (comma) { out += before.slice(last) + ', '; last = m.index + m[0].length; }
+      // v2.80 (HOLIE'S: "… Extrakte\nKann Gerste, … enthalten"): a "may contain" line is its own sentence
+      const dot = /\n/.test(m[0]) && TRACE_START.test(after) && !/[.,;:]$/.test(before.trimEnd());
+      if (comma || dot) { out += before.slice(last) + (dot ? '. ' : ', '); last = m.index + m[0].length; }
     }
     return last ? out + s.slice(last) : s;
   }
+  // v2.80 (HOLIE'S muesli, 3 Dec): a list printed as a table: the names one under the other, the percentages in their own
+  // column. The reader gives all names, then all percentages. Same count: each name gets its percentage. Else the names get
+  // commas and a loose run of 3+ percentages goes. Only right after a heading ("ZUTATEN:"); never nutrition rows.
+  const PCT_LINE = /^\s*\d{1,3}(?:[.,]\d{1,2})?\s?%\s*$/;
+  const NUTRI_WORD = /^(?:energie|energy|brennwert|fett|fat|kohlenhydrate|carbohydrates?|zucker|sugars?|eiwei(?:ß|ss)|protein|salz|salt|ballaststoffe|fibre|fiber|davon|of\s+which|енергия|мазнини|въглехидрати|захари|белтъци|сол)$/iu;
+  function tableZip(s) {
+    const L = String(s).split('\n');
+    const item = x => { const v = x.trim(); return v.length >= 3 && v.length <= 40 && /^\p{L}/u.test(v) && !/[,;:.()\[\]]/.test(v) && v.split(/\s+/).length <= 4 && !NUTRI_WORD.test(v); };
+    const headEnd = x => { HEAD_RE.lastIndex = 0; const m = [...String(x).matchAll(HEAD_RE)].pop(); return m && !x.slice(m.index + m[0].length).trim() ? m : null; };
+    let changed = false;
+    for (let i = 1; i < L.length; i++) {
+      if (!headEnd(L[i - 1]) || !item(L[i])) continue;
+      let j = i; while (j < L.length && item(L[j])) j++;
+      const names = L.slice(i, j).map(x => x.trim());
+      if (names.length < 3 || names.filter(nameKnown).length * 2 < names.length) continue;
+      let k = j; while (k < L.length && !L[k].trim()) k++;
+      let m = k; while (m < L.length && PCT_LINE.test(L[m])) m++;
+      const pc = L.slice(k, m).map(x => x.trim().replace(/\s+%/, '%'));
+      const row = (pc.length === names.length ? names.map((x, q) => x + ' ' + pc[q]) : names).join(', ');
+      const end = pc.length === names.length || pc.length >= 3 ? m : j;
+      const more = end < L.length && /^\s*\p{L}/u.test(L[end]) && !TRACE_LINE.test(L[end]);
+      L.splice(i, end - i, row + (more ? ',' : ''));
+      changed = true;
+    }
+    return changed ? L.join('\n') : s;
+  }
+  // v2.80 (SPAR bread: "RUG\nGENMEHL", "WE\nIZENGLUTEN"): a word of big letters cut at the line end without a hyphen. Joined
+  // when the short piece is no word and the joined word is a food name, or 1 letter away from one (fixed by capsFix).
+  // What the reader does to a word of big letters: it loses 1 letter inside the word, or reads a letter as one of the same
+  // shape (O/U, U/V, I/L …). Never a lost last letter ("ACESULFAM" is no "ACESULFAMO") and no other swap ("CHLORIDE" stays).
+  const SAME_CAPS = new Set(['ou', 'uv', 'od', 'oq', 'il', 'ij', 'it', 'ef', 'cg', 'pr', 'nh', 'mn', 'kx', 'oc']);
+  const ocrNear = (a, b) => {
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    if (b.length === a.length + 1) return i < a.length && a.slice(i) === b.slice(i + 1);
+    return b.length === a.length && i < a.length && a.slice(i + 1) === b.slice(i + 1) && SAME_CAPS.has([a[i], b[i]].sort().join(''));
+  };
+  function capsNear(w) {
+    const lw = w.toLowerCase(), c = LCDB.closestFood(w, 4).filter(x => /^\p{L}+$/u.test(x) && ocrNear(lw, x));   // one word: no space, no hyphen
+    return c.length === 1 ? c[0] : null;
+  }
+  function capJoin(s) {
+    return s.replace(/(?<!\p{L})(\p{Lu}{2,4})[ \t]*\n[ \t]*(\p{Lu}{3,})(?!\p{L})/gu, (m, a, b) => {
+      const w = a + b;
+      if (w.length < 8 || LCDB.foodExact(a) || LCDB.foodExact(b) || LCDB.cosExact(a)) return m;
+      return LCDB.foodExact(w) || capsNear(w) ? w : m;
+    });
+  }
+  // v2.80: a food word in big letters with 1 letter wrong or lost ("WEZENGLUTEN", "RUGGENMEHL"): the one close food name. Only
+  // in German lists (they mark the allergens in big letters, so this word matters). Not for an exact food or cosmetic name.
+  function capsFix(s) {
+    HEAD_RE.lastIndex = 0;
+    const h = HEAD_RE.exec(s); HEAD_RE.lastIndex = 0;
+    if (!h || headLang(h[1]) !== 'de') return s;   // German lists write the allergens in big letters
+    return s.replace(/(?<![\p{L}\p{N}])\p{Lu}{8,}(?![\p{L}\p{N}])/gu, w => {
+      if (LCDB.foodExact(w) || LCDB.cosExact(w)) return w;
+      const c = capsNear(w);
+      return c ? c.toUpperCase() : w;
+    });
+  }
   function cleanOcr(text) {
-    let s = lineCommas(joinHyphens(String(text || '').replace(/[­]/g, '')));
+    let s = lineCommas(capJoin(tableZip(joinHyphens(String(text || '').replace(/[­]/g, '')))));
     // v2.79 (egg spread "SENF-\nKORN"): a word of big letters cut at the line end is joined too
     s = s.replace(/(\p{Lu}{2})[-‐‑–][ \t]*\n[ \t]*(?=\p{Lu}{2})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
     s = s.replace(/(\d\s?)(?:[тm][дg]|мд)(?!\p{L})/gu, '$1mg');   // v2.33: the reader reads "mg" as "тд" / "тg" after a number
@@ -4665,6 +4769,11 @@
       s = splitKnown(s.replace(/\s*\n\s*/g, ' '));
     }
     s = s.replace(/\s*\n\s*/g, ' ').replace(/[|_]{1,}/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').replace(/,(?=\p{L})/gu, ', ').trim();   // v2.79: "OLIVA,ZUCCHERO" -> "OLIVA, ZUCCHERO"
+    s = capsFix(s);
+    // v2.80 (HOLIE'S: "Kann Gerste, Roggen, Milch. Mandeln, … Paranüsse., Pekannüsse … enthalten"): a dot the reader put inside
+    // a German "may contain" list is a comma (before a known name), so the whole sentence stays "traces"
+    s = s.replace(/(?<!\p{L})(kann\s)([^;]{0,300}?)(?=(?<!\p{L})enthalten(?!\p{L}))/giu, (m, a, b) => ((b.match(/,/g) || []).length < 2 ? m
+      : a + b.replace(/\.\s*,/g, ',').replace(/\.(?=\s+(\p{Lu}[\p{L}-]+))/gu, (d, w) => (nameKnown(w) ? ',' : d))));
     let heads = [...s.matchAll(HEAD_RE)];
     if (!heads.length) return countryBlock(s) || s;
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
@@ -5804,6 +5913,7 @@
       else b.removeAttribute('aria-current');
     });
     if (tab !== 'scan') stopCamera();
+    else fitSoon();
     window.scrollTo({ top: 0 });
   }
 
@@ -5903,6 +6013,9 @@
     $('scanBack').addEventListener('click', scanBack);
     $('setupGo').addEventListener('click', closeSetup);
   let packT;   // re-pack the allergen chips when the width changes (turn the phone, resize the window)
+  window.addEventListener('resize', fitSoon);   // v2.80
+  if ('ResizeObserver' in window) new ResizeObserver(fitSoon).observe($('scanner'));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
   window.addEventListener('resize', () => { if ($('setup').hidden) return; clearTimeout(packT); packT = setTimeout(() => packChips($('setupAlg')), 120); });
   if (document.fonts) document.fonts.ready.then(() => { if (!$('setup').hidden) packChips($('setupAlg')); }).catch(() => {});
     $('setupInfoBtn').addEventListener('click', () => { const box = $('setupInfo'), open = box.hidden; box.hidden = !open; $('setupInfoBtn').setAttribute('aria-expanded', String(open)); });
@@ -6307,8 +6420,8 @@
   // photos). Claude sends back a JSON answer; "Import answer" puts the correct lists into your products. Nothing leaves the
   // phone unless you share the file.
   const CLAUDE_BATCH_NOTE =
-    'NOTE FOR CLAUDE: This file comes from the Label Check app: {n} products to check (label photos the app read). For each product the JSON below has "code", "name", "kind", what the app read ("text"), its rows, and the label photos ("photos", base64 JPEG; some products have none).\n' +
-    'Please, for each product: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong.\n' +
+    'NOTE FOR CLAUDE: This file comes from the Label Check app: {n} products. {a} are label photos the app read; {b} are other new scans ("scan": true, no photos). For each product the JSON below has "code", "name", "kind", the list the app used ("text"), its rows ("group" "unknown" = the app did not know the name) and its verdict. Photo reads also have the label photos ("photos", base64 JPEG; some have none); scans have "from" (where the list came from).\n' +
+    'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits; reply only for scans with a problem.\n' +
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
     '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"}]}\n' +
     'If you cannot read a list, use "ingredients": null and say why in "note". Keep every "code" exactly as given.\n\n';
@@ -6316,6 +6429,14 @@
   const ownHas = code => isBarcode(code) && OWN.some(x => ownCode(x) === code);
   const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.shared && !ownHas(p.code))
     .sort((x, y) => (y.fetchedAt || 0) - (x.fetchedAt || 0));
+  // v2.80 (user 3 Dec: "analyze all products, sometimes there are small things the app doesn't find"): every product you
+  // scanned since the last file goes too, without photos. Not again after it was sent; not our list; not one Claude checked.
+  function newScans() {
+    const since = store.get('chkSent', 0) || new Date().setHours(0, 0, 0, 0), done = new Set(store.get('chkDone', []));
+    const chk = new Set(toCheck().map(p => p.code));
+    return state.history.filter(h => h && h.time > since && !done.has(h.code) && !chk.has(h.code) && !ownBy(h.code))
+      .map(h => productBy(h.code)).filter(p => p && !p.claude);
+  }
   let photoDbP = null;
   function photoDb() {
     if (!photoDbP) {
@@ -6423,8 +6544,9 @@
     if (wait) $('toCheckSub').textContent = sub;
     const h = $('histCheckRow');
     if (h) {
-      h.hidden = !all.length;
-      if (all.length) $('histCheckSub').textContent = sub;
+      const ns = newScans().length;   // v2.80: History also shows the new scans that go with the next file
+      h.hidden = !all.length && !ns;
+      $('histCheckSub').textContent = [all.length ? sub : '', ns ? tn('chk.scans', ns) : ''].filter(Boolean).join(' · ');
     }
   }
   function openCheck() {
@@ -6434,28 +6556,33 @@
     renderCheck();
   }
   async function renderCheck() {
-    const list = toCheck(), waiting = list.filter(p => !p.sent);
+    const list = toCheck(), waiting = list.filter(p => !p.sent), scans = newScans();
     const nSent = list.length - waiting.length;
     $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: waiting.length, m: nSent }) : list.length) + ')';
-    $('chkEmpty').hidden = list.length > 0;
+    $('chkEmpty').hidden = list.length > 0 || scans.length > 0;
+    // v2.80: the scans that go too, by name (no photos)
+    const sc = $('chkScans');
+    sc.hidden = !scans.length;
+    sc.textContent = scans.length ? tn('chk.scansGo', scans.length, { names: scans.slice(0, 6).map(p => p.name || firstNames(p) || t('chk.noName')).join(', ') + (scans.length > 6 ? ' …' : '') }) : '';
     const nPh = await Promise.all(list.map(p => getPhotos(p.code).then(l => l.length)));
     $('chkList').replaceChildren(...list.map((p, i) => el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
       el('span', { class: 'thumb', 'aria-hidden': 'true' }, icon(ICON.cam || 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z')),
       el('span', { class: 'qtx' }, el('strong', { text: p.name || t('chk.noName') }),
         el('small', { text: [fmtDay(p.fetchedAt), nPh[i] ? tn('chk.photos', nPh[i]) : t('chk.noPhoto'), p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : ''].filter(Boolean).join(' · ') })),
       el('span', { class: 'tag' + (p.sent ? ' sent' : ''), text: t(p.sent ? 'chk.sent' : 'chk.wait') })))));
-    const step = !list.length ? 4 : waiting.length ? 1 : 2;
+    const step = !list.length && !scans.length ? 4 : waiting.length || scans.length ? 1 : 2;
     document.querySelectorAll('#chkSteps li').forEach(li => li.classList.toggle('done', +li.dataset.s <= step));
     // v2.79 (user 3 Dec: "why does it keep resending"): only the new ones go; when all were sent, "Send N again"
-    $('chkSend').textContent = waiting.length || !list.length ? tn('chk.send', waiting.length || 1) : tn('chk.sendAgain', list.length);
-    $('chkSend').disabled = !list.length;
+    const nNew = waiting.length + scans.length;
+    $('chkSend').textContent = nNew || !list.length ? tn('chk.send', nNew || 1) : tn('chk.sendAgain', list.length);
+    $('chkSend').disabled = !list.length && !scans.length;
     const last = store.get('chkLast', null);
     $('chkLast').textContent = last && last.at ? t('chk.last', { date: fmtDay(last.at) }) : '';
     renderToCheckRow();
   }
   async function sendCheck() {
-    const all = toCheck(), list = all.some(p => !p.sent) ? all.filter(p => !p.sent) : all;
-    if (!list.length) return;
+    const all = toCheck(), scans = newScans(), list = all.some(p => !p.sent) || scans.length ? all.filter(p => !p.sent) : all;
+    if (!list.length && !scans.length) return;
     const btn = $('chkSend'); btn.disabled = true;
     try {
       const products = [];
@@ -6464,10 +6591,17 @@
         products.push({ code: p.code, name: p.name || '', kind: p.kind, verdict: a.verdict, text: p.ingredientsText || '',
           rows: a.rows.map(r => ({ text: r.text || '', group: r.group })), photos: await getPhotos(p.code) });
       }
+      for (const p of scans) {
+        const a = analyze(p);
+        products.push({ code: p.code, name: p.name || '', brand: p.brand || '', kind: p.kind, scan: true,
+          from: p.source === 'label' ? (p.read && p.read.typed ? 'typed' : 'photo ✓') : (p.source || ''), verdict: a.verdict, text: p.ingredientsText || '',
+          rows: a.rows.map(r => ({ text: r.text || '', group: r.group })) });
+      }
       const data = { app: 'Label Check', version: (document.querySelector('.ver') || {}).textContent || '', created: new Date().toISOString(), language: LANG, batch: products.length, products };
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const name = 'label-check-to-check-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.txt';
-      const file = new File([CLAUDE_BATCH_NOTE.replace('{n}', String(products.length)) + JSON.stringify(data)], name, { type: 'text/plain' });
+      const note = CLAUDE_BATCH_NOTE.replace('{n}', String(products.length)).replace('{a}', String(list.length)).replace('{b}', String(scans.length));
+      const file = new File([note + JSON.stringify(data)], name, { type: 'text/plain' });
       let done = await nativeShare(file, name);
       if (!done && navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'Label Check' }); done = true; }
@@ -6480,6 +6614,7 @@
       }
       const now = Date.now();
       for (const p of list) { p.sent = now; saveProduct(p); }
+      store.set('chkDone', store.get('chkDone', []).concat(list.concat(scans).map(p => p.code)).slice(-3000));   // v2.80: sent once
       store.set('chkSent', now);
       toast(t('chk.sentToast'));
     } finally { btn.disabled = false; renderCheck(); }
@@ -6502,7 +6637,10 @@
       if (!p) { skip++; continue; }
       const ingr = typeof x.ingredients === 'string' ? x.ingredients.trim().slice(0, 4000) : '';
       const note = typeof x.note === 'string' ? x.note.trim().slice(0, 300) : '';
-      if (!ingr) { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); continue; }   // Claude could not read it: it waits again
+      if (!ingr) {   // Claude could not read it: it waits again (v2.80: a scan with a note only: nothing to change)
+        if (p.source === 'label') { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); }
+        continue;
+      }
       const en = typeof x.en === 'string' ? x.en.trim().slice(0, 4000) : '';
       p.ingredientsText = ingr;
       p.texts = [ingr].concat(en ? ['EN: ' + en] : []);
@@ -6592,7 +6730,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

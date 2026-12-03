@@ -322,7 +322,7 @@
   // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
   // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
-  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
+  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
   const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
   const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
     'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
@@ -718,7 +718,8 @@
   // Label -> ingredient pieces. The text from the first "may contain traces" words on is cut off first
   // ("Hartweizengrieß. Kann Spuren von Soja …"), so pieces from traceFrom on are traces. The app uses the same pieces.
   function labelSegments(text) {
-    const s = String(text || ''), m0 = TRACES_RE.exec(s);
+    // v2.80 (Halsfreund tea): the footnote of the marks ("Süßholz*. *aus biologischer Landwirtschaft") is no ingredient
+    const s = String(text || '').replace(/([.;])\s*[*¹²³†‡]+\s*(?:=\s*)?\p{L}[^.*\d]{1,80}(?:\.|$)/gu, '$1 ').trim(), m0 = TRACES_RE.exec(s);
     // v2.69 (Tuc: "…lactate de calcium).Ce produit peut contenir…"): "Ce produit" / "This product" / "Dieses Produkt" go with the traces
     const subj = m0 && s.slice(Math.max(0, m0.index - 30), m0.index).match(/(?:ce produit|this product|dieses produkt|das produkt|questo prodotto|il prodotto|este producto|el producto|dit product|ten produkt|ovaj proizvod|proizvod|този продукт|продуктът)\s*$/iu);
     const m = m0 && subj ? { index: m0.index - subj[0].length } : m0;
@@ -1223,6 +1224,8 @@
 
   const api = { load, norm, splitIngredients, labelSegments, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
-    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside, findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
+    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside,
+    foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only
+    findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
 })(typeof window !== 'undefined' ? window : globalThis);
