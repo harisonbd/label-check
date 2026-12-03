@@ -100,6 +100,28 @@
       "ingredients": "EIER gekocht 43%, Wasser, Rapsöl, HÜHNEREIEIWEISS gekocht 9%, Zucker, Weingeistessig, SENFKORN gemahlen, Speisegelatine, EIGELBPULVER, Salz unjodiert, Gewürze, modifizierte Stärke, Kräuter, Säureregulatoren: Natriumacetat, Natriumcarbonat; Säuerungsmittel: Milchsäure, Citronensäure; Konservierungsstoff: Kaliumsorbat; Verdickungsmittel: Xanthan, Guarkernmehl, Johannisbrotkernmehl; Dextrose, Farbstoff: Carotin. Kann Spuren von Fisch, Gluten, Krebstieren, Milch, Schalenfrüchten, Sesam, Soja und Sellerie enthalten.",
       "note": "Feinkostaufstrich mit Ei, 150 g; Austrian label (user photo 3 Dec 2026)",
       "added": "2026-12-03"
+    },
+    {
+      "id": "spar-kichererbsen-380-at",
+      "code": "9100000050003",
+      "name": "Kichererbsen",
+      "brand": "SPAR",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "60% Kichererbsen, Wasser, Salz unjodiert, Antioxidationsmittel: Ascorbinsäure.",
+      "note": "Kichererbsen in Lake, sterilisiert, 380 g (Tetra Pak); Austrian label, also HR/SLO (user photo 3 Dec 2026)",
+      "added": "2026-12-03"
+    },
+    {
+      "id": "vitale-salsa-pronta-ciliegino-330",
+      "code": "8010706720791",
+      "name": "Salsa Pronta di Pomodoro Ciliegino",
+      "brand": "Vitale",
+      "kind": "food",
+      "lang": "it",
+      "ingredients": "POMODORI CILIEGINO (96,4%), OLIO EXTRA VERGINE DI OLIVA, ZUCCHERO, SALE, CAROTE, CIPOLLA, BASILICO, SEDANO.",
+      "note": "Tomato sauce, 330 g bottle; Italian/German label (user photo 3 Dec 2026). German: Kirschtomaten (96,4 %), natives Olivenöl extra, Zucker, Salz, Karotte, Zwiebel, Basilikum, Sellerie.",
+      "added": "2026-12-03"
     }
   ]
 }

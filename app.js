@@ -2049,11 +2049,11 @@
       return el('li', {},
         el('span', { class: 'dot ' + VERDICT_DOT[v], 'aria-hidden': 'true' }),
         el('span', { class: 'nm' },
-          el('strong', { text: x.p.name || t('ph.unnamed') }),
+          el('strong', { text: x.p.name || firstNames(x.p) || t('ph.unnamed') }),   // v2.79: no name = first ingredients, as in the history
           el('small', { text: [x.p.brand, whereText(x)].filter(Boolean).join(' · ') })),
         el('button', {
           class: 'btn ' + (x.where === 'own' && !isBarcode(x.p.code) ? 'btn-primary' : 'btn-ghost'), type: 'button',
-          text: t('pick.this'), 'aria-label': t('pick.this') + ': ' + (x.p.name || t('ph.unnamed')),
+          text: t('pick.this'), 'aria-label': t('pick.this') + ': ' + (x.p.name || firstNames(x.p) || t('ph.unnamed')),
           onclick: () => linkBarcode(pickCode, x.p)
         }));
     };
@@ -2665,6 +2665,80 @@
     readChanged(p, t('read.droppedToast', { text: cleanSeg(s).length > 40 ? cleanSeg(s).slice(0, 38) + '…' : cleanSeg(s) }));
   }
   const readOpen = new Set();                                      // codes whose checked read you opened again
+  // ---------- v2.79 (user 3 Dec: "I can't fix names, the only option is to remove them"): tap a name = fix it ----------
+  let readPick = null, readEdit = false, readAll = null;              // the name you tapped {code, text}; its edit box; the whole-list box (code)
+  // one-tap fixes the app sees: "SALE CAROTE" = 2 known names, "… (96,4%) OLIO …" = a name after a bracket, "SEDANO. ORIGINE…" = a name + a sentence
+  const rawSeg = x => String(x || '').replace(/^[\s,;:.]+|[\s,;:]+$/g, '').replace(/\s+/g, ' ');   // the name as on the label (case kept)
+  function smartFixes(text) {
+    const out = [], s = rawSeg(text), has = x => x.replace(/[^\p{L}]/gu, '').length >= 3;
+    let m = s.match(/^(.*?\))\s+(\p{L}.*)$/u);
+    if (m && has(m[2]) && nameKnown(m[2])) out.push({ label: t('fix.split', { a: m[1], b: m[2] }), parts: [m[1], m[2]] });
+    m = s.match(/^(.*\d\s?%)\s+(\p{Lu}.*)$/u);
+    if (m && has(m[1]) && nameKnown(m[2])) out.push({ label: t('fix.split', { a: m[1], b: m[2] }), parts: [m[1], m[2]] });
+    const w = s.split(/\s+/);
+    if (!out.length && w.length >= 2 && w.length <= 6 && !LCDB.knownFood(s)) {
+      for (let i = 1; i < w.length; i++) {
+        const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
+        if (has(a) && has(b) && nameKnown(a) && nameKnown(b)) { out.push({ label: t('fix.split', { a, b }), parts: [a, b] }); break; }
+      }
+    }
+    m = s.match(/^([^.]{2,60}?)\.\s+(\S.*)$/u);
+    if (m && has(m[1]) && nameKnown(m[1])) out.push({ label: t('fix.keep', { a: m[1] }), keep: m[1], rest: m[2] });
+    return out.slice(0, 2);
+  }
+  // put new text in place of one name of the list (a comma in the new text makes several names)
+  function readReplace(p, it, text, msg) {
+    const txt = p.ingredientsText || '', s = it.r.text, i = txt.indexOf(s);
+    if (i < 0) return;
+    const to = String(text || '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
+    if (!to) { readPick = null; readEdit = false; readDrop(p, it); return; }
+    const dot = /\.\s*$/.test(s) && !/[.!?]$/.test(to) && !/^\s*[,;]/.test(txt.slice(i + s.length)) ? '.' : '';   // the sentence end stays
+    setText(p, txt.slice(0, i) + to + dot + txt.slice(i + s.length));
+    p.readEdited = (p.readEdited || []).concat({ from: cleanSeg(s), to });
+    readPick = null; readEdit = false;
+    readChanged(p, msg);
+  }
+  function fixPanel(p, it) {
+    const name = rawSeg(it.r.text).replace(/\.$/, ''), fixes = smartFixes(it.r.text);
+    const kids = [el('p', { class: 'rd-lab', text: t('fix.lab', { name: name.length > 60 ? name.slice(0, 58) + '…' : name }) })];
+    fixes.forEach((f, k) => kids.push(el('button', { class: 'btn btn-primary', type: 'button', id: 'fixSmart' + k, text: f.label, onclick: () => {
+      if (f.parts) readReplace(p, it, f.parts.join(', '), t('fix.splitDone', { n: f.parts.length }));
+      else {
+        p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.');
+        readReplace(p, it, f.keep, t('fix.kept', { a: f.keep }));
+      }
+    } })));
+    if (readEdit) {
+      const inp = el('input', { class: 'fixinput', id: 'fixInput', type: 'text', value: name, 'aria-label': t('fix.edit') });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('fixSave').click(); } });
+      kids.push(inp, el('div', { class: 'rd-two' },
+        el('button', { class: 'btn btn-primary', type: 'button', id: 'fixSave', text: t('fix.save'), onclick: () => {
+          const v = inp.value.trim();
+          readReplace(p, it, v, v.includes(',') ? t('fix.savedN', { n: v.split(',').filter(x => x.trim()).length }) : t('fix.saved'));
+        } }),
+        el('button', { class: 'btn btn-ghost', type: 'button', id: 'fixCancel', text: t('fix.cancel'), onclick: () => { readEdit = false; renderResult(p); } })));
+      setTimeout(() => { try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* ignore */ } }, 0);
+    } else kids.push(el('button', { class: 'btn btn-ghost', type: 'button', id: 'fixEdit', text: t('fix.edit'), onclick: () => { readEdit = true; renderResult(p); } }));
+    kids.push(el('button', { class: 'linkbtn', type: 'button', id: 'fixDrop', text: t('read.notIng'), onclick: () => { readPick = null; readEdit = false; readDrop(p, it); } }));
+    return el('div', { class: 'rd-panel fixpanel', id: 'fixPanel' }, ...kids);
+  }
+  // the whole list as text: one name per line (commas at the line ends stay; a new line without a comma is a new name)
+  const topLines = txt => { let d = 0, out = ''; for (const c of txt) { if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d = Math.max(0, d - 1); out += c === ' ' && d === 0 && out.endsWith(',') ? '\n' : c; } return out; };
+  function allPanel(p) {
+    const ta = el('textarea', { class: 'fixall', id: 'fixAllText', rows: '10', 'aria-label': t('fix.editAll') });
+    ta.value = topLines(p.ingredientsText || '');
+    return el('div', { class: 'rd-panel fixpanel', id: 'fixAll' },
+      el('p', { class: 'rd-lab', text: t('fix.allLab') }), ta,
+      el('div', { class: 'rd-two' },
+        el('button', { class: 'btn btn-primary', type: 'button', id: 'fixAllSave', text: t('fix.save'), onclick: () => {
+          const lines = ta.value.split('\n').map(x => x.trim()).filter(Boolean);
+          const text = lines.map((x, i) => (i < lines.length - 1 && !/[,;:]$/.test(x) ? x + ',' : x)).join(' ');
+          readAll = null; readPick = null;
+          if (text !== (p.ingredientsText || '')) { setText(p, text); p.readEdited = (p.readEdited || []).concat({ all: true }); readChanged(p, t('fix.allSaved')); }
+          else renderResult(p);
+        } }),
+        el('button', { class: 'btn btn-ghost', type: 'button', id: 'fixAllCancel', text: t('fix.cancel'), onclick: () => { readAll = null; renderResult(p); } })));
+  }
   function readCard(p, a) {
     const items = readItems(p, a);
     if (!items.length) return null;
@@ -2679,6 +2753,7 @@
           el('button', { class: 'linkbtn', type: 'button', id: 'readShow', text: t('read.show'), onclick: () => { readOpen.add(p.code); renderResult(p); } })));
     }
     const n = k => items.filter(x => x.state === k).length;
+    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text && (x.state === 'known' || x.state === 'none' || (x.state === 'q' && readEdit))) || null : null;
     let sel = readSel && readSel.code === p.code ? q.find(x => x.r.text === readSel.text) : null;
     if (!sel) sel = q.find(x => x.guesses.length) || q[0] || null;
     readSel = sel ? { code: p.code, text: sel.r.text } : null;
@@ -2694,15 +2769,18 @@
       const kids = [label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null];
       if (it.state === 'q') return el('button', { class: cls, type: 'button', 'aria-pressed': String(it === sel), onclick: () => { readSel = { code: p.code, text: r.text }; renderResult(p); } }, ...kids);
       if (it.state === 'fixed') return el('button', { class: cls, type: 'button', title: t('read.undoFix'), onclick: () => readUnfix(p, it) }, ...kids);
-      // v2.38: tap a name that is not an ingredient (nutrition table, storage text): it leaves the list (+ brings it back)
-      return el('button', { class: cls, type: 'button', title: t('read.dropHint'), 'aria-label': t('read.dropAria', { name: label }), onclick: () => readDrop(p, it) }, ...kids);
+      // v2.38: tap a name that is not an ingredient: it leaves the list. v2.79: the tap opens "Fix" (split, edit, not an ingredient)
+      const on = picked === it;
+      return el('button', { class: cls + (on ? ' picked' : ''), type: 'button', 'aria-pressed': String(on), 'aria-label': t('read.fixAria', { name: label }),
+        onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } }, ...kids);
     };
-    const panel = sel ? el('div', { class: 'rd-panel', id: 'readPanel' },
+    const panel = sel && sel !== picked ? el('div', { class: 'rd-panel', id: 'readPanel' },
       el('p', { class: 'rd-lab', text: t(sel.guesses.length ? 'read.didYou' : 'read.noGuess', { read: cleanSeg(sel.r.text) }) }),
       ...sel.guesses.map((g, k) => el('button', { class: 'btn ' + (k ? 'btn-ghost' : 'btn-primary'), type: 'button', id: 'readGuess' + k, text: sel.r.kind === 'food' ? g : niceName(g), onclick: () => readFix(p, sel, g) })),
       el('div', { class: 'rd-two' },
         sel.r.kind !== 'food' ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'readSearch', text: t('read.search'), onclick: () => openPicker(sel.r) }) : null,
         el('button', { class: 'btn btn-ghost', type: 'button', id: 'readKeep', text: t('read.keep'), onclick: () => readKeep(p, sel) })),
+      el('button', { class: 'btn btn-ghost', type: 'button', id: 'readEditQ', text: t('fix.edit'), onclick: () => { readPick = { code: p.code, text: sel.r.text }; readEdit = true; readAll = null; renderResult(p); } }),   // v2.79
       el('button', { class: 'linkbtn', type: 'button', id: 'readNotIng', text: t('read.notIng'), onclick: () => readDrop(p, sel) }))
       : null;
     return el('div', { class: 'readB' + (q.length ? ' flag' : ''), id: 'readCard' },
@@ -2710,8 +2788,12 @@
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
       legend,
       panel || (n('fixed') || (p.readKept || []).length ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null),
-      el('div', { class: 'rd-chips', id: 'readChips' }, ...items.map(chip)),
-      el('p', { class: 'rd-hint', text: t('read.dropHint') }),
+      readAll === p.code ? allPanel(p) : el('div', { class: 'rd-chips', id: 'readChips' }, ...items.map(chip)),
+      readAll !== p.code && picked ? fixPanel(p, picked) : null,
+      readAll !== p.code ? el('p', { class: 'rd-hint', text: t('read.dropHint') }) : null,
+      // v2.79 (user: "make edit the whole list easier to see, like a button")
+      readAll !== p.code && p.ingredientsText ? el('button', { class: 'btn btn-ghost rd-editall', type: 'button', id: 'fixAllBtn', text: t('fix.editAll'),
+        onclick: () => { readAll = p.code; readPick = null; readEdit = false; renderResult(p); } }) : null,
       left.length ? el('p', { class: 'rd-lab', text: t('read.leftLab') }) : null,
       left.length ? el('div', { class: 'rd-chips', id: 'readLeft' }, ...left.map(piece => el('button', {
         class: 'chip left' + ((p.readAdded || []).includes(piece) ? ' added' : ''), type: 'button', 'aria-pressed': String((p.readAdded || []).includes(piece)), onclick: () => readAdd(p, piece) }, piece))) : null,
@@ -2984,7 +3066,7 @@
     $('kindNote').hidden = true;
     $('labelLead').textContent = labelFor && isBarcode(labelFor.code)
       ? t('label.leadFor', { code: labelFor.code }) : '';   // v2.36: the general line went (fewer things); the barcode line stays
-    $('photoStart').classList.toggle('typefirst', !!(labelFor && isBarcode(labelFor.code) && !labelFor.ingredientsText));   // v2.37: unknown barcode -> typing first
+    // v2.79 (user 3 Dec): the photo stays first also for an unknown barcode (v2.37 put "Type" first)
     panel.scrollIntoView({ behavior: 'auto', block: 'start' });
   }
 
@@ -3528,6 +3610,9 @@
     b.classList.toggle('busy', !!text);
     b.textContent = text || t('ocr.read');
     if (chip) { chip.hidden = !text; chip.textContent = text || ''; }
+    // v2.79 (user 3 Dec): in the Android app the read goes on when you leave (app 1.0.8): say so while it reads
+    const hint = $('bgHint'), N = window.LCNative;
+    if (hint) { hint.hidden = !(text && N && N.readStart); hint.textContent = hint.hidden ? '' : t('bg.hint'); }
   }
 
   // v2.13: with a photo, "Check" reads and checks in one step; the text part is shown only when something went wrong
@@ -4296,6 +4381,50 @@
     return w;
   }
   const fixMixed = s => String(s || '').replace(/[\p{L}\p{M}]+/gu, fixWord);
+  // v2.79 (user 3 Dec: "EIER gekOCht"): big and small letters mixed by the reader in one word. Letters whose big and small
+  // forms differ only in size (c o s u v w x z k j ö ü ø …, most Cyrillic letters) and "i" take the case of the other letters
+  // of the word ("gekOCht" -> "gekocht", "WEizEN" -> "WEIZEN"); "l" in a word of big letters is "I" ("ElER" -> "EIER", at
+  // the end "L"). The first letter stays. Short words ("kJ", "GmbH", "NaCl"), "McCain" and words like "CaprylicCapric" stay.
+  const SAME_SHAPE = new Set([...'cosuvwxzkjöüøčšžçőű', ...'вгджзийклмнопстхцчшщъыьэюя']);
+  const isUpCh = c => c !== c.toLowerCase() && c === c.toUpperCase(), isLowCh = c => c !== c.toUpperCase() && c === c.toLowerCase();
+  const caseKind = c => { const l = c.toLowerCase(); if (l === c.toUpperCase() || c === 'ß') return ''; if (c === 'l' || c === 'I') return 'sp'; return c === 'i' || SAME_SHAPE.has(l) ? 'sh' : 'dec'; };
+  function fixCase(w) {
+    const ch = [...w];
+    if (ch.length < 4 || /^(?:Mc\p{Lu}|Mac\p{Lu}|IJ)/u.test(w)) return w;   // "McCain", Dutch "IJzer"
+    const rest = ch.slice(1);
+    if (!(rest.some(isUpCh) && rest.some(isLowCh))) return w;
+    let up = 0, lo = 0;
+    for (const c of rest) if (caseKind(c) === 'dec') { if (isUpCh(c)) up++; else lo++; }
+    let to = '', minor = false;
+    if (up && !lo) to = 'up'; else if (lo && !up) to = 'lo';
+    else if (up >= 3 && lo === 1) { to = 'up'; minor = true; } else if (lo >= 3 && up === 1) { to = 'lo'; minor = true; }
+    if (!to || (to === 'lo' && ch.length < 5)) return w;
+    const out = ch.slice();
+    for (let i = 1; i < ch.length; i++) {
+      const c = ch[i], k = caseKind(c);
+      if (!k) continue;
+      if (to === 'up' && isLowCh(c)) {
+        if (k === 'sh' || (k === 'dec' && minor)) out[i] = c.toUpperCase();
+        else if (c === 'l') out[i] = i === ch.length - 1 ? 'L' : 'I';
+      } else if (to === 'lo' && isUpCh(c) && (k === 'sh' || (k === 'dec' && minor))) {
+        const camel = isLowCh(ch[i - 1]) && (i === ch.length - 1 ? i >= 3 : i >= 4 && isLowCh(ch[i + 1] || ''));   // "CaprylicCapric"
+        if (!camel) out[i] = c.toLowerCase();
+      }
+    }
+    return out.join('');
+  }
+  const fixCases = s => String(s || '').replace(/[\p{L}\p{M}]+/gu, fixCase);
+  // the same repair for label photos read before v2.79 (once; only the read text, never typed text)
+  if (!store.get('caseFix79', false)) {
+    let n = 0;
+    for (const p of Object.values(state.products)) {
+      if (!p || p.source !== 'label' || !p.read || !p.read.photo || p.read.typed) continue;
+      const a = fixCases(p.ingredientsText || ''), b = (p.texts || []).map(fixCases);
+      if (a !== (p.ingredientsText || '') || b.some((x, i) => x !== p.texts[i])) { if (p.ingredientsText) p.ingredientsText = a; if (p.texts) p.texts = b; n++; }
+    }
+    if (n) store.set('products', state.products);
+    store.set('caseFix79', true);
+  }
   // v2.63 (user 29 Nov, Lindor photo: glare hid one letter, "Ingredenti:"): a word before ":" that is one letter away from
   // a heading of 7+ letters is that heading, so the list is found and the product title stays out of it.
   let headWords = null;
@@ -4317,7 +4446,7 @@
   }
   async function ocrRun(image, lang, opts) {
     const m = await ocrRead(image, lang, opts);
-    m.text = fixHeads(fixMixed(m.text)); if (m.tsv) m.tsv = fixHeads(fixMixed(m.tsv));
+    m.text = fixHeads(fixCases(fixMixed(m.text))); if (m.tsv) m.tsv = fixHeads(fixCases(fixMixed(m.tsv)));   // v2.79: fixCases
     return m;
   }
   async function ocrRead(image, lang, opts) {
@@ -4445,7 +4574,7 @@
   // text ("при съхранение …", "най-добър до", "Произведено от", "Нетно количество"). They end the list. A nutrient with an amount
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
   const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
-  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective)/giu;
+  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective)/giu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
     const enough = i => (b.slice(0, i).match(/[,;]/g) || []).length >= 2;            // at least 3 names before it
@@ -4500,8 +4629,30 @@
     const first = (b.text.match(/^(.+?[\p{L})%])\.(?:\s|$)/u) || [])[1];
     return first && !first.includes(',') && first.split(/\s+/).length <= 8 && /\p{L}{4}/u.test(first) ? first : null;
   }
+  // v2.79 (Vitale, egg spread): a comma the reader lost at a line end or after a percent: "SALE\nCAROTE" (two known names),
+  // "(96,4%)\nOLIO EXTRA…" (a bracket closes the line), "gekocht 43% Wasser" (a known name after "43%"). Not inside brackets,
+  // not before "and / or" words.
+  function lineCommas(s) {
+    const gap = /[ \t]*\n[ \t]*|(?<=\d\s?%)[ \t]+(?=\p{Lu})/gu;
+    let out = '', last = 0;
+    for (const m of s.matchAll(gap)) {
+      const before = s.slice(0, m.index), after = s.slice(m.index + m[0].length);
+      let comma = false;
+      if ((before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length && /\p{L}/u.test(after[0] || '') && !HYPH_CONJ.test(after)) {
+        const prev = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf(':'), before.lastIndexOf('(')) + 1).trim();
+        const next = (after.match(/^[^,;:()\n]*/) || [''])[0].trim();
+        if (/\)$/.test(before.trimEnd())) comma = /\n/.test(m[0]);
+        else if (/%$/.test(before.trimEnd())) comma = /\p{L}/u.test(prev.replace(/\d[\d.,\s]*%$/, '')) && nameKnown(next);   // "gekocht 43%", not "Wasser, 5%"
+        else comma = prev.replace(/[^\p{L}]/gu, '').length >= 3 && next.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(prev) && nameKnown(next) && !LCDB.knownFood(prev + ' ' + next);
+      }
+      if (comma) { out += before.slice(last) + ', '; last = m.index + m[0].length; }
+    }
+    return last ? out + s.slice(last) : s;
+  }
   function cleanOcr(text) {
-    let s = joinHyphens(String(text || '').replace(/[­]/g, ''));
+    let s = lineCommas(joinHyphens(String(text || '').replace(/[­]/g, '')));
+    // v2.79 (egg spread "SENF-\nKORN"): a word of big letters cut at the line end is joined too
+    s = s.replace(/(\p{Lu}{2})[-‐‑–][ \t]*\n[ \t]*(?=\p{Lu}{2})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
     s = s.replace(/(\d\s?)(?:[тm][дg]|мд)(?!\p{L})/gu, '$1mg');   // v2.33: the reader reads "mg" as "тд" / "тg" after a number
     s = LCDB.splitGlued(s);   // v2.33: "лактозамонохидрат" -> "лактоза монохидрат" (Cyrillic words the reader glued together)
     // Lists with dots between the names ("AQUA · GLYCERIN"): the reader turns the dots into - : » ° and so on.
@@ -4513,7 +4664,7 @@
       s = s.replace(new RegExp('\\s' + SEP + '(?=\\s)', 'g'), ',');
       s = splitKnown(s.replace(/\s*\n\s*/g, ' '));
     }
-    s = s.replace(/\s*\n\s*/g, ' ').replace(/[|_]{1,}/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').trim();
+    s = s.replace(/\s*\n\s*/g, ' ').replace(/[|_]{1,}/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+,/g, ',').replace(/,(?=\p{L})/gu, ', ').trim();   // v2.79: "OLIVA,ZUCCHERO" -> "OLIVA, ZUCCHERO"
     let heads = [...s.matchAll(HEAD_RE)];
     if (!heads.length) return countryBlock(s) || s;
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
@@ -6161,7 +6312,9 @@
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
     '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"}]}\n' +
     'If you cannot read a list, use "ingredients": null and say why in "note". Keep every "code" exactly as given.\n\n';
-  const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.shared)
+  // v2.79: a product whose barcode is in our own list (data/products.json) is answered: it leaves "To check"
+  const ownHas = code => isBarcode(code) && OWN.some(x => ownCode(x) === code);
+  const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.shared && !ownHas(p.code))
     .sort((x, y) => (y.fetchedAt || 0) - (x.fetchedAt || 0));
   let photoDbP = null;
   function photoDb() {
@@ -6293,14 +6446,15 @@
       el('span', { class: 'tag' + (p.sent ? ' sent' : ''), text: t(p.sent ? 'chk.sent' : 'chk.wait') })))));
     const step = !list.length ? 4 : waiting.length ? 1 : 2;
     document.querySelectorAll('#chkSteps li').forEach(li => li.classList.toggle('done', +li.dataset.s <= step));
-    $('chkSend').textContent = tn('chk.send', list.length || 1);
+    // v2.79 (user 3 Dec: "why does it keep resending"): only the new ones go; when all were sent, "Send N again"
+    $('chkSend').textContent = waiting.length || !list.length ? tn('chk.send', waiting.length || 1) : tn('chk.sendAgain', list.length);
     $('chkSend').disabled = !list.length;
     const last = store.get('chkLast', null);
     $('chkLast').textContent = last && last.at ? t('chk.last', { date: fmtDay(last.at) }) : '';
     renderToCheckRow();
   }
   async function sendCheck() {
-    const list = toCheck();
+    const all = toCheck(), list = all.some(p => !p.sent) ? all.filter(p => !p.sent) : all;
     if (!list.length) return;
     const btn = $('chkSend'); btn.disabled = true;
     try {
@@ -6438,7 +6592,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

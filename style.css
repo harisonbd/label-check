@@ -1229,10 +1229,7 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 :where(.tchip) .dot { --dc: var(--gdot); }
 .tchip .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--dc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dc) 30%, transparent); }
 /* v2.37: barcode not found -> "Type" is the first, big card; Photo becomes a normal card */
-#photoStart.typefirst #typeBtn { order: -1; background: var(--accent); color: var(--accent-ink); }
-#photoStart.typefirst #typeBtn small { color: inherit; opacity: 0.85; }
-#photoStart.typefirst #takePhoto { background: var(--card2, var(--card)); color: var(--ink); }
-#photoStart.typefirst #takePhoto small { color: var(--muted); opacity: 1; }
+/* v2.79: no "type first" any more for an unknown barcode (user 3 Dec: the photo is first) */
 
 /* v2.37: offline product pack card */
 .packrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -1569,3 +1566,33 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 /* v2.77: several photos are read: the Check bar stays (it shows the progress; v2.20.2 hid it); no language box then */
 #labelPanel.reading #checkBar { display: flex; }
 #labelPanel.reading #checkBar .ocrlang { display: none; }
+
+/* v2.79: "You can leave the app…" under the Check button while the Android app reads */
+#checkBar { flex-wrap: wrap; }
+.bghint { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.35; text-align: center; }
+.bghint[hidden] { display: none; }
+
+/* v2.79 (user 3 Dec, mockup C): one big Photo card, Gallery + Type under it, tips under them */
+.photocards.three { grid-template-columns: 1fr 1fr; gap: 10px; }
+.photocards.three #takePhoto { grid-column: 1 / -1; min-height: 176px; border-radius: 24px; gap: 8px; position: relative; padding: 18px; }
+.photocards.three #takePhoto::after { content: ""; position: absolute; inset: 14px; border: 2px dashed color-mix(in srgb, var(--accent-ink) 35%, transparent); border-radius: 16px; pointer-events: none; }
+.photocards.three #takePhoto svg { width: 54px; height: 54px; }
+.photocards.three #takePhoto strong { font-size: 1.35rem; }
+.photocards.three #takePhoto small { font-size: 0.92rem; }
+.photocards.three > .scard:not(#takePhoto) { display: grid; grid-template-columns: 30px 1fr; grid-auto-rows: auto; column-gap: 12px; row-gap: 2px; align-content: center; justify-items: start; text-align: left; min-height: 96px; padding: 14px; }
+.photocards.three > .scard:not(#takePhoto) svg { width: 30px; height: 30px; grid-row: 1 / span 2; align-self: center; }
+.photocards.three > .scard:not(#takePhoto) small { font-size: 0.8rem; line-height: 1.25; }
+.phototips { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 14px 6px; }
+.phototips h3 { margin: 0 0 6px; font-size: 1rem; }
+.phototips .ptip { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.phototips .ptip:first-of-type { border-top: 0; }
+.phototips .ptn { width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--green) 18%, var(--card)); color: var(--green); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; flex: none; }
+.phototips b { display: block; font-size: 0.95rem; }
+.phototips .ptip span:not(.ptn) { color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
+
+/* v2.79 (user 3 Dec): tap a name = fix it (split / keep only / edit / not an ingredient); edit the whole list */
+.readB .chip.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
+.rd-panel.fixpanel { --mk: var(--accent); }
+.fixinput { width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg); color: var(--ink); font: inherit; padding: 8px 10px; }
+.fixall { width: 100%; min-height: 220px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg); color: var(--ink); font: inherit; line-height: 1.5; padding: 10px; }
+.readB .rd-editall { width: 100%; margin: 0; min-height: 48px; }

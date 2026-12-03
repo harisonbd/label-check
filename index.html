@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.78</span></h1>
+    <h1>Label Check <span class="ver">v2.79</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -120,6 +120,8 @@
             <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
             <button class="scard" id="typeBtn" type="button" data-t-aria="type.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3"/></svg><strong data-t="type.short">Type</strong><small data-t="type.shortSub">no photo, at once</small></button>
           </div>
+          <!-- v2.79 (user 3 Dec, mockup C): tips under the cards, the page is no longer empty -->
+          <div class="phototips" id="photoTips"><h3 data-t="tips.title">For a good photo</h3><div class="ptip"><span class="ptn">1</span><div><b data-t="tips.1"></b><span data-t="tips.1s"></span></div></div><div class="ptip"><span class="ptn">2</span><div><b data-t="tips.2"></b><span data-t="tips.2s"></span></div></div><div class="ptip"><span class="ptn">3</span><div><b data-t="tips.3"></b><span data-t="tips.3s"></span></div></div></div>
           <!-- v2.64 (user 30 Nov, result screen A): "Add 2nd photo" moved here from the ⋯ menu -->
           <p class="againrow" id="addSecondRow" hidden><button class="linkbtn" id="addSecond" type="button" data-t="lbl.second">Add 2nd photo (round bottle)</button></p>
         </div>
@@ -169,6 +171,7 @@
           </select>
         </div>
         <button class="btn btn-primary wide" id="ocrRead" type="button" data-t="ocr.read">Check</button>
+        <p class="bghint" id="bgHint" hidden></p>
         </div>
 
         <details class="textfold" id="textFold">

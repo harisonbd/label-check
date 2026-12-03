@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.78' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.79' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1010,7 +1010,8 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     pg.click('#cardLabel')
-    ok(pg.inner_text('#photoTip') == 'отблизо, само съставките' and pg.is_visible('#photoTip') and pg.is_visible('#textFold') and not pg.eval_on_selector('#textFold', 'd => d.open'),
+    # v2.79: new photo-card text on purpose
+    ok(pg.inner_text('#photoTip') == 'Отблизо, само списъка със съставки' and pg.is_visible('#photoTip') and pg.is_visible('#textFold') and not pg.eval_on_selector('#textFold', 'd => d.open'),
        'Read a label: close-up tip inside the Снимай card (v2.36); the text part is a folded row (paste)')
     ctx.close()
     # EN and DE, light, 320 px
@@ -1093,7 +1094,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v97')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v98')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1666,16 +1667,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v97'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v98'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v97' not in keys: break
+        if 'label-check-v98' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v97' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v98' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1831,7 +1832,9 @@ with sync_playwright() as p:
         pg.evaluate("localStorage.setItem('lc.allergens', JSON.stringify({food:['gluten','milk'], cos:['limonene']})); localStorage.setItem('lc.avoid', JSON.stringify([{id:'a1', text:'palm oil, palmöl'}, {id:'a2', text:'sugar'}, {id:'a3', text:'salt'}, {id:'a4', text:'honey'}])); 0"); reload_ready(pg)
         pg.click('#cardLabel'); pg.wait_for_selector('#labelPanel:not([hidden])')
         tops = pg.evaluate("[...document.querySelectorAll('#photoStart .scard')].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), c.scrollWidth <= c.clientWidth + 1]; })")
-        ok(len(tops) == 3 and len(set((t[0], t[1]) for t in tops)) == 1 and all(t[2] for t in tops) and pg.is_hidden('#labelLead'), '%s %d px: Read a label = 3 cards in one row, same size, text fits; no general line (%s)' % (lang, w, tops))
+        # v2.79 (user 3 Dec, mockup C): changed on purpose: 1 big photo card, then Gallery + Type in one row, same size
+        ok(len(tops) == 3 and tops[0][1] >= 170 and tops[1][0] == tops[2][0] > tops[0][0] and tops[1][1] == tops[2][1] and all(t[2] for t in tops) and pg.is_hidden('#labelLead'),
+           '%s %d px: Read a label = big photo card, then Gallery + Type in one row, text fits; no general line (%s)' % (lang, w, tops))
         pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
         cards = pg.evaluate("[...document.querySelectorAll('#tab-list > details.lcard')].filter(d => !d.hidden).map(d => [d.id, d.open])")
         ok(cards == [['avoidCard', False], ['ghCard', False], ['packCard', False], ['setCard', False]], '%s: v2.46: Profile = 4 cards (My list and allergens, Backup, Without internet, Settings), all closed; "Taught names" hidden while empty (%s)' % (lang, cards))
@@ -1938,9 +1941,10 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     type_code(pg, '4001234567808'); pg.wait_for_selector('#labelPanel:not([hidden])')
-    xs = pg.evaluate("['#typeBtn', '#takePhoto'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().left))")
-    bg = pg.evaluate("getComputedStyle(document.getElementById('typeBtn')).backgroundColor") == pg.evaluate("getComputedStyle(document.querySelector('.tabbar button[aria-current=page]')).color")
-    ok(pg.evaluate("document.getElementById('photoStart').classList.contains('typefirst')") and xs[0] < xs[1], 'barcode not found: "Напиши" is the first card (%s)' % xs)
+    # v2.79 (user 3 Dec): changed on purpose: the photo is first and big also for an unknown barcode (v2.37 had "type first")
+    r = pg.evaluate("['#takePhoto', '#typeBtn'].map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [Math.round(b.top), Math.round(b.width)]; })")
+    ok(r[0][0] < r[1][0] and r[0][1] > 1.8 * r[1][1] and not pg.evaluate("document.getElementById('photoStart').classList.contains('typefirst')"),
+       'barcode not found: the big photo card is first, Type is under it (%s)' % r)
     pg.go_back(); pg.wait_for_timeout(200)
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -1974,16 +1978,16 @@ with sync_playwright() as p:
     ok(got == [w for _, w in cases], 'list end: DE nutrition table, EN storage line, BG producer (the "may contain" line stays), an amount inside ( ) stays, a short list without a table is unchanged (%s)' % [g for g, (_, w) in zip(got, cases) if g != w])
     read_label(pg, 'Съставки: свинско месо, трапезна сол, захар, Изхвърляй правилно. Може да съдържа следи от соя.', 'food')
     read_open(pg)
-    ok(pg.is_visible('#readCard .rd-hint') and pg.inner_text('#readCard .rd-hint') == 'Тапни име, което не е съставка.' and pg.is_visible('#readOkBtn') and pg.inner_text('#readOkBtn') == '✓ Всичко е вярно',
-       'the card says "Тапни име, което не е съставка." and has "✓ Всичко е вярно"')
-    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#readCard .rd-hint') and pg.inner_text('#readCard .rd-hint') == 'Тапни име, за да го поправиш или да го махнеш.' and pg.is_visible('#readOkBtn') and pg.inner_text('#readOkBtn') == '✓ Всичко е вярно',
+       'the card says "Тапни име, за да го поправиш или да го махнеш." (v2.79) and has "✓ Всичко е вярно"')
+    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(500)   # v2.79: tap -> Fix -> Not an ingredient
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
     ok('Изхвърляй' not in txt and 'захар. Може да съдържа' in txt and pg.locator('#readChips .chip:has-text("Изхвърляй")').count() == 0 and pg.locator('#readLeft .chip.left:has-text("Изхвърляй правилно")').count() == 1,
        'a tap takes the name out of the list; it waits under "left out" with + (%s)' % txt)
     pg.click('#readLeft .chip.left:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(500)
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
     ok(txt.index('Изхвърляй правилно') < txt.index('Може да съдържа') and pg.locator('#readChips .chip:has-text("Изхвърляй")').count() == 1, '+ brings it back, before the "may contain" sentence (not as a trace) (%s)' % txt)
-    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(400)
+    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(400)
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(pg.evaluate("!!LC.state.current.p.readOk") and pg.locator('#readChips').count() == 0 and 'Проверено от теб' in pg.inner_text('#readCard') and pg.is_visible('#readShow'),
        '"Всичко е вярно": saved on the product; the card is one line "Проверено от теб" + "Покажи"')
@@ -2129,7 +2133,7 @@ with sync_playwright() as p:
            '%s %d px: v2.61: the result has the top bar of the other screens: round 44 px ‹ (label "%s") + "%s"' % (lang, w, rb[0], rb[3]))
         if lang != 'en-GB': ctx.close(); continue
         read_open(pg)
-        pg.click('#readChips .chip:has-text("packed in a protective atmosphere")'); pg.wait_for_timeout(400)
+        pg.click('#readChips .chip:has-text("packed in a protective atmosphere")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(400)
         pg.click('#resBack'); pg.wait_for_timeout(400)
         ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result') and pg.is_hidden('#labelPanel'), '"‹ Back" after "Read a label" = the start screen (not the label screen)')
         pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
@@ -3489,6 +3493,98 @@ with sync_playwright() as p:
     sh = pg.evaluate("(window.__nat.find(x => x[0] === 'share') || ['', ''])[1]")
     ok(sh.split('\n')[0] == 'Zucker, Kakaobutter, Magermilchpulver…' and 'Unnamed' not in sh,
        'v2.78: no name: the shared text starts with the first ingredients, as in the history (%s)' % sh.split('\n')[0])
+    ctx.close()
+    # ---------- v2.79 (user 3 Dec) ----------
+    print('\nv2.79: letter case, lost commas, To check, leave-the-app line, photo first + tips, fix a name')
+    ctx, pg = new_page(b, base, 'en-GB')
+    words = ['gekOCht', 'ElGELBPULVER', 'WEizEN', 'HASELnÜsSE', 'HÜHNEREIEIWEIss', 'GmbH', 'kJ', 'McCain', 'NaCl', 'CaprylicCapric', 'Milch', 'EIER', 'Zutaten']
+    r = pg.evaluate("w => w.map(LC.fixCases)", words)
+    ok(r == ['gekocht', 'EIGELBPULVER', 'WEIZEN', 'HASELNÜSSE', 'HÜHNEREIEIWEISS', 'GmbH', 'kJ', 'McCain', 'NaCl', 'CaprylicCapric', 'Milch', 'EIER', 'Zutaten'],
+       'v2.79: big/small letters mixed by the reader are repaired; GmbH, kJ, McCain, NaCl, CaprylicCapric stay (%s)' % r)
+    cl = lambda t: pg.evaluate("t => LC.repairNames(LC.cleanOcr(t))", t)
+    v = cl("INGREDIENTI: POMODORI CILIEGINO (96,4%)\nOLIO EXTRA VERGINE DI OLIVA ,ZUCCHERO, SALE\nCAROTE, CIPOLLA, BASILICO, SEDANO.\nORIGINE DEL POMODORO: ITALIA.\nKIRSCHTOMATENSAUCE")
+    ok(v == 'INGREDIENTI: POMODORI CILIEGINO (96,4%), OLIO EXTRA VERGINE DI OLIVA, ZUCCHERO, SALE, CAROTE, CIPOLLA, BASILICO, SEDANO.',
+       'v2.79 Vitale: the commas lost at the line ends come back, the list ends before "ORIGINE DEL POMODORO" (%s)' % v)
+    k = cl("Zutaten: 60% Kichererbsen, Wasser, Salz unjo-\ndiert, Antioxidationsmittel: Ascorbinsäure.\nTrocken und vor Wärme geschützt lagern. Nach\ndem Öffnen gekühlt lagern")
+    ok(k == 'Zutaten: 60% Kichererbsen, Wasser, Salz unjodiert, Antioxidationsmittel: Ascorbinsäure.', 'v2.79 SPAR Kichererbsen: the storage sentence is cut (%s)' % k)
+    e = cl("ZUTATEN: EIER gekocht 43%\nWasser, Rapsöl, SENF-\nKORN gemahlen, Speisegelatine")
+    o = cl("Zutaten: Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid\nAroma")
+    ok(e == 'ZUTATEN: EIER gekocht 43%, Wasser, Rapsöl, SENFKORN gemahlen, Speisegelatine' and o == 'Zutaten: Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid, Aroma',
+       'v2.79 egg spread: "43%%" + a known name gets its comma, "SENF-/KORN" is joined; "Wasser, 5%% Orangensaft" stays (%s | %s)' % (e, o))
+    ctx.close()
+    # saved photo reads: letters repaired once; To check: our own list answers, "Send" only the new ones
+    ctx, pg = new_page(b, base, 'en-GB')
+    base_p = {'kind': 'food', 'source': 'label', 'tags': [], 'allergens': [], 'analysis': [], 'read': {'photo': True, 'list': True}}
+    seed = {'label-a': dict(base_p, code='label-a', name='', ingredientsText='ZUTATEN: EIER gekOCht 43%, Wasser', texts=['ZUTATEN: EIER gekOCht 43%, Wasser'], fetchedAt=1796300000000, sent=1796300001000),
+            'label-b': dict(base_p, code='label-b', name='Kekse', ingredientsText='Zutaten: Zucker, Salz', texts=['Zutaten: Zucker, Salz'], fetchedAt=1796300002000),
+            '9100000050003': dict(base_p, code='9100000050003', name='Kichererbsen', ingredientsText='Zutaten: 60% Kichererbsen', texts=['Zutaten: 60% Kichererbsen'], fetchedAt=1796300003000),
+            'label-c': dict(base_p, code='label-c', name='', read={'typed': True}, ingredientsText='Zutaten: WEizEN', texts=['Zutaten: WEizEN'], fetchedAt=1796300004000)}
+    pg.evaluate("s => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.removeItem('lc.caseFix79'); }", seed); reload_ready(pg)
+    ok(pg.evaluate("LC.state.products['label-a'].ingredientsText") == 'ZUTATEN: EIER gekocht 43%, Wasser' and pg.evaluate("LC.state.products['label-a'].texts[0]") == 'ZUTATEN: EIER gekocht 43%, Wasser'
+       and pg.evaluate("LC.state.products['label-c'].ingredientsText") == 'Zutaten: WEizEN' and 'gekocht' in pg.evaluate("localStorage.getItem('lc.products')"),
+       'v2.79: saved photo reads get the letter repair once (and it is saved); typed text is not touched')
+    pg.wait_for_function("LC.toCheck().length === 2", timeout=10000)
+    ok(pg.evaluate("LC.toCheck().map(p => p.code)") == ['label-b', 'label-a'], 'v2.79: a product whose barcode is in our own list leaves "To check" (Kichererbsen)')
+    pg.click('#toCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#chkSend') == 'Send 1 to Claude', 'v2.79: 1 new + 1 sent: the button sends only the new one ("%s")' % pg.inner_text('#chkSend'))
+    with pg.expect_download() as dl: pg.click('#chkSend')
+    import tempfile as _tf2
+    fp = os.path.join(_tf2.mkdtemp(), 'f.txt'); dl.value.save_as(fp); data = json.loads(open(fp, encoding='utf-8').read().rstrip().split('\n')[-1])
+    pg.wait_for_timeout(300)
+    ok([x['code'] for x in data['products']] == ['label-b'] and pg.inner_text('#chkSend') == 'Send 2 again',
+       'v2.79: the file has only the new product; then the button says "Send 2 again" (%s, "%s")' % ([x['code'] for x in data['products']], pg.inner_text('#chkSend')))
+    ctx.close()
+    # "You can leave the app" while the Android app reads; not in a browser
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.click('#cardLabel'); pg.wait_for_selector('#labelPanel:not([hidden])')
+    tips = pg.evaluate("[...document.querySelectorAll('#photoTips .ptip b')].map(x => x.textContent)")
+    r = pg.evaluate("['#takePhoto', '#photoCam ~ #nothing', '#typeBtn'].map(q => document.querySelector(q)).filter(Boolean).map(e => Math.round(e.getBoundingClientRect().height))")
+    ok(pg.is_visible('#photoTips') and tips == ['Only the ingredient list', 'Close, flat, no glare', 'Round bottle?'] and pg.inner_text('#takePhoto strong') == 'Take a photo' and r[0] >= 170,
+       'v2.79: "Read a label": big "Take a photo" card (%s px), then Gallery + Type, then 3 tips' % r)
+    ok(no_side_scroll(pg), 'v2.79: the new layout has no sideways scroll')
+    pg.evaluate("LC.busyUi('Reading the text…')"); h0 = pg.evaluate("document.getElementById('bgHint').hidden")
+    pg.evaluate("window.LCNative = { readStart: () => {}, readStop: () => {} }; LC.busyUi('Reading the text…')")
+    h1 = pg.evaluate("[document.getElementById('bgHint').hidden, document.getElementById('bgHint').textContent]")
+    pg.evaluate("LC.busyUi('')"); h2 = pg.evaluate("document.getElementById('bgHint').hidden")
+    ok(h0 and h1 == [False, 'You can leave the app. A notice tells you when it is done.'] and h2,
+       'v2.79: while it reads, the Android app says "You can leave the app…"; a browser does not (reading stops there); gone when done (%s %s %s)' % (h0, h1, h2))
+    pg.evaluate("delete window.LCNative; LC.busyUi('')")
+    ctx.close()
+    # fix a name: tap = Fix (split / keep only / edit / not an ingredient); "Edit the whole list" button
+    ctx, pg = new_page(b, base, 'en-GB')
+    read_label(pg, 'Ingredienti: zucchero, sale carote, cipolla, sedano. Confezionato in bottiglia', 'food')
+    read_open(pg)
+    chips = lambda: pg.eval_on_selector_all('#readChips .chip', 'e => e.map(x => x.textContent)')
+    ok(pg.inner_text('#readCard .rd-hint') == 'Tap a name to fix it or take it out.' and pg.is_visible('#fixAllBtn') and pg.inner_text('#fixAllBtn') == '✎ Edit the whole list'
+       and pg.evaluate("document.getElementById('fixAllBtn').getBoundingClientRect().height") >= 44,
+       'v2.79: the hint says "Tap a name to fix it or take it out."; "✎ Edit the whole list" is a full button')
+    pg.click('#readChips .chip:has-text("sale carote")'); pg.wait_for_selector('#fixPanel')
+    ok(pg.inner_text('#fixSmart0') == 'Split: sale · carote' and pg.is_visible('#fixEdit') and pg.is_visible('#fixDrop') and 'sale carote' in pg.inner_text('#readChips').lower(),
+       'v2.79: a tap opens "Fix": "Split: sale · carote", "✎ Edit the name", "Not an ingredient"; the name stays until you choose')
+    pg.click('#fixSmart0'); pg.wait_for_timeout(500)
+    ok('zucchero, sale, carote, cipolla' in pg.evaluate("LC.state.current.p.ingredientsText") and pg.locator('#fixPanel').count() == 0, 'v2.79: "Split" makes 2 names (%s)' % chips())
+    pg.click('#readChips .chip:has-text("sedano")'); pg.wait_for_selector('#fixPanel')
+    ok(pg.inner_text('#fixSmart0') == 'Keep only: sedano', 'v2.79: a name + a sentence: "Keep only: sedano" (%s)' % pg.inner_text('#fixPanel'))
+    pg.click('#fixSmart0'); pg.wait_for_timeout(500)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok(txt.endswith('cipolla, sedano') and 'Confezionato in bottiglia' in pg.inner_text('#readLeft'), 'v2.79: "Keep only": the sentence goes to "left out" (+ brings it back) (%s)' % txt)
+    pg.click('#readChips .chip:has-text("cipolla")'); pg.wait_for_selector('#fixPanel'); pg.click('#fixEdit'); pg.wait_for_selector('#fixInput')
+    try: pg.wait_for_function("document.activeElement && document.activeElement.id === 'fixInput'", timeout=3000)
+    except Exception: pass
+    ok(pg.input_value('#fixInput') == 'cipolla' and pg.evaluate("document.activeElement.id") == 'fixInput', 'v2.79: "✎ Edit the name" opens a box with the name, ready to type')
+    pg.fill('#fixInput', 'cipolla, aglio'); pg.click('#fixSave'); pg.wait_for_timeout(500)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok('carote, cipolla, aglio, sedano' in txt and 'Saved as 2 names' in pg.inner_text('#toast'), 'v2.79: an edit with a comma makes 2 names (%s)' % txt)
+    pg.click('#readChips .chip:has-text("aglio")'); pg.wait_for_selector('#fixPanel'); pg.click('#fixDrop'); pg.wait_for_timeout(500)
+    ok('aglio' not in pg.evaluate("LC.state.current.p.ingredientsText") and 'aglio' in pg.inner_text('#readLeft').lower(), 'v2.79: "Not an ingredient" still takes it out (+ under "left out")')
+    pg.click('#fixAllBtn'); pg.wait_for_selector('#fixAllText')
+    ok(pg.input_value('#fixAllText') == 'Ingredienti: zucchero,\nsale,\ncarote,\ncipolla,\nsedano' and pg.locator('#readChips').count() == 0,
+       'v2.79: "Edit the whole list": one name per line (%r)' % pg.input_value('#fixAllText'))
+    pg.fill('#fixAllText', 'Ingredienti: zucchero,\nsale,\ncarote,\ncipolla\nbasilico,\nsedano'); pg.click('#fixAllSave'); pg.wait_for_timeout(500)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok(txt == 'Ingredienti: zucchero, sale, carote, cipolla, basilico, sedano' and pg.locator('#readChips .chip').count() == 6 and 'List saved' in pg.inner_text('#toast'),
+       'v2.79: saving the list checks it again; a new line without a comma is a new name (%s)' % txt)
+    ok(no_side_scroll(pg), 'v2.79: the Fix panel has no sideways scroll')
     ctx.close()
     b.close()
 srv.shutdown()
