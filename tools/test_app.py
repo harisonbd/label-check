@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.77' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.78' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1093,7 +1093,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v96')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v97')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1402,7 +1402,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-4.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-5.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1449,7 +1449,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-4.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-5.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1467,7 +1467,38 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok('tartrazine' in txt and pg.evaluate("LC.getRep().frames[0].engine") == 'tess', 'v2.23: Paddle files missing (offline, first use): the old reader takes over (%s)' % txt[:60])
     ctx.close()
-
+    # ---- v2.78 (user 3 Dec: "sometimes it takes a few mins to scan"): helper readers on the phone's other cores ----
+    print('v2.78: helper readers')
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-5.js'), out = [];
+      for (const b64 of imgs) for (const o of opts) {
+        const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
+        const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
+        out.push({ text: m.text, tsv: m.tsv, script: m.script, helpers: m.helpers, ms: Math.round(performance.now() - t0), error: m.error || null });
+      }
+      w.terminate(); return out; }"""
+    b64c, b64b = (base64.b64encode(open(f, 'rb').read()).decode() for f in (curved, photo_bg))
+    OPTS = [{'helpers': 0}, {'helpers': 2}, {'helpers': 2, 'layout': True}, {'helpers': 0, 'layout': True}]
+    ctx, pg = new_page(bp, base, 'en-GB')
+    r = pg.evaluate(RUN, [[b64c, b64b], OPTS])
+    ok(all(x['error'] is None and x['text'] for x in r), 'v2.78: all 8 reads worked (%s)' % [x['error'] for x in r])
+    same = [r[i]['text'] == r[i + 1]['text'] and r[i]['tsv'] == r[i + 1]['tsv'] for i in (0, 4)] + [r[i]['text'] == r[i + 1]['text'] and r[i]['tsv'] == r[i + 1]['tsv'] for i in (2, 6)]
+    ok(all(same), 'v2.78: with helpers the text and the word boxes are exactly the same as with one reader (Latin, Cyrillic; read, find-box) (%s)' % same)
+    hl = [x['helpers'] for x in r]
+    ok(all(hl[i] == 0 for i in (0, 3, 4, 7)) and all(hl[i] >= 1 for i in (1, 2, 5, 6)) and hl[2] == 2 and [x['script'] for x in r] == ['lat'] * 4 + ['cyr'] * 4,
+       'v2.78: the helpers read boxes when asked (both once loaded), none when not; the alphabet is found the same way (%s %s)' % (hl, [x['script'] for x in r]))
+    ctx.close()
+    # the helper file cannot load (no internet and not on the phone): one reader, same text
+    ctx, pg = new_page(bp, base, 'en-GB')
+    r2 = pg.evaluate(RUN, [[b64c], [{'helpers': 2, 'test': 'fail'}, {'helpers': 2}]])
+    ok(all(x['error'] is None and x['text'] == r[0]['text'] and x['helpers'] == 0 for x in r2),
+       'v2.78: the helpers cannot start: the reader reads alone, same text (helpers %s)' % [x['helpers'] for x in r2])
+    ctx.close()
+    # a helper that never answers (stuck): the read does not wait for it
+    ctx, pg = new_page(bp, base, 'en-GB')
+    r3 = pg.evaluate(RUN, [[b64c], [{'helpers': 0}, {'helpers': 2, 'test': 'silent'}]])
+    ok(r3[1]['error'] is None and r3[1]['text'] == r[0]['text'] and r3[1]['ms'] < r3[0]['ms'] + 5000,
+       'v2.78: a helper that never starts: the read ends without it, same text (%d ms; alone %d ms)' % (r3[1]['ms'], r3[0]['ms']))
+    ctx.close()
     # ---- v2.63 (user 29 Nov: "it didn't catch the name" -> "the product photo should read it") ----
     print('v2.63: the product photo reads the name')
     img = Image.new('RGB', (1000, 1300), (190, 30, 40)); dr = ImageDraw.Draw(img)
@@ -1635,16 +1666,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v96'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v97'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v96' not in keys: break
+        if 'label-check-v97' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v96' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v97' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3448,6 +3479,16 @@ with sync_playwright() as p:
     ok(bar['top'] == '24px' and bar['strip'] == '24px', 'v2.77: with the phone status bar (24 px) the sticky bar starts under it and a strip covers the page there (%s)' % bar)
     pg.evaluate("document.documentElement.style.removeProperty('--safe-area-inset-top')")
     ok(pg.evaluate("getComputedStyle(document.body, '::before').height") in ('0px', 'auto'), 'v2.77: in a browser the strip has no height')
+    ctx.close()
+    # ---------- v2.78: share text of a product with no name (user 3 Dec, item 3) ----------
+    print('\nv2.78: share text without a name')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("window.__nat = []; window.LCNative = { shareText: t => { window.__nat.push(['share', t]); return true; } }")
+    read_label(pg, 'Zutaten: Zucker, Kakaobutter (Rainforest), Magermilchpulver, Haselnüsse, Emulgator: Sojalecithin', 'food')
+    pg.evaluate("LC.shareResult()"); pg.wait_for_timeout(300)
+    sh = pg.evaluate("(window.__nat.find(x => x[0] === 'share') || ['', ''])[1]")
+    ok(sh.split('\n')[0] == 'Zucker, Kakaobutter, Magermilchpulver…' and 'Unnamed' not in sh,
+       'v2.78: no name: the shared text starts with the first ingredients, as in the history (%s)' % sh.split('\n')[0])
     ctx.close()
     b.close()
 srv.shutdown()
