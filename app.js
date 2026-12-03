@@ -836,7 +836,7 @@
     if (verdict === 'partial' && kn.weak && !kn.noList && !(kn.of && kn.n < kn.of)) return t('sum.weak' + kn.weak, kn);
     if (verdict === 'partial') return t(kn.noList && !(kn.of && kn.n < kn.of) ? 'sum.noList' : 'sum.partial', kn);
     if (verdict === 'avoid') {
-      if (counts.red > 1) return t('sum.redN', { n: counts.red });
+      if (counts.red > 1) return redText(rows) + '.';
       const r = rows.find(x => x.group === 'red');
       const key = { b: 'sum.red1.b', mine: 'sum.red1.mine', allergen: 'sum.red1.allergen', fragrance: 'sum.red1.fragrance', vegan: 'sum.red1.vegan', use: 'sum.red1.use' }[r.why];
       return t(key, { name: shortName(r) });
@@ -1472,22 +1472,7 @@
       el('div', { class: 'qrow done' }, rdot(r),
         el('span', { class: 'qtx' }, el('strong', { text: r.label }), el('small', { text: t('qa.acceptedLine') }))),
       el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))));
-    if (v === 'avoid' || v === 'check') {
-      const line = el('p', { class: 'qalt', id: 'qalt', hidden: true });
-      const fill = list => {
-        line.replaceChildren(el('b', { text: t('qa.instead') + ':' }),
-          ...list.map(q => el('button', { class: 'altbtn', type: 'button', text: altLabel(q),
-            onclick: () => { if (!state.products[q.code] && !ownBy(q.code)) saveProduct(q); openSaved(q.code); } })));
-        line.hidden = !list.length;
-      };
-      if (!(p.cats && p.cats.length)) fill(alternatives(p));            // no category known (label photo, household): as before v2.29
-      else {
-        const mine = sameCatSaved(p);
-        fill(mine);
-        if (mine.length < 2 && canSuggest(p)) suggestAlternatives(p, mine).then(more => fill(mine.concat(more).slice(0, 2))).catch(() => {});
-      }
-      card.append(line);
-    }
+    // v2.77 (user 3 Dec: "these are eggs and I get the cheese instead?"): no "Instead" line any more (it was v2.8-v2.30)
     // v2.34: the type line only when the app is not sure about the type (the ⋯ menu can always change it)
     if (p.ingredientsText && v !== 'unknown' && kindUnsure(p)) card.append(typeChip(p));
     // v2.43: a label product without a barcode can get one, so the next scan finds it (v2.65: the "+ Barcode" step button)
@@ -1501,13 +1486,15 @@
   function nextSteps(p, a, rc, known) {
     const items = rc ? readItems(p, a) : [];
     const miss = p.readOk ? 0 : items.filter(unkState).length, open = readShown.has(p.code);   // v2.68: after "All correct" nothing to fix
+    // v2.77 (user 3 Dec: "format it so it fits the screen and looks better"; chose B): full-width rows with an icon and an arrow
+    const row = (ic, text, more) => [icon(ic), el('span', { class: 'grow', text }), icon(ICON.chev, 'chev' + (more ? ' more' : ''))];
     const steps = [
       rc ? el('button', { class: 'btn btn-ghost' + (miss && !open ? ' hot' : ''), type: 'button', id: 'fixBtn', 'aria-expanded': String(open), 'aria-controls': 'readCard',
         onclick: () => { if (open) readShown.delete(p.code); else readShown.add(p.code); renderResult(p); if (!open) { const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'nearest' }); } } },
-        miss ? tn('step.fix', miss) : t('step.check')) : null,
-      needsLink(p) ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'linkBtn', onclick: () => startLink(p) }, icon(ICON.plus), el('span', { text: t('step.barcode') })) : null,
+        ...row(ICON.pen, miss ? tn('step.fix', miss) : t('step.check'), true)) : null,
+      needsLink(p) ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'linkBtn', onclick: () => startLink(p) }, ...row(ICON.plus, t('step.barcode'))) : null,
       known ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'detBtn', 'aria-expanded': String(state.detailsOpen), 'aria-controls': 'details',
-        onclick: () => toggleDetails(undefined, true) }, el('span', { text: t('step.ingr') }), icon(ICON.chev, 'chev')) : null
+        onclick: () => toggleDetails(undefined, true) }, ...row(ICON.doc, t('step.ingr'), true)) : null
     ].filter(Boolean);
     return steps.length ? el('div', { class: 'qsteps', id: 'qSteps' }, ...steps) : null;
   }
@@ -1563,9 +1550,16 @@
   }
 
   // v2.34: the one line under the word. Red / orange: how many (the names are in the list under it); green: how many were checked; grey: what is missing.
+  // v2.77 (user 3 Dec: "it says banned OR on your list - say which one"): red rows counted by where the rule comes from
+  function redText(rows) {
+    const red = rows.filter(r => r.group === 'red'), n = f => red.filter(f).length;
+    const mine = n(r => r.why === 'mine'), alg = n(r => r.why === 'allergen'), set = n(r => r.why === 'vegan' || r.why === 'fragrance');
+    const eu = red.length - mine - alg - set;
+    return [mine && tn('red.mine', mine), alg && tn('red.alg', alg), set && tn('red.set', set), eu && tn('red.eu', eu)].filter(Boolean).join(' · ');
+  }
   function frontLine(a) {
     let text = null;
-    if (a.verdict === 'avoid') text = tn('qa.redN', a.counts.red);
+    if (a.verdict === 'avoid') text = redText(a.rows) || tn('qa.redN', a.counts.red);
     else if (a.verdict === 'check') text = a.counts.orange ? tn('qa.orangeN', a.counts.orange) : a.traces && a.traces.mine.length ? tn('may.front', a.traces.mine.length) : null;   // v2.47
     else if (a.verdict === 'ok') text = a.total ? tn('qa.checkedN', a.total) : null;
     else if (a.verdict === 'partial') text = a.noList ? t('qa.recheckLine') : a.unknown ? t('qa.known', { n: a.known, of: a.known + a.unknown }) : a.weak ? t('sum.weak' + a.weak, { total: a.total }) : t('qa.recheckLine');
@@ -1788,117 +1782,6 @@
     renderResult(p);
     renderHistory();
     renderFavs();
-  }
-
-  // "Instead" (v2.29, v2.30). For a product with categories: 1. your saved products of the same CATEGORY with "No warnings"
-  // (closest first); 2. products of the same category from Open Food Facts / Open Beauty Facts that pass YOUR rules (needs
-  // internet). Nothing else: v2.30 no longer shows a product of another category (a salami got "Instead: Nutella").
-  // A product without categories (label photo, household): your saved products of the same type, as before v2.29.
-  // How close q is to p: the share (0..1) of p's categories that q also has. A deeper (more specific) category counts more.
-  // The database lists them by depth, but it also adds broad ones at the end ("sweetened beverages"), so one shared
-  // category is not enough: SAME_CAT is the share that counts as "the same shelf".
-  const SAME_CAT = 0.4;
-  function catScore(p, q) {
-    if (!p.cats || !p.cats.length || !q.cats) return 0;
-    let all = 0, hit = 0;
-    p.cats.forEach((c, i) => { all += i + 1; if (q.cats.includes(c)) hit += i + 1; });
-    return Math.round(100 * hit / all) / 100;
-  }
-  function savedCandidates(p) {
-    const out = [], seen = new Set([p.code]);
-    for (const code of state.history.map(h => h.code).concat(state.favs)) {
-      if (seen.has(code)) continue;
-      seen.add(code);
-      const q = productBy(code);
-      if (!q || !q.name || (q.kind || 'food') !== (p.kind || 'food')) continue;   // v2.15: no unnamed products
-      out.push(q);
-    }
-    return out;
-  }
-  // 1. Your saved products of the same category, closest first.
-  function sameCatSaved(p) {
-    const out = [];
-    const cand = savedCandidates(p).map(q => ({ q, s: catScore(p, q) })).filter(x => x.s >= SAME_CAT).sort((x, y) => y.s - x.s);   // stable: newest first
-    for (const x of cand) {
-      if (verdictOf(x.q.code).verdict === 'ok') out.push(x.q);
-      if (out.length === 2) break;
-    }
-    return out;
-  }
-  // For a product without categories, as before v2.29: saved products of the same type with "No warnings" (newest first, at most 2).
-  function alternatives(p) {
-    const out = [];
-    for (const q of savedCandidates(p)) {
-      if (verdictOf(q.code).verdict !== 'ok') continue;
-      out.push(q);
-      if (out.length === 2) break;
-    }
-    return out;
-  }
-  // 2. The most scanned products of the same category sold in these countries. ONE search per product (its three deepest
-  // categories, joined with "or"); the answer is kept for this session. Open Food Facts refuses a part of the searches from
-  // people who are not signed in (HTTP 503 "high demand", measured Nov 2026: about 4 of 10), so a refused search is tried
-  // again twice. At most 6 searches a minute (they allow 10), and nothing is asked when you are offline.
-  const ALT_COUNTRIES = 'austria|germany|bulgaria';
-  const ALT_RETRY_MS = [800, 2500], ALT_PER_MIN = 6, ALT_FAIL_WAIT = 60000;
-  const altCache = new Map();   // 'kind:categories' -> { at, list: Promise of products, failed }
-  const altTimes = [];          // when the last searches were sent
-  const sleep = ms => new Promise(res => setTimeout(res, ms));
-  async function altFetch(url) {
-    for (let i = 0; ; i++) {
-      const now = Date.now();
-      while (altTimes.length && now - altTimes[0] > 60000) altTimes.shift();
-      if (altTimes.length >= ALT_PER_MIN) throw new Error('too many searches');
-      altTimes.push(now);
-      try { return await fetchJson(url, 8000); }
-      catch (e) {
-        if (i >= ALT_RETRY_MS.length || navigator.onLine === false || (e && e.name === 'AbortError')) throw e;
-        await sleep(ALT_RETRY_MS[i]);
-      }
-    }
-  }
-  function altSearch(kind, cats) {
-    const key = kind + ':' + cats.join('|'), old = altCache.get(key);
-    if (old && !(old.failed && Date.now() - old.at > ALT_FAIL_WAIT)) return old.list;
-    const base = kind === 'cosmetic' ? OBF : OFF;
-    const url = base + '/api/v2/search?categories_tags=' + encodeURIComponent(cats.join('|')) + '&countries_tags_en=' + encodeURIComponent(ALT_COUNTRIES) +
-      '&sort_by=unique_scans_n&page_size=30&fields=' + FIELDS;
-    const entry = { at: Date.now(), failed: false };
-    entry.list = altFetch(url)
-      .then(d => (d && Array.isArray(d.products) ? d.products : [])
-        .filter(x => x && isBarcode(String(x.code || '')))
-        .map(x => fromApi(x, kind, base, String(x.code))))
-      .catch(() => { entry.failed = true; return []; });
-    altCache.set(key, entry);
-    return entry.list;
-  }
-  // The name on the "Instead" line. A product from the database that you have not opened yet also shows its brand
-  // ("Salami" alone does not help in the shop).
-  function altLabel(q) {
-    const name = q.name || t('ph.unnamed');
-    if (state.products[q.code] || !q.brand || nameKey({ name }).includes(nameKey({ name: q.brand }))) return name;
-    return q.brand + ' ' + name;
-  }
-  const canSuggest = p => navigator.onLine !== false && !!(p.cats && p.cats.length) && (p.kind === 'food' || p.kind === 'cosmetic' || !p.kind);
-  // The same product in another pack size is the same name: "Coca Cola Original Taste 1.5L" = "Coca-Cola Original Taste".
-  const nameKey = x => String((x && x.name) || '').toLowerCase()
-    .replace(/\b\d+\s*x\s*(?=\d)/g, ' ').replace(/\b\d+(?:[.,]\d+)?\s*(?:ml|cl|dl|l|g|kg|mg|oz|stk|st|pcs)\b\.?/g, ' ')
-    .replace(/[^\p{L}\p{N}]/gu, '');
-  const sameName = (x, y) => nameKey(x) === nameKey(y);
-  async function suggestAlternatives(p, have) {
-    const out = [];
-    if (!canSuggest(p)) return out;
-    const hits = (await altSearch(p.kind || 'food', p.cats.slice(-3)))
-      .map(q => ({ q, s: catScore(p, q) })).filter(x => x.s >= SAME_CAT).sort((x, y) => y.s - x.s).map(x => x.q);   // the closest category first; inside it the most scanned first
-    for (const q of hits) {
-      if (q.code === p.code || !q.name || !q.ingredientsText || sameName(q, p)) continue;
-      if (have.concat(out).some(o => o.code === q.code || sameName(o, q))) continue;
-      let v;
-      try { v = analyze(applyName(state.products[q.code] || q)).verdict; } catch (e) { continue; }
-      if (v === 'ok') out.push(q);
-      if (have.length + out.length >= 2) break;
-    }
-    return out;
   }
 
   // The "stays on skin / washed off" question only when an ingredient's EU limit depends on it (or you answered it).
@@ -2237,7 +2120,9 @@
     const { p, a } = state.current;
     const lines = [(p.name || t('ph.unnamed')) + (p.brand ? ' – ' + p.brand : ''), t('v.' + a.verdict) + ': ' + a.summary];
     for (const r of a.rows.filter(x => x.group === 'red' || x.group === 'orange').slice(0, 10)) {
-      lines.push('• ' + r.label + (r.sub && r.sub.lvl ? ' – ' + r.sub.lvl.text : ''));
+      // v2.77: say where the rule comes from: "Your list: Seed oils" / "not allowed in the EU" / "of your allergens"
+      const why = r.why === 'mine' ? chipOf(r) : r.group === 'red' ? redText([r]).replace(/^1 /, '') : r.sub && r.sub.lvl ? r.sub.lvl.text : '';
+      lines.push('• ' + r.label + (why ? ' – ' + why : ''));
     }
     lines.push('', t('share.checked'));
     if (p.url) lines.push(p.url);
@@ -3556,6 +3441,25 @@
   // on the photo screen. A read that is still running when you leave (Back) or open the label screen again is dropped,
   // so no result opens later by itself.
   let labelGen = 0, partsBusy = false;
+  // v2.77 (user 3 Dec: "make it work also if I close the phone screen; it stopped the process"; app 1.0.8): while a label
+  // is read, the Android app keeps the screen on and, if you turn it off, goes on reading (a notice "Reading the label…";
+  // when it ends and the app is not on the screen: "The label is read"). In a browser the screen only stays on (wake lock).
+  // Starts and ends are counted: several photos = one long read.
+  let bgDepth = 0, wakeLock = null;
+  function bgStart() {
+    if (bgDepth++) return;
+    const N = window.LCNative;
+    try { if (N && N.readStart) { N.readStart(t('ocr.reading')); return; } } catch (e) { /* the old app 1.0.7: below */ }
+    try { if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(l => { wakeLock = l; if (!bgDepth) bgStop(); }).catch(() => {}); } catch (e) { /* no wake lock */ }
+  }
+  function bgStop(done) {
+    if (bgDepth > 0) bgDepth--;
+    if (bgDepth) return;
+    const N = window.LCNative;
+    try { if (N && N.readStop) N.readStop(done ? t('bg.done') : ''); } catch (e) { /* ignore */ }
+    try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
+    wakeLock = null;
+  }
   const readLeft = gen => gen !== labelGen || $('labelPanel').hidden;
   // v2.16: a round bottle needs two photos. prevPart = { text, list } of the first photo; the second read is joined to it.
   let prevPart = null, joinNext = false;
@@ -3613,6 +3517,16 @@
     const n = $('ocrStatus');
     if (text && cls === 'busy') text += partTag;
     n.hidden = !text; n.textContent = text || ''; n.className = 'ocrstatus' + (cls ? ' ' + cls : '');
+    busyUi(cls === 'busy' ? text : '');
+  }
+  // v2.77 (user 3 Dec: "I have to scroll down to see it is working; someone new will think it is stuck"; chose A + B):
+  // while the label is read, the Check button (always in view at the bottom) says what happens, with a moving bar,
+  // and a chip at the top of the photo says it too. The small status line under the photo then shows only results.
+  function busyUi(text) {
+    const b = $('ocrRead'), chip = $('ocrChip');
+    b.classList.toggle('busy', !!text);
+    b.textContent = text || t('ocr.read');
+    if (chip) { chip.hidden = !text; chip.textContent = text || ''; }
   }
 
   // v2.13: with a photo, "Check" reads and checks in one step; the text part is shown only when something went wrong
@@ -3985,7 +3899,7 @@
     camOpen = false; stopPhotoCam();
     setCamUi(false, true);
     $('photoStart').hidden = true;
-    collect = []; partsBusy = true;
+    collect = []; partsBusy = true; bgStart();
     const pc = $('photoCam'), lp = $('labelPanel');
     if (files.length > 1) {                                       // v2.18.3: stay on one screen: the small pictures show which one is read now
       pc.hidden = false; pc.classList.add('nolive', 'reading'); lp.classList.add('reading');
@@ -4001,7 +3915,7 @@
         await onOcrRead();
         if (files.length > 1) setProg((i + 1) / files.length);
       }
-    } finally { partsBusy = false; partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); }
+    } finally { partsBusy = false; bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(files) };
@@ -4628,7 +4542,8 @@
   async function onOcrRead() {
     if (!ocrFile) { toast(t('toast.photoFirst')); return; }
     if (ocrBusy) return;
-    ocrBusy = true;
+    ocrBusy = true; bgStart();
+    let shown = false;                                     // v2.77: the read ended with something to look at (the "label is read" notice)
     $('ocrRead').disabled = true;
     const t0 = performance.now(), gen = labelGen;
     ocrStatus(t('ocr.reading'), 'busy');
@@ -4703,6 +4618,7 @@
       }
       updateKindGuess();
       renderFixes();
+      shown = true;
       if (good) { buzzNext = true; onCheckLabel(); return; }   // one step: straight to the answer
       setPhotoMode(true, true);                                // little text: show it, you can fix or paste it
       $('labelText').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -4712,6 +4628,7 @@
     } finally {
       ocrBusy = false;
       $('ocrRead').disabled = false;
+      bgStop(shown && gen === labelGen);
     }
   }
 
@@ -5899,7 +5816,7 @@
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
-    $('ocrRead').addEventListener('click', () => (partsList.length && camUiOn() ? readParts() : onOcrRead()));
+    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (partsList.length && camUiOn()) readParts(); else onOcrRead(); });
     $('ocrLang').addEventListener('change', e => store.set('ocrPick', e.target.value));
     $('ocrEngine').value = store.get('ocrEngine', 'paddle') === 'tess' ? 'tess' : 'paddle';
     $('ocrEngine').addEventListener('change', e => { store.set('ocrEngine', e.target.value); if (e.target.value === 'paddle') paddleDead = false; });
@@ -6520,7 +6437,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, alternatives, setName, renderStart, sameCatSaved, suggestAlternatives, catScore, altCache, altTimes };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

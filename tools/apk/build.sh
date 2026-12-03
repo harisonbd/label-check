@@ -2,7 +2,7 @@
 # v2.45: builds the Label Check Android app on a GitHub runner (called by .github/workflows/apk.yml).
 # Capacitor 8, "remote URL": the app opens https://harisonbd.github.io/label-check/, so new website versions arrive by
 # themselves. This script makes a fresh Android project each time (nothing Android-specific is kept in the repo), adds the
-# camera permission, our MainActivity (share menu for files), the icon, the version, signs the APK with the key from the
+# camera permission, our MainActivity (share menu for files; v2.77 ReadService: reading goes on with the screen off), the icon, the version, signs the APK with the key from the
 # secrets, and puts it on the Releases page (Obtainium reads it from there).
 set -euo pipefail
 ROOT="$(pwd)"; HERE="$ROOT/tools/apk"; RUN="${RUN:-0}"; VER="1.0.$RUN"
@@ -42,6 +42,15 @@ cp "$HERE/MainActivity.java" "$MA"
 mkdir -p "$RES/xml"; cp "$HERE/file_paths.xml" "$RES/xml/file_paths.xml"
 grep -q 'external-files-path name="my_images" path="Pictures"' "$RES/xml/file_paths.xml" || { echo "::error::file_paths.xml needs the Pictures line, or the product photo opens the gallery instead of the camera"; exit 1; }
 grep -q 'androidx.core.content.FileProvider' "$MAN" || { echo "::error::The FileProvider is not in the manifest"; cat "$MAN"; exit 1; }
+
+echo "== reading with the screen off (v2.77, app 1.0.8): ReadService (a foreground service with a notice) + its permissions"
+cp "$HERE/ReadService.java" "$(dirname "$MA")/ReadService.java"
+for P in FOREGROUND_SERVICE FOREGROUND_SERVICE_DATA_SYNC WAKE_LOCK POST_NOTIFICATIONS; do
+  grep -q "android.permission.$P\"" "$MAN" || sed -i "s#<uses-permission android:name=\"android.permission.INTERNET\" />#&\n    <uses-permission android:name=\"android.permission.$P\" />#" "$MAN"
+  grep -q "android.permission.$P\"" "$MAN" || { echo "::error::Could not add the permission $P"; cat "$MAN"; exit 1; }
+done
+grep -q '.ReadService' "$MAN" || sed -i 's#</application>#    <service android:name=".ReadService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>#' "$MAN"
+grep -q '.ReadService' "$MAN" || { echo "::error::Could not add ReadService to the manifest"; cat "$MAN"; exit 1; }
 
 echo "== version $VER ($RUN)"
 sed -i -E "s/versionCode [0-9]+/versionCode $RUN/; s/versionName \"[^\"]*\"/versionName \"$VER\"/" "$APPDIR/build.gradle"

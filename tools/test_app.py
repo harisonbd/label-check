@@ -243,7 +243,7 @@ with sync_playwright() as p:
     ok(pg.is_visible('#nameBtn') and pg.inner_text('#nameBtn') == 'Shower gel', 'product name inside the answer card (renamed with the pencil)')
     ok(pg.is_hidden('#details') and pg.get_attribute('#detBtn', 'aria-expanded') == 'false', 'v2.8: "Details" start closed')
     open_details(pg)
-    ok(pg.inner_text('#groups li:has-text("Butylphenyl") .chip') == 'Banned', 'row tag "Banned"')
+    ok(pg.inner_text('#groups li:has-text("Butylphenyl") .chip') == 'Banned in the EU', 'row tag "Banned in the EU" (v2.77)')
     ok(pg.inner_text('#groups li:has-text("Sodium Benzoate") .why') == 'Preservative · EU limit', 'why line "Preservative · EU limit"')
     pg.click('#groups .grp.g-green .grp-head')
     ok(pg.locator('#groups .chiplist .gchip').count() == 7, 'Clear group shows 7 name chips')
@@ -301,7 +301,7 @@ with sync_playwright() as p:
     type_code(pg, '9001234567890')
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(word(pg) == 'Check', 'sausage: Check (nitrite, trans fat)')
-    ok('Instead: Shower gel' not in pg.inner_text('#answer'), '"Instead" only lists products of the same type (food)')
+    ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Instead" line (removed)')
     pg.click('.tabbar button[data-go=list]')
     ok(not pg.eval_on_selector('#foodAlgBox', 'd => d.open') and not pg.eval_on_selector('#avoidCard', 'd => d.open'), 'Profile: "My list and allergens" and the allergen lists start folded (v2.46)')
     open_card(pg, 'avoidCard'); pg.click('#foodAlgBox summary')
@@ -604,7 +604,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.76' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.77' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -673,7 +673,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     type_code(pg, '9001234567890'); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(word(pg) == 'Провери' and 'Натриев нитрит' in pg.inner_text('#dtop .qy'), 'orange answer names the ingredient')
-    ok(pg.inner_text('#answer .qalt') .startswith('Вместо това:') and 'Овесени ядки' in pg.inner_text('#answer .qalt'), '"Вместо това" shows the saved green food product')
+    ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Вместо това" line (removed)')
     pg.screenshot(path=os.path.join(SHOTS, 'v28-orange-bg.png'))
     open_details(pg)
     pg.click('#nutHead'); nb = pg.inner_text('.nutbox').replace('\u00a0', ' ')   # v2.55: closed row, a tap opens it
@@ -681,8 +681,6 @@ with sync_playwright() as p:
     rename(pg, 'Моят колбас')
     pg.evaluate("LC.lookup('9001234567890', true)"); pg.wait_for_timeout(500); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(pg.inner_text('#nameBtn') == 'Моят колбас', 'your name wins over the Open Food Facts name after a new lookup')
-    pg.click('#answer .altbtn'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(pg.inner_text('#nameBtn') == 'Овесени ядки', 'tap on the "Вместо това" name opens that product')
     show_details(pg); pg.click('#details .strip button'); pg.wait_for_timeout(200)   # v2.34: the strip is at the top of Details
     ok(pg.is_visible('#details') and pg.locator('#groups li.flash').count() == 1, 'strip block opens "Подробности" and jumps to the ingredient')
     # type guess
@@ -1048,8 +1046,8 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, SHOWER, 'cosmetic', 'Душ гел')
-    ok(word(pg) == 'Избягвай' and pg.inner_text('#oneLine') == '2 червени съставки' and card_fits(pg) and no_side_scroll(pg),
-       'v2.34 red: count line "2 червени съставки" (%s)' % pg.inner_text('#oneLine'))
+    ok(word(pg) == 'Избягвай' and pg.inner_text('#oneLine') == '1 от твоя списък · 1 забранена в ЕС' and card_fits(pg) and no_side_scroll(pg),
+       'v2.34 red: count line; v2.77: says which is your list and which the EU (%s)' % pg.inner_text('#oneLine'))
     ok(pg.locator('#qList .dot.g-red').count() == 2 and 'Methylisothiazolinone' in pg.inner_text('#qList') and 'Butylphenyl Methylpropional' in pg.inner_text('#qList'),
        'v2.34 red: the red names are in the list under the chips')
     ok(pg.inner_text('#dtop .qr') == 'Причина: в твоя списък, забранено в ЕС', 'the reason is in Подробности')
@@ -1095,7 +1093,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v95')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v96')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1363,7 +1361,7 @@ with sync_playwright() as p:
     ok(pg.locator('#thumbs .tn').count() == 2 and pg.is_hidden('#camVideo') and pg.is_visible('#checkBar'), 'v2.17: two photos chosen from the phone go to "Your photos" (no live view)')
     pg.click('#ocrRead'); pg.wait_for_function("document.getElementById('labelPanel').classList.contains('reading')", timeout=60000)
     rd = pg.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(); return { thumbs: document.querySelectorAll('#thumbs .tn').length, now: document.querySelectorAll('#thumbs .tn.now').length, cam: !document.getElementById('photoCam').hidden, x: document.querySelectorAll('#thumbs .tx').length && getComputedStyle(document.querySelector('#thumbs .tx')).display, checkBottom: r('checkBar').bottom, chk: getComputedStyle(document.getElementById('checkBar')).display, vh: innerHeight, again: getComputedStyle(document.getElementById('againRow')).display, bar: !document.getElementById('readBar').hidden, crop: getComputedStyle(document.getElementById('cropWrap')).display } }""")
-    ok(rd['thumbs'] == 2 and rd['now'] == 1 and rd['cam'] and rd['x'] == 'none' and rd['again'] == 'none' and rd['chk'] == 'none' and rd['checkBottom'] <= rd['vh'] and rd['bar'] and rd['crop'] == 'none', 'v2.19: progress bar shows, the big picture is hidden, no jumping; v2.18.3: while several photos are read, the small pictures stay on the same screen (the one being read is marked, no ✕) (%s)' % rd)
+    ok(rd['thumbs'] == 2 and rd['now'] == 1 and rd['cam'] and rd['x'] == 'none' and rd['again'] == 'none' and rd['chk'] == 'flex' and rd['checkBottom'] <= rd['vh'] and rd['bar'] and rd['crop'] == 'none', 'v2.19: progress bar shows, the big picture is hidden, no jumping; v2.18.3: while several photos are read, the small pictures stay on the same screen (the one being read is marked, no ✕) (%s)' % rd)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     ok(pg.is_hidden('#photoCam') and not pg.evaluate("document.getElementById('labelPanel').classList.contains('reading')"), 'v2.18.3: after reading the small pictures are gone and the result shows')
     pg.wait_for_selector('#result:not([hidden]) #moreBtn', timeout=20000)
@@ -1586,78 +1584,14 @@ with sync_playwright() as p:
     r = pg.evaluate("() => ({ mem: !!LC.state.products['4005808777777'], stored: (localStorage.getItem('lc.products') || '').includes('4005808777777'), n: Object.keys(LC.state.products).length })")
     ok(r['mem'] and r['stored'] and r['n'] < 31, 'v2.28: storage full: the oldest online-list products make room, the new product is saved (%s)' % r)
     ctx.close()
-    # ---- v2.29: "Instead" from the same category (your saved products first, then the database) ----
-    print('v2.29: Instead from the same category')
+    # ---- v2.29 / v2.30 "Instead" from the same category: removed in v2.77 (user 3 Dec: "these are eggs and I get the cheese instead?") ----
+    print('v2.77: no "Instead" line')
     ctx, pg = new_page(b, base, 'en-GB')
     read_label(pg, 'Zutaten: Haferflocken 100 %, Salz, Zimt', 'food'); rename(pg, 'Haferflocken')
     del ALT_SEARCHES[:]
-    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '9001234500008'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(700)
-    alts = pg.eval_on_selector_all('#answer .qalt:not([hidden]) .altbtn', 'n => n.map(x => x.textContent)')
-    ok(word(pg) == 'Check' and alts == [] and len(ALT_SEARCHES) == 1 and ALT_SEARCHES[0]['cat'] == 'en:snacks|en:sweet-snacks|en:chocolates',
-       'v2.30: a chocolate bar, the database has no other one, you saved only oats -> no "Instead" line (not the oats) (%s, %d searches)' % (alts, len(ALT_SEARCHES)))
-    del ALT_SEARCHES[:]
-    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '9001234500001'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_selector('#qalt:not([hidden])')
-    alts = pg.eval_on_selector_all('#answer .altbtn', 'n => n.map(x => x.textContent)')
-    ok(word(pg) == 'Check' and alts == ['Example Bio Geflügelwurst', 'Example Putenwurst natur'],
-       'v2.29: a salami with nitrite -> two sausages from the database with "Clear" under YOUR rules, shown with the brand; not the product itself, not the one with E250, not the one without a list, no double name, not the oats (%s)' % alts)
-    ok(card_fits(pg) and no_side_scroll(pg), 'v2.29: the card still fits at 390 px with two database names')
-    ok([s['cat'] for s in ALT_SEARCHES] == ['en:prepared-meats|en:sausages|en:salami'] and ALT_SEARCHES[0]['countries'] == 'austria|germany|bulgaria' and ALT_SEARCHES[0]['sort'] == 'unique_scans_n' and ALT_SEARCHES[0]['host'] == 'world.openfoodfacts.org',
-       'v2.29: ONE search for the three deepest categories; Austria, Germany or Bulgaria; most scanned first; the ham in the answer is not offered (%s)' % ALT_SEARCHES)
-    ok(pg.evaluate("LC.state.products['9001234500003'] === undefined"), 'v2.29: a suggestion is not saved until you open it')
-    open_details(pg); pg.click('.tabbar button[data-go=history]'); pg.click('.tabbar button[data-go=scan]')
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])')
-    ok(len(ALT_SEARCHES) == 1, 'v2.29: showing the product again asks nothing new (%d searches)' % len(ALT_SEARCHES))
-    # Open Food Facts refuses a part of the searches (503): the app tries again, twice at most
-    del ALT_SEARCHES[:]; ALT_FAIL['n'] = 2
-    pg.evaluate("LC.altCache.clear(); LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])', timeout=6000)
-    alts = pg.eval_on_selector_all('#answer .altbtn', 'n => n.map(x => x.textContent)')
-    ok(len(ALT_SEARCHES) == 3 and alts == ['Example Bio Geflügelwurst', 'Example Putenwurst natur'], 'v2.29: two refused searches (503), the third answer is used (%d searches, %s)' % (len(ALT_SEARCHES), alts))
-    del ALT_SEARCHES[:]; ALT_FAIL['n'] = 5
-    pg.evaluate("LC.altCache.clear(); LC.altTimes.length = 0; LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_timeout(4600)
-    alts = pg.eval_on_selector_all('#answer .qalt:not([hidden]) .altbtn', 'n => n.map(x => x.textContent)')
-    ok(len(ALT_SEARCHES) == 3 and alts == [], 'v2.30: three refused searches: it stops, no line (not the oats) (%d searches, %s)' % (len(ALT_SEARCHES), alts))
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_timeout(600)
-    ok(len(ALT_SEARCHES) == 3, 'v2.29: after a refused search it does not ask again for a minute (%d searches)' % len(ALT_SEARCHES))
-    # never more than 6 searches a minute
-    del ALT_SEARCHES[:]; ALT_FAIL['n'] = 0
-    pg.evaluate("LC.altCache.clear(); LC.altTimes.length = 0; for (let i = 0; i < 6; i++) LC.altTimes.push(Date.now()); LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_timeout(700)
-    ok(len(ALT_SEARCHES) == 0, 'v2.29: 6 searches in the last minute: no new search (%d)' % len(ALT_SEARCHES))
-    pg.evaluate("LC.altCache.clear(); LC.altTimes.length = 0; LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])'); pg.wait_for_timeout(300)
-    del ALT_SEARCHES[:]
-    pg.click('#answer .altbtn'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(400)
-    ok(pg.inner_text('#nameBtn') == 'Example Bio Geflügelwurst' and word(pg) == 'Clear' and pg.evaluate("LC.state.products['9001234500003'].cats.join()") == 'en:meats,en:prepared-meats,en:sausages',
-       'v2.29: a tap opens the suggested product with its own check; its categories are saved (%s)' % pg.inner_text('#nameBtn'))
-    # your saved product of the same category comes first
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])'); pg.wait_for_timeout(300)
-    alts = pg.eval_on_selector_all('#answer .altbtn', 'n => n.map(x => x.textContent)')
-    ok(alts == ['Example Bio Geflügelwurst', 'Example Putenwurst natur'] and pg.evaluate("LC.sameCatSaved(LC.state.products['9001234500001']).map(q => q.name).join()") == 'Example Bio Geflügelwurst',
-       'v2.29: your saved sausage is first, the database fills the second place (%s)' % alts)
-    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '9001234500007'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Clear' and pg.locator('#answer .qalt').count() == 0, 'v2.29: no "Instead" on a product without warnings')
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])'); pg.wait_for_timeout(300)
-    ok(pg.evaluate("LC.sameCatSaved(LC.state.products['9001234500001']).map(q => q.name).join()") == 'Example Bio Geflügelwurst'
-       and pg.evaluate("LC.catScore(LC.state.products['9001234500001'], LC.state.products['9001234500003'])") == 0.6 and pg.evaluate("LC.catScore(LC.state.products['9001234500001'], LC.state.products['9001234500007'])") == 0.3,
-       'v2.30: your saved sausage counts as the same shelf for a salami (0.6), your saved ham (0.3) and the oats do not (%s)' % pg.evaluate("LC.sameCatSaved(LC.state.products['9001234500001']).map(q => q.name).join()"))
-    r = pg.evaluate("""(() => { const P = (name, cats) => ({ code: 'x', name, cats }); const coke0 = P('Coke zero', ['en:carbonated-drinks', 'en:flavoured-soft-drinks', 'en:diet-beverages', 'en:sodas', 'en:colas', 'en:diet-sodas', 'en:diet-cola-soft-drink', 'en:sweetened-beverages']);
-      return [LC.catScore(coke0, P('Cola', ['en:beverages', 'en:carbonated-drinks', 'en:sodas', 'en:colas', 'en:sweetened-beverages'])), LC.catScore(coke0, P('Eistee', ['en:beverages', 'en:iced-teas', 'en:sweetened-beverages'])), LC.catScore(coke0, P('x', [])), LC.catScore(P('y', []), coke0)]; })()""")
-    ok(r == [0.5, 0.22, 0, 0], 'v2.30: a broad category at the end of the list ("sweetened beverages") is not enough: another cola 0.5, an iced tea 0.22 (%s)' % r)
-    pg.evaluate("LC.altCache.clear()")
-    ALT_PRODUCTS['9001234500005']['product_name'] = 'Bio Geflügelwurst 2 x 150 g'
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])'); pg.wait_for_timeout(400)
-    alts = pg.eval_on_selector_all('#answer .altbtn', 'n => n.map(x => x.textContent)')
-    ok(alts == ['Example Bio Geflügelwurst', 'Example Putenwurst natur'], 'v2.30: the same name in another pack size ("... 2 x 150 g") is not offered a second time (%s)' % alts)
-    ALT_PRODUCTS['9001234500005']['product_name'] = 'Bio Geflügelwurst'
-    # your own rule decides: mustard on your list removes the sausage with mustard
-    pg.evaluate("localStorage.setItem('lc.avoid', JSON.stringify([{id:'a1', text:'senf'}])); localStorage.setItem('lc.history', JSON.stringify(LC.state.history.filter(h => h.code === '9001234500001'))); 0"); reload_ready(pg)
-    pg.evaluate("LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#qalt:not([hidden])'); pg.wait_for_timeout(300)
-    mustard_free = pg.evaluate("(async () => (await LC.suggestAlternatives(LC.state.products['9001234500001'], [])).map(q => q.code + ' ' + q.name))()")
-    ok(mustard_free == ['9001234500005 Example Bio Geflügelwurst', '9001234500006 Example Putenwurst natur'], 'v2.29: "senf" on your list: the sausage with mustard is not suggested, the one without mustard is (%s)' % mustard_free)
-    # offline: nothing is asked, your saved products only
-    del ALT_SEARCHES[:]
-    ctx.set_offline(True)
-    pg.evaluate("LC.altCache.clear(); LC.showProduct(LC.state.products['9001234500001'])"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(400)
-    ok(len(ALT_SEARCHES) == 0 and pg.locator('#answer .qalt:not([hidden]) .altbtn').count() == 0, 'v2.29: offline: no search, no line when you have no saved product of this type (%d searches)' % len(ALT_SEARCHES))
-    ctx.set_offline(False)
+    pg.click('.tabbar button[data-go=scan]'); type_code(pg, '9001234500001'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(800)
+    ok(word(pg) == 'Check' and pg.locator('#answer .qalt').count() == 0 and len(ALT_SEARCHES) == 0,
+       'v2.77: a salami (Check) with saved Clear oats: no "Instead" line and no search for one (%d searches)' % len(ALT_SEARCHES))
     # an old saved product (before v2.29, no categories) is asked again once when you scan it
     pg.evaluate("(() => { const p = LC.state.products['9001234500001']; delete p.cats; p.name = 'old name'; localStorage.setItem('lc.products', JSON.stringify(LC.state.products)); })()"); reload_ready(pg)
     type_code(pg, '9001234500001'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(400)
@@ -1701,16 +1635,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v95'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v96'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v95' not in keys: break
+        if 'label-check-v96' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v95' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v96' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2697,7 +2631,7 @@ with sync_playwright() as p:
     ok(pg.get_attribute('#qList .dot', 'data-m') == '!' and pg.evaluate("getComputedStyle(document.querySelector('#qList .dot'), '::before').content") == '"!"', 'E252 (concern): orange dot with "!"')
     blue = pg.evaluate("(() => { const d = document.createElement('i'); d.className = 'dot g-info'; document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })()")
     ok(blue == 'rgb(77, 163, 255)', 'info is clear blue in dark mode (%s)' % blue)
-    ok(pg.is_visible('#linkBtn') and pg.inner_text('#linkBtn') == 'Баркод', 'a label product without a barcode: the step "+ Баркод" (v2.65; was the "Добави баркода" box)')
+    ok(pg.is_visible('#linkBtn') and pg.inner_text('#linkBtn') == 'Добави баркод', 'a label product without a barcode: the step "Добави баркод" (v2.65; v2.77 list row)')
     read_open(pg)
     old = pg.evaluate("LC.state.current.p.code")
     pg.click('#readOkBtn'); pg.wait_for_timeout(300)
@@ -2858,7 +2792,7 @@ with sync_playwright() as p:
        'v2.65: "Read from your photo" (grey); no extra hint line (tidy C: the count shows it)')
     # v2.65 tidy C: one row of next steps; the read card opens with "Fix 3 names"
     steps = pg.evaluate("[...document.querySelectorAll('#qSteps .btn')].map(b => b.id + ':' + b.textContent.trim())")
-    ok(steps == ['fixBtn:Fix 1 name', 'linkBtn:Barcode', 'detBtn:Ingredients'] and pg.locator('#readCard').count() == 0 and pg.locator('#linkRow').count() == 0 and 'hot' in pg.get_attribute('#fixBtn', 'class'),
+    ok(steps == ['fixBtn:Fix 1 name', 'linkBtn:Add barcode', 'detBtn:Ingredients'] and pg.locator('#readCard').count() == 0 and pg.locator('#linkRow').count() == 0 and 'hot' in pg.get_attribute('#fixBtn', 'class'),
        'v2.65 tidy C: steps "Fix 1 name" (orange) · "+ Barcode" · "Ingredients"; the read card and the barcode box are closed (%s)' % steps)
     pg.click('#fixBtn'); pg.wait_for_selector('#readCard')
     ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and '1 not in the data' in pg.inner_text('#readCard'), 'v2.65: "Fix 1 name" opens "What the app read"')
@@ -3458,6 +3392,63 @@ with sync_playwright() as p:
         ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: in-app camera, %s: no result opens later' % how)
         cctx.close()
     bcam76.close()
+    # ---------- v2.77 (user 3 Dec): reading progress in view, reading with the screen off, your list vs EU, no "Instead",
+    # next steps as rows, the phone's status bar ----------
+    print('\nv2.77: progress, screen off, your list vs EU, steps rows, status bar')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("window.__nat = []; window.LCNative = { readStart: t => { window.__nat.push(['start', t]); return true; }, readStop: d => { window.__nat.push(['stop', d]); return true; }, shareText: t => { window.__nat.push(['share', t]); return true; } }")
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
+    pg.click('#ocrRead')
+    seen = None
+    for _ in range(300):
+        st = pg.evaluate("(() => { const b = document.getElementById('ocrRead'), c = document.getElementById('ocrChip'), s = document.getElementById('ocrStatus'); return { busy: b.classList.contains('busy'), btn: b.textContent, chip: !c.hidden && getComputedStyle(c).display !== 'none' ? c.textContent : '', line: getComputedStyle(s).display !== 'none' && !s.hidden, bottom: b.getBoundingClientRect().bottom, vh: innerHeight, chipTop: c.getBoundingClientRect().top, imgTop: document.getElementById('cropWrap').getBoundingClientRect().top } })()")
+        if st['busy']: seen = st; break
+        pg.wait_for_timeout(50)
+    ok(seen and seen['btn'] == seen['chip'] and seen['btn'].startswith(('Getting the reader', 'Reading', 'Looking')) and not seen['line'] and seen['bottom'] <= seen['vh'] and 0 <= seen['chipTop'] - seen['imgTop'] < 30,
+       'v2.77: while reading, the Check button (in view) and a chip at the top of the photo say what happens; the grey line under the photo is hidden (%s)' % seen)
+    pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
+    nat = pg.evaluate('window.__nat')
+    ok(nat == [['start', 'Reading the text…'], ['stop', 'The label is read. Tap to see the result.']], 'v2.77: the Android app is told when reading starts and ends (screen on, reading goes on with the screen off) (%s)' % nat)
+    ok(pg.inner_text('#ocrRead') == 'Check' and 'busy' not in pg.get_attribute('#ocrRead', 'class'), 'v2.77: after the read the button says "Check" again')
+    # leaving during a read: "stop" without the "label is read" notice
+    pg.evaluate("window.__nat.length = 0"); pg.go_back(); pg.wait_for_timeout(300)
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
+    pg.click('#ocrRead')
+    for _ in range(300):
+        if pg.evaluate("LC.readBusy()"): break
+        pg.wait_for_timeout(50)
+    pg.click('#labelPanel > .appbar .panel-back')
+    for _ in range(600):
+        if not pg.evaluate("LC.readBusy()"): break
+        pg.wait_for_timeout(100)
+    pg.wait_for_timeout(300)
+    nat = pg.evaluate('window.__nat')
+    ok(nat == [['start', 'Reading the text…'], ['stop', '']], 'v2.77: Back during a read: the app is told "stop", no "label is read" notice (%s)' % nat)
+    # your list vs the EU (user: "it says banned or on your list - separate them")
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    pg.locator('button', has_text='Seed oils').first.click(); pg.wait_for_timeout(300)
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    read_label(pg, 'Zutaten: Weizenmehl, Rapsöl, Kaliumbromat (E924), Tartrazin, Sonnenblumenöl, Salz', 'food')
+    ok(word(pg) == 'Avoid' and pg.inner_text('#oneLine') == '2 on your list · 1 not allowed in the EU' and pg.evaluate('LC.state.current.a.summary') == '2 on your list · 1 not allowed in the EU.',
+       'v2.77: "Avoid" says how many are on your list and how many the EU does not allow (%s)' % pg.inner_text('#oneLine'))
+    ok('Banned in the EU' in pg.inner_text('#qList li:has-text("Kaliumbromat") small'), 'v2.77: the row says "Banned in the EU" (was "Banned")')
+    pg.evaluate("window.__nat.length = 0"); pg.evaluate("LC.shareResult()")
+    pg.wait_for_timeout(300)
+    sh = pg.evaluate("(window.__nat.find(x => x[0] === 'share') || ['', ''])[1]")
+    ok(('• Rapsöl – Your list: Seed oils' in sh and '• Kaliumbromat – not allowed in the EU' in sh), 'v2.77: the shared text says where each warning comes from (%s)' % sh.replace('\n', ' / '))
+    # next steps: full-width rows (user chose B)
+    steps = pg.evaluate("[...document.querySelectorAll('#qSteps .btn')].map(b => { const r = b.getBoundingClientRect(); return [b.id, b.querySelector('.grow') && b.querySelector('.grow').textContent, Math.round(r.width), Math.round(r.top)]; })")
+    w = pg.evaluate("Math.round(document.getElementById('qSteps').getBoundingClientRect().width)")
+    ok(len(steps) >= 2 and all(s[1] and s[2] == w for s in steps) and len(set(s[3] for s in steps)) == len(steps) and no_side_scroll(pg),
+       'v2.77: the next steps are full-width rows, one under the other, each with its text (%s)' % steps)
+    ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Instead" line')
+    # the phone's status bar (Android app, Capacitor 8): bars stay under it, not behind it
+    pg.evaluate("document.documentElement.style.setProperty('--safe-area-inset-top', '24px')"); pg.wait_for_timeout(100)
+    bar = pg.evaluate("(() => { const a = document.querySelector('#result > .appbar') || document.querySelector('#result .appbar'); return { top: getComputedStyle(a).top, strip: getComputedStyle(document.body, '::before').height } })()")
+    ok(bar['top'] == '24px' and bar['strip'] == '24px', 'v2.77: with the phone status bar (24 px) the sticky bar starts under it and a strip covers the page there (%s)' % bar)
+    pg.evaluate("document.documentElement.style.removeProperty('--safe-area-inset-top')")
+    ok(pg.evaluate("getComputedStyle(document.body, '::before').height") in ('0px', 'auto'), 'v2.77: in a browser the strip has no height')
+    ctx.close()
     b.close()
 srv.shutdown()
 

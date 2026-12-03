@@ -1,6 +1,6 @@
 {
   "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from.",
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
@@ -78,6 +78,28 @@
       "ingredients": "Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid, 1,0% Zitronensaft aus Zitronensaftkonzentrat, natürliches Orangen-Aroma mit anderen natürlichen Aromen, Aroma: Koffein, Säureregulator Kaliumcitrate, Säuerungsmittel: Citronensäure, Phosphorsäure; Farbstoff Ammoniumsulfit-Zuckerkulör, Antioxidationsmittel Ascorbinsäure, Süßungsmittel: Acesulfam K, Cyclamat, Aspartam; Stabilisator Polyoxyethylensorbitantristearat. Enthält eine Phenylalaninquelle.",
       "note": "1.5 L bottle, Austrian label (Almdudler); cola-mix orange lemonade with sweeteners",
       "added": "2026-12-02"
+    },
+    {
+      "id": "milbona-emmentaler-scheiben-400-at",
+      "code": "4335619062214",
+      "name": "Emmentaler in Scheiben",
+      "brand": "Milbona",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Milch, Käsereikulturen (enthält Milch), mikrobielles Lab, Speisesalz.",
+      "note": "Lidl, 400 g, hard cheese 45% fat in dry matter, lactose under 0.1 g/100 g; Austrian label (user photo 3 Dec 2026)",
+      "added": "2026-12-03"
+    },
+    {
+      "id": "spar-tramezzini-ei-150-at",
+      "code": "9100000087184",
+      "name": "Tramezzini Ei",
+      "brand": "SPAR",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "EIER gekocht 43%, Wasser, Rapsöl, HÜHNEREIEIWEISS gekocht 9%, Zucker, Weingeistessig, SENFKORN gemahlen, Speisegelatine, EIGELBPULVER, Salz unjodiert, Gewürze, modifizierte Stärke, Kräuter, Säureregulatoren: Natriumacetat, Natriumcarbonat; Säuerungsmittel: Milchsäure, Citronensäure; Konservierungsstoff: Kaliumsorbat; Verdickungsmittel: Xanthan, Guarkernmehl, Johannisbrotkernmehl; Dextrose, Farbstoff: Carotin. Kann Spuren von Fisch, Gluten, Krebstieren, Milch, Schalenfrüchten, Sesam, Soja und Sellerie enthalten.",
+      "note": "Feinkostaufstrich mit Ei, 150 g; Austrian label (user photo 3 Dec 2026)",
+      "added": "2026-12-03"
     }
   ]
 }
