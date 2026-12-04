@@ -471,6 +471,18 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
       '"Allergene: Menthol. SODIUM …" = Menthol + the next name');
   }
 
+  console.log('\n33 v2.84: Bulgarian word forms of allergens (Meg Nuts 4 Dec), a colour alone after a comma, currants');
+  {
+    const al = t => LCDB.checkFood(t, 'bg').allergens.map(a => a.id || a).sort().join(',');
+    const T = [['Царевичен грис, растително олио (слънчогледово олио), фъстъчена паста (34%), лешникова паста (0,5%), сол', 'nuts,peanuts'],
+      ['яйчен прах, сол', 'eggs'], ['соев лецитин', 'soybeans'], ['сусамово масло', 'sesame-seeds'], ['бадемово брашно', 'nuts'], ['шам фъстък, сол', 'nuts'],
+      ['индийски орех', 'nuts'], ['кокосов орех, кокосово мляко', ''], ['без яйца', ''], ['не съдържа фъстъци', '']];
+    for (const [t, want] of T) ok(al(t) === want, '"' + t.slice(0, 40) + '" -> [' + al(t) + ']' + (al(t) === want ? '' : ' (want ' + want + ')'));
+    const sp = LCDB.splitIngredients('Zutaten: Apfelsaft (64%), Traubensaft (14%), Erdbeermark (11%), Sauerkirschmark (7%), Johannisbeermark, rot.');
+    ok(sp[sp.length - 1] === 'Johannisbeermark rot' && sp.length === 5, '"Johannisbeermark, rot." = one name: ' + sp.join(' | '));
+    ok(['Johannisbeermark rot', 'Johannisbeeren', 'Ribisel', 'Paprika rot'].every(x => LCDB.knownFood(x)), 'currants and colour words are known');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

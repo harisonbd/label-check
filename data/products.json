@@ -1,6 +1,6 @@
 {
   "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from.",
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
@@ -156,6 +156,50 @@
       "ingredients": "Cat's Claw (Uncaria tomentosa) bark, Hypromellose (cellulose capsule), Stearic Acid (vegetable source).",
       "note": "Food supplement, 100 veg capsules; 1 g Cat's Claw bark per 2 capsules. A shop sticker covers part of the list on the user's photo (3 Dec 2026); the list matches NOW's product data for UPC 733739046185.",
       "added": "2026-12-03"
+    },
+    {
+      "id": "hofer-saft-apfel-traube-erdbeer-kirsche",
+      "code": "4061461931193",
+      "name": "Saft Apfel Traube Erdbeer Kirsche",
+      "brand": "Hofer",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Apfelsaft (64%), Traubensaft (14%), Erdbeermark (11%), Sauerkirschmark (7%), Johannisbeermark rot",
+      "note": "Zubereitung aus Fruchtsaft und Fruchtmark (pasteurisiert). Label says \"Johannisbeermark, rot\" (red currant purée). V-Label vegan. Made for TSB Vertriebs GmbH, Neuss. From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "spar-mini-muffins-225",
+      "code": "9100000804637",
+      "name": "Mini-Muffins",
+      "brand": "Spar",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Zucker, Weizenmehl, Eier, Rapsöl, Kakaomasse, modifizierte Stärke, Feuchthaltemittel: Glycerin; fettarmes Kakaopulver, Süßmolkenpulver, Salz unjodiert, Backtriebmittel: Diphosphate, Calciumphosphate, Natriumcarbonate; Kakaobutter, natürliches Aroma, Emulgatoren: Mono- und Diglyceride von Speisefettsäuren, Natriumstearoyl-2-lactylat, Lecithine; Säureregulator: Natriumacetate. Kann Spuren von Nüssen und anderen Schalenfrüchten enthalten.",
+      "note": "Heller und dunkler Rührkuchen mit 11% Zartbitterschokoladestückchen, 225 g. Same list in Slovenian on the pack. From the user's label photos (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "s-budget-studentenfutter",
+      "code": "9100000780009",
+      "name": "Studentenfutter",
+      "brand": "S-Budget",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "60% Sultaninen (Sultaninen, Sonnenblumenöl), 11% Haselnusskerne, 8% Paranusskerne, 8% Mandeln, 8% Mandeln blanchiert, 5% Cashewkerne. Kann Spuren von Erdnüssen und anderen Schalenfrüchten enthalten.",
+      "note": "Nuss-Frucht-Mischung (trail mix). The cashew share (5%) is from the Italian list on the same pack (cut off in the German line). From the user's label photos (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "red-bull-sea-blue-250",
+      "code": "90457524",
+      "name": "The Sea Blue Edition (Juneberry)",
+      "brand": "Red Bull",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Wasser, Saccharose, Glucose, Säuerungsmittel (Citronensäure), Kohlensäure, Taurin (0,4%), Säureregulator (Natriumcitrate), Koffein (0,03%), Vitamine (Niacin, Pantothensäure, B6, B12), Aromen, Farbstoffe (Anthocyane, Brillantblau FCF)",
+      "note": "Energy drink, Felsenbirne (Juneberry) taste, 250 ml; high caffeine (32 mg/100 ml). From the user's label photos (4 Dec 2026).",
+      "added": "2026-12-04"
     }
   ]
 }

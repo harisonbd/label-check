@@ -1372,8 +1372,11 @@
   // v2.68 (user 30 Nov: "All correct" changed nothing on a typed list): after "All correct" the names the app does not know
   // are "checked by you" (grey), not "not recognised" (amber). The app still has no data on them.
   const unkState = x => x.state === 'q' || x.state === 'none';
+  // v2.84 (user 4 Dec: "Why does this say unrecognised even after u have checked it?", chose "Yes, grey"): a name the app does
+  // not know yet in a list Claude checked is "checked by Claude" (grey), not "not recognised"; it gets data with the next build
+  const okedBy = p => p && p.readOk ? 'you' : p && p.claude ? 'claude' : '';
   function countLine(items, a, p) {
-    const you = p && p.readOk ? items.filter(unkState).length : 0;
+    const by = okedBy(p), you = by ? items.filter(unkState).length : 0;
     const miss = you ? 0 : items.filter(unkState).length, done = items.length - miss - you;
     const bar = el('div', { class: 'qseg', 'aria-hidden': 'true' }, items.map(x => {
       const unk = unkState(x), g = x.r.group;
@@ -1391,7 +1394,7 @@
           const k = a.rows.indexOf(x.r), b = document.querySelectorAll('#details .strip button')[k];
           jumpTo(x.r.i, b || null);
         } })) : null,
-      you ? el('p', { class: 'qyou', text: tn('cnt.you', you) }) : null);
+      you ? el('p', { class: 'qyou', text: tn(by === 'claude' ? 'cnt.claude' : 'cnt.you', you) }) : null);
   }
   const dayMonth = ms => { try { return new Date(ms).toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
   function sourceMark(p) {
@@ -1522,7 +1525,7 @@
   const readShown = new Set();                                     // codes whose "What the app read" card you opened
   function nextSteps(p, a, rc, known) {
     const items = rc ? readItems(p, a) : [];
-    const miss = p.readOk ? 0 : items.filter(unkState).length, open = readShown.has(p.code);   // v2.68: after "All correct" nothing to fix
+    const miss = okedBy(p) ? 0 : items.filter(unkState).length, open = readShown.has(p.code);   // v2.68: after "All correct" nothing to fix (v2.84: or Claude's check)
     // v2.77 (user 3 Dec: "format it so it fits the screen and looks better"; chose B): full-width rows with an icon and an arrow
     const row = (ic, text, more) => [icon(ic), el('span', { class: 'grow', text }), icon(ICON.chev, 'chev' + (more ? ' more' : ''))];
     const steps = [
@@ -1626,7 +1629,7 @@
     if (a.verdict === 'unknown' || !a.rows.length || a.noList) return null;
     const named = a.rows.filter(r => r.pos);
     // v2.81: the names the app did not recognise are striped here too, as in the count bar on the answer card
-    const unk = new Set(p && !p.readOk ? readItems(p, a).filter(x => unkState(x) && x.r.group !== 'red' && x.r.group !== 'orange').map(x => x.r) : []);
+    const unk = new Set(p && !okedBy(p) ? readItems(p, a).filter(x => unkState(x) && x.r.group !== 'red' && x.r.group !== 'orange').map(x => x.r) : []);
     return el('div', { class: 'dstrip' },
       el('div', { class: 'strip' + (a.rows.length > 30 ? ' dense' : ''), role: 'group', 'aria-label': t('strip.aria') },
         a.rows.map(r => el('button', {
@@ -5610,6 +5613,7 @@
     renderListCards();
     renderPack();
     renderToCheckRow();
+    if (!$('checkPanel').hidden) renderCheck();   // v2.84: the To check texts are made in code
     renderAllergens();
     renderTaught();
     renderRules();
@@ -6523,9 +6527,9 @@
   // phone unless you share the file.
   const CLAUDE_BATCH_NOTE =
     'NOTE FOR CLAUDE: This file comes from the Label Check app: {n} products. {a} are label photos the app read; {b} are other new scans ("scan": true, no photos). For each product the JSON below has "code", "name", "kind", the list the app used ("text"), its rows ("group" "unknown" = the app did not know the name) and its verdict. Photo reads also have the label photos ("photos", base64 JPEG; some have none); scans have "from" (where the list came from).\n' +
-    'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits; reply only for scans with a problem. A scan with "changed": true was checked by Claude before ("checked" = that list) and the database list ("text") changed since: always reply for it with the correct list now.\n' +
+    'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits. Reply for EVERY product: with "ingredients" when the list needed a fix, or with "ok": true (no "ingredients") when the list is right - then the app marks it "Checked by Claude". A scan with "changed": true was checked by Claude before ("checked" = that list) and the database list ("text") changed since: always reply for it with the correct list now.\n' +
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
-    '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"}]}\n' +
+    '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"},{"code":"<code>","ok":true,"note":"<short>"}]}\n' +
     'If you cannot read a list, use "ingredients": null and say why in "note". Keep every "code" exactly as given.\n\n';
   // v2.79: a product whose barcode is in our own list (data/products.json) is answered: it leaves "To check"
   const ownHas = code => isBarcode(code) && OWN.some(x => ownCode(x) === code);
@@ -6571,6 +6575,12 @@
     const chk = new Set(toCheck().map(p => p.code));
     return state.history.filter(h => h && h.time > since && !done.has(h.code) && !chk.has(h.code) && !ownBy(h.code))
       .map(h => productBy(h.code)).filter(p => p && !p.claude);
+  }
+  // v2.84: scans sent in an earlier file that wait for Claude's answer (label photos keep their own "sent" mark)
+  function sentScans() {
+    const chk = new Set(toCheck().map(p => p.code));
+    return store.get('chkOut', []).filter(c => !chk.has(c)).map(c => productBy(c))
+      .filter(p => p && (!p.claude || (p.claude.changed && p.claude.changed.sent)));
   }
   let photoDbP = null;
   function photoDb() {
@@ -6690,29 +6700,59 @@
     if (!history.state || history.state.view !== 'check') pushState({ tab: 'scan', view: 'check' });
     renderCheck();
   }
+  // v2.84 (user 4 Dec: "the check by Claude should state exactly that the new ones are to be send"; mockup "to check A · steps on ·
+  // sent folded on"): every product that goes now is a row (label photos and scans, tag "new"); the sent ones wait in a fold;
+  // after sending to the private backup a card says to write "check" to Claude
+  const chkFrom = p => !String(p.ingredientsText || '').trim() ? t('chk.noList') : p.source === 'obf' ? 'Open Beauty Facts'
+    : p.source === 'off' ? (p.pack ? t('src.offline') : 'Open Food Facts') : p.source === 'label' ? t(p.read && p.read.typed ? 'src.typed' : 'src.photo') : '';
+  function chkRow(p, scan, tag, sub) {
+    return el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
+      el('span', { class: 'thumb', 'aria-hidden': 'true' }, icon(scan ? ICON.code : ICON.cam || 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z')),
+      el('span', { class: 'qtx' }, el('strong', { text: p.name || (scan && firstNames(p)) || t('chk.noName') }), el('small', { text: sub })),
+      el('span', { class: 'tag ' + tag, text: t(tag === 'new' ? 'chk.tagNew' : 'chk.sent') })));
+  }
   async function renderCheck() {
-    const list = toCheck(), waiting = list.filter(p => !p.sent), scans = newScans().concat(changedLists());   // v2.83
-    const nSent = list.length - waiting.length;
-    $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: waiting.length, m: nSent }) : list.length) + ')';
-    $('chkEmpty').hidden = list.length > 0 || scans.length > 0;
-    // v2.80: the scans that go too, by name (no photos)
-    const sc = $('chkScans');
-    sc.hidden = !scans.length;
-    sc.textContent = scans.length ? tn('chk.scansGo', scans.length, { names: scans.slice(0, 6).map(p => p.name || firstNames(p) || t('chk.noName')).join(', ') + (scans.length > 6 ? ' …' : '') }) : '';
-    const nPh = await Promise.all(list.map(p => getPhotos(p.code).then(l => l.length)));
-    $('chkList').replaceChildren(...list.map((p, i) => el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
-      el('span', { class: 'thumb', 'aria-hidden': 'true' }, icon(ICON.cam || 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z')),
-      el('span', { class: 'qtx' }, el('strong', { text: p.name || t('chk.noName') }),
-        el('small', { text: [fmtDay(p.fetchedAt), nPh[i] ? tn('chk.photos', nPh[i]) : t('chk.noPhoto'), p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : ''].filter(Boolean).join(' · ') })),
-      el('span', { class: 'tag' + (p.sent ? ' sent' : ''), text: t(p.sent ? 'chk.sent' : 'chk.wait') })))));
-    const step = !list.length && !scans.length ? 4 : waiting.length || scans.length ? 1 : 2;
+    const list = toCheck(), waiting = list.filter(p => !p.sent), sentP = list.filter(p => p.sent), scans = newScans().concat(changedLists());   // v2.83
+    const isNew = new Set(waiting.concat(scans).map(p => p.code)), sentS = sentScans().filter(p => !isNew.has(p.code));
+    const nNew = waiting.length + scans.length, nSent = sentP.length + sentS.length, repo = !!ghCfg(), last = store.get('chkRepo', null);
+    const done = repo && !!last && !nNew && nSent > 0;
+    $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: nNew, m: nSent }) : nNew) + ')';
+    $('chkEmpty').hidden = nNew > 0 || nSent > 0;
+    $('chkLead').hidden = done;
+    $('chkLead').textContent = nNew ? tn('chk.leadA', nNew) : t('chk.lead');
+    $('chkDone').hidden = !done;
+    $('chkDoneTitle').textContent = done ? tn('chk.doneTitle', last.n || nSent) : '';
+    const ds = t('chk.doneSub'), di = ds.indexOf('check');   // the word to write is bold (mockup)
+    $('chkDoneSub').replaceChildren(...(di < 0 ? [ds] : [ds.slice(0, di), el('b', { text: 'check' }), ds.slice(di + 5)]));
+    $('chkHead').hidden = !nNew;
+    $('chkHead').textContent = t('chk.goesNow', { n: nNew });
+    const nPh = new Map(await Promise.all(list.map(p => getPhotos(p.code).then(l => [p.code, l.length]))));
+    const photoRow = (p, tag) => chkRow(p, false, tag, [fmtDay(p.fetchedAt), t('chk.photoRow'), nPh.get(p.code) ? tn('chk.photos', nPh.get(p.code)) : t('chk.noPhoto'),
+      p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : ''].filter(Boolean).join(' · '));
+    const scanRow = (p, tag) => chkRow(p, true, tag, [fmtDay(p.fetchedAt), t('chk.scanRow'), p.claude && p.claude.changed ? t('hist.changed') : chkFrom(p)].filter(Boolean).join(' · '));
+    $('chkList').replaceChildren(...waiting.map(p => photoRow(p, 'new')), ...scans.map(p => scanRow(p, 'new')));
+    $('chkSentFold').hidden = !nSent;
+    $('chkSentSum').textContent = t(nNew ? 'chk.sentBefore' : 'chk.waitAns', { n: nSent });
+    $('chkSentList').replaceChildren(...sentP.map(p => photoRow(p, 'sent')), ...sentS.map(p => scanRow(p, 'sent')));
+    // steps: with the GitHub backup the 3 steps of the private-backup way, else the 4 steps of the file way
+    document.querySelectorAll('#chkSteps li').forEach(li => {
+      const n = +li.dataset.s, key = repo ? (n < 4 ? 'chk.r' + n : '') : 'chk.s' + n, sp = li.querySelector('span');
+      li.hidden = !key;
+      if (key) { sp.dataset.t = key; sp.textContent = t(key); }
+    });
+    const step = repo ? (!nNew && !nSent ? 3 : nNew ? 0 : 1) : !nNew && !nSent ? 4 : nNew ? 1 : 2;
     document.querySelectorAll('#chkSteps li').forEach(li => li.classList.toggle('done', +li.dataset.s <= step));
-    // v2.79 (user 3 Dec: "why does it keep resending"): only the new ones go; when all were sent, "Send N again"
-    const nNew = waiting.length + scans.length;
-    $('chkSend').textContent = nNew || !list.length ? tn('chk.send', nNew || 1) : tn('chk.sendAgain', list.length);
-    $('chkSend').disabled = !list.length && !scans.length;
-    const last = store.get('chkLast', null);
-    $('chkLast').textContent = last && last.at ? t('chk.last', { date: fmtDay(last.at) }) : '';
+    // v2.79: only the new ones go; the file way can send the photo reads again (the private backup has them already)
+    const again = !nNew && sentP.length > 0 && !(repo && last);
+    $('chkSend').textContent = nNew ? tn('chk.send', nNew) : again ? tn('chk.sendAgain', sentP.length) : t('chk.nothing');
+    $('chkSend').disabled = !nNew && !again;
+    // with the private backup the answer comes by itself: "Import answer" moves into the fold
+    const pf = $('chkPasteFold'), imp = $('chkImport'), sum = $('chkPasteSum');
+    if (repo && imp.parentElement !== pf) sum.after(imp);
+    if (!repo && imp.parentElement === pf) $('chkSend').after(imp);
+    sum.dataset.t = repo ? 'chk.foldRepo' : 'chk.paste'; sum.textContent = t(sum.dataset.t);
+    const la = store.get('chkLast', null);
+    $('chkLast').textContent = la && la.at ? t('chk.last', { date: fmtDay(la.at) }) : '';
     renderToCheckRow();
   }
   async function sendCheck() {
@@ -6743,7 +6783,22 @@
       const name = 'label-check-to-check-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.txt';
       const note = CLAUDE_BATCH_NOTE.replace('{n}', String(products.length)).replace('{a}', String(list.length)).replace('{b}', String(scans.length));
       const file = new File([note + JSON.stringify(data)], name, { type: 'text/plain' });
-      let done = await nativeShare(file, name);
+      // v2.84 (user 4 Dec: "Yes, but I start it"): with the GitHub backup on, the file goes to tocheck/ in your private repo and you
+      // only write "check" to Claude; Claude answers into answers/ (the app imports it by itself). Not private / offline / error =
+      // the share sheet as before.
+      let done = false, repoName = '';
+      const g = ghCfg();
+      if (g && navigator.onLine !== false) {
+        try {
+          const ri = await ghFetch(g, '');
+          if (ri.ok && (await ri.json()).private === true) {
+            repoName = name.replace(/\.txt$/, '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.txt');
+            await ghPut(g, 'tocheck/' + repoName, new TextEncoder().encode(note + JSON.stringify(data)), 'To check by Claude: ' + products.length + ' products');
+            done = true;
+          }
+        } catch (e) { repoName = ''; }
+      }
+      if (!done) done = await nativeShare(file, name);
       if (!done && navigator.canShare && navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'Label Check' }); done = true; }
         catch (e) { if (e && e.name === 'AbortError') return; }
@@ -6759,7 +6814,9 @@
       store.set('chkDone', store.get('chkDone', []).concat(list.concat(scans).map(p => p.code)).slice(-3000));   // v2.80: sent once
       store.set('chkSent', now);
       store.set('chkHist81', true);
-      toast(t('chk.sentToast'));
+      store.set('chkRepo', repoName ? { at: now, n: products.length, name: repoName } : null);   // v2.84: shows "write check to Claude"
+      store.set('chkOut', [...new Set(store.get('chkOut', []).concat(scans.map(p => p.code)))].slice(-300));   // v2.84: sent scans wait for the answer
+      toast(t(repoName ? 'chk.repoToast' : 'chk.sentToast'));
     } finally { btn.disabled = false; renderCheck(); }
   }
   function parseAnswer(raw) {
@@ -6781,6 +6838,17 @@
       if (!p) { skip++; continue; }
       const ingr = typeof x.ingredients === 'string' ? x.ingredients.trim().slice(0, 4000) : '';
       const note = typeof x.note === 'string' ? x.note.trim().slice(0, 300) : '';
+      // v2.84 (user 4 Dec: "Yes, mark all you check"): "ok": true = the list is right as it is -> "Checked by Claude", list kept
+      // (a changed database list that Claude says is right becomes the list)
+      if (!ingr && x.ok === true) {
+        if (p.claude && p.claude.changed) { p.ingredientsText = p.claude.changed.text; p.texts = [p.claude.changed.text]; }
+        const k = dbSource(p) ? listKey(p.ingredientsText) : '';
+        p.claude = Object.assign({ at: Date.now(), note, seen: Date.now() }, k ? { base: k } : {});
+        ['sent', 'claudeNote'].forEach(f => { delete p[f]; });
+        saveProduct(p);
+        n++; done.push(p.code);
+        continue;
+      }
       if (!ingr) {   // Claude could not read it: it waits again (v2.80: a scan with a note only: nothing to change)
         if (p.source === 'label') { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); }
         continue;
@@ -6798,6 +6866,7 @@
       n++; done.push(p.code);
     }
     dropPhotos(done);
+    if (done.length) store.set('chkOut', store.get('chkOut', []).filter(c => !done.includes(c)));   // v2.84
     if (n) store.set('chkLast', { at: Date.now(), n });
     if (!auto) toast(tn('chk.imported', n) + (skip ? ' ' + tn('chk.skipped', skip) : ''));
     renderCheck();
@@ -6904,7 +6973,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

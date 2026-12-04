@@ -52,7 +52,8 @@
     gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
       'avoine', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'avena', 'zob', 'vete', 'vetemjöl', 'vetegluten',
       'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre', 'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
-    nuts: ['almond', 'hazelnut', 'walnut', 'pecans', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts', 'noisette', 'amande', 'nocciola',
+    nuts: ['шам фъстък', 'шам фъстъци', 'шамфъстък', 'шамфъстъци', 'кашу', 'бадеми', 'лешници', 'орехи', 'бразилски орех', 'бразилски ядки', 'индийски орех', 'макадамия',   // v2.84 Bulgarian
+      'almond', 'hazelnut', 'walnut', 'pecans', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts', 'noisette', 'amande', 'nocciola',
       'mandorla', 'noce', 'pistacchio', 'anacardi', 'avellana', 'almendra', 'anacardo', 'orzech', 'orzechów', 'nerkowca', 'hasselnöt',
       'hasselnötter', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
     peanuts: ['maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
@@ -107,15 +108,18 @@
       ['melk', 'kokosmelk|amandelmelk|havermelk|sojamelk|rijstmelk|melkzuur|melkesyre|melkdistel|melkfett', 'edge'], ['mjolk', 'kokosmjolk|havremjolk|sojamjolk|mandelmjolk|rismjolk|mjolksyra'],
       ['maelk', 'kokosmaelk|havremaelk|sojamaelk|maelkesyre'], ['maito', 'kookosmaito|kauramaito|soijamaito|maitohappo|maitodext', 'edge'], ['mlecz'], ['mlek'], ['mlijec'], ['mlijek'],
       ['lattosi', 'galattos'], ['lactosa', 'galactos'], ['laktoz', 'galaktoz'], ['млечн'], ['мляк', 'кокосово|бадемово|овесено|соево|оризово'], ['суроватк']],
-    soybeans: [['soja'], ['sojow'], ['soija']],
+    soybeans: [['soja'], ['sojow'], ['soija'], ['соев'], ['соя', '', 'start']],   // v2.84: Bulgarian "соев лецитин", "соя"
     eggs: [['eigelb'], ['eiklar'], ['eidotter'], ['vollei'], ['huhnerei'], ['eipulver'], ['trockenei'], ['flussigei'], ['eier', '', 'start'],
-      ['eigeel'], ['kippenei'], ['jajeczn'], ['jajk'], ['aggul'], ['aggvit'], ['aeggeblomme'], ['aeggehvide'], ['eggeplomme'], ['eggehvite']],
+      ['eigeel'], ['kippenei'], ['jajeczn'], ['jajk'], ['aggul'], ['aggvit'], ['aeggeblomme'], ['aeggehvide'], ['eggeplomme'], ['eggehvite'],
+      ['яиц', '', 'start'], ['яич', '', 'start']],   // v2.84: "яйца", "яйчен прах", "яйчни жълтъци" (norm folds й to и)
     nuts: [['haselnuss'], ['mandel'], ['walnuss'], ['cashew'], ['pistazie'], ['pekannuss'], ['paranuss'], ['macadamia'], ['schalenfrucht'],
       ['hazelno'], ['walno'], ['pecanno'], ['hasselno'], ['valnot'], ['valnod'], ['nocciol'], ['avellan'], ['mandorl'], ['almendr'], ['amande'],
-      ['pistach'], ['pistacj'], ['pistacij'], ['migdal'], ['orzech'], ['ljesnja'], ['noisette'], ['nodder', 'jordnodder|kokosnodder'], ['notter', 'peanotter|jordnotter|kokosnotter'], ['pahkina', 'maapahkina|kookospahkina']],
-    peanuts: [['erdnuss'], ['pinda'], ['arachid', 'arachidon|arachidic|arachidyl'], ['cacahu'], ['jordnot'], ['jordnod'], ['peanot'], ['maapahkina'], ['amendoim'], ['kikiriki']],
-    celery: [['sellerie'], ['selleri'], ['selder'], ['celeri']], mustard: [['senf', '', 'edge'], ['moutard'], ['mosterd'], ['senap'], ['sennep'], ['sinapp'], ['mostaz']],
-    'sesame-seeds': [['sesam'], ['sezam']], lupin: [['lupine']],
+      ['pistach'], ['pistacj'], ['pistacij'], ['migdal'], ['orzech'], ['ljesnja'], ['noisette'], ['nodder', 'jordnodder|kokosnodder'], ['notter', 'peanotter|jordnotter|kokosnotter'], ['pahkina', 'maapahkina|kookospahkina'],
+      ['лешни', '', 'start'], ['бадем', '', 'start'], ['орехов', '', 'start'], ['кашу', '', 'start'], ['пекан', '', 'start'], ['макадами', '', 'start'], ['шамфъст']],   // v2.84: "лешникова паста", "бадемово брашно"
+    peanuts: [['erdnuss'], ['pinda'], ['arachid', 'arachidon|arachidic|arachidyl'], ['cacahu'], ['jordnot'], ['jordnod'], ['peanot'], ['maapahkina'], ['amendoim'], ['kikiriki'],
+      ['фъстъч', '', 'start']],   // v2.84: "фъстъчена паста", "фъстъчено масло" (not "шам фъстък" = pistachio: a separate word)
+    celery: [['sellerie'], ['selleri'], ['selder'], ['celeri'], ['целин', '', 'start']], mustard: [['senf', '', 'edge'], ['moutard'], ['mosterd'], ['senap'], ['sennep'], ['sinapp'], ['mostaz'], ['горчиц', '', 'start']],
+    'sesame-seeds': [['sesam'], ['sezam'], ['сусам', '', 'start']], lupin: [['lupine'], ['лупин', '', 'start']],
     fish: [['fisch', 'tintenfisch'], ['lachs', 'lachsschinken|lachsfarben|lachsrosa|flachs'], ['hering', 'anthering'], ['makrele'], ['forelle'], ['sardell'], ['sardin', 'sardinien|sardinia|sardegna'], ['kabeljau'],
       ['dorsch'], ['zander'], ['karpfen'], ['seehecht'], ['pangasius'], ['tilapia'], ['anchov'], ['ansjovis'], ['saumon'], ['zalm'], ['tonijn'], ['makreel'],
       ['tunczyk'], ['sardyn'], ['fisk', 'fiskal|fiskars', 'start']],
@@ -327,8 +331,8 @@
   // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
   // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
-  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|brown|golden|black|white|dried|fresh|natural|organic|ground|roasted|smoked|whole|rozpustn[aey]|susen[aey]|instantn[aiey]) )+/;
-  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|brown|black|white|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft)|interi non pelati|non pelati|interi|pelati|mit anderen naturlichen aromen|with other natural flavou?rings?|с други натурални аромати)$/;   // v2.83: + Datterini, Spezi
+  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|rote?[nrs]?|gelbe?[nrs]?|grune?[nrs]?|brown|golden|black|white|red|yellow|green|dried|fresh|natural|organic|ground|roasted|smoked|whole|rozpustn[aey]|susen[aey]|instantn[aiey]) )+/;
+  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|rot|gelb|grun|brown|black|white|red|yellow|green|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft)|interi non pelati|non pelati|interi|pelati|mit anderen naturlichen aromen|with other natural flavou?rings?|с други натурални аромати)$/;   // v2.83: + Datterini, Spezi
   const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
     'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
   // v2.83 (gaps in products Claude checked): plural "…aromen" = "…aroma" (Zitronenaromen); a known name after each step of
@@ -387,8 +391,12 @@
     // in the first piece the text before the heading is the product name or a claim, not an ingredient
     return (before && !first ? [before] : []).concat([m[3].trim()]);
   }
+  // only the plain form after the name ("Johannisbeermark, rot", "Bienenwachs, gelb"); "rote , grüne Paprika" is a word before a name
+  const LONE_COLOUR = /^(?:rot|weiss|weiß|schwarz|gelb|grün|grun|red|white|black|yellow|green)\.?$/i;
   function splitIngredients(text) {
-    return splitPieces(text).flatMap((x, i) => dehead(x, i === 0));
+    const out = splitPieces(text).flatMap((x, i) => dehead(x, i === 0));
+    for (let i = out.length - 1; i > 0; i--) if (LONE_COLOUR.test(out[i].trim())) { out[i - 1] = out[i - 1] + ' ' + out[i].trim().replace(/\.$/, ''); out.splice(i, 1); }   // v2.84
+    return out;
   }
   // v2.82 (user's History file, 3 Dec): marks that are not part of a name.
   // - Open Food Facts marks allergens with underscores: "_Vollmilchpulver_, _Laktose_" -> "Vollmilchpulver, Laktose" (Ritter Sport)

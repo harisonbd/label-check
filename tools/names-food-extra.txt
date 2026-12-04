@@ -6,6 +6,7 @@
 # v2.72: vitamin and mineral names and their forms (EN / DE / BG), from the 30,000-product check of "not recognised" names.
 # v2.82: Cat's Claw (NOW supplement, user 3 Dec): the herb's names in EN / DE / BG / Latin.
 # v2.83: names missing in products Claude checked (Magenfreund, Ritter Sport, Vitale tomatoes).
+# v2.84: currants (Hofer Saft "Johannisbeermark, rot", 4 Dec).
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -309,6 +310,10 @@ jalapenos
 jamaica rum
 jod
 jodiertes salz
+johannisbeere
+johannisbeeren
+johannisbeermark
+johannisbeersaft
 johannisbeersaftkonzentrat
 jus de citron a base de concentre
 kaffee extrakt
@@ -530,6 +535,10 @@ retinyl acetate
 retinyl palmitate
 retinylacetat
 rettichkonzentrat
+ribisel
+ribiselmark
+ribiseln
+ribiselsaft
 rindfleisch gegart
 rindfleischpulver
 ringelblumenbluten
@@ -548,6 +557,7 @@ rote bete saftpulver
 rote chili
 rote chilischoten
 rote gemusepaprika
+rote johannisbeeren
 rote kidney bohnen
 rote kidneybohnen
 roter gemusepaprika
@@ -561,6 +571,7 @@ sauerkirschmark
 sauerkirschsaftkonzentrat
 schafgarbe
 schlusselblume
+schwarze johannisbeeren
 schwarzer johannisbeersaft
 schwarzer johannisbeersaft aus schwarzem johannisbeersaftkonzentrat
 schwarzes johannisbeersaftkonzentrat

@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.83</span></h1>
+    <h1>Label Check <span class="ver">v2.84</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -211,10 +211,14 @@
       <!-- v2.40: "To check": photo reads -> one file to Claude -> import the answer -->
       <section id="checkPanel" class="panel" hidden>
         <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">To check</span> <span class="count" id="chkCount"></span></h2></div>
-        <p class="lead" data-t="chk.lead"></p>
+        <!-- v2.84 (user 4 Dec, mockup "to check A · steps on · sent folded on"): what goes now as rows (label photos and scans), the sent
+             ones folded, a card after sending -->
+        <p class="lead" id="chkLead"></p>
+        <div class="chkdone" id="chkDone" hidden><b id="chkDoneTitle"></b><small id="chkDoneSub"></small></div>
+        <h3 class="chkhead" id="chkHead" hidden></h3>
         <ul class="qlist chklist" id="chkList"></ul>
         <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
-        <p class="minor chkscans" id="chkScans" hidden></p>
+        <details class="fold chksent" id="chkSentFold" hidden><summary id="chkSentSum"></summary><ul class="qlist chklist" id="chkSentList"></ul></details>
         <ol class="steps" id="chkSteps">
           <li data-s="1"><i>1</i><span data-t="chk.s1"></span></li>
           <li data-s="2"><i>2</i><span data-t="chk.s2"></span></li>
@@ -222,7 +226,7 @@
           <li data-s="4"><i>4</i><span data-t="chk.s4"></span></li>
         </ol>
         <details class="fold" id="chkPasteFold">
-          <summary data-t="chk.paste">Claude replied with text? Paste it here</summary>
+          <summary id="chkPasteSum" data-t="chk.paste">Claude replied with text? Paste it here</summary>
           <textarea id="chkPaste" rows="5" data-t-aria="chk.paste"></textarea>
           <button class="btn btn-ghost" id="chkPasteBtn" type="button" data-t="chk.pasteGo">Import the text</button>
         </details>
