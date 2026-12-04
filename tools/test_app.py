@@ -605,7 +605,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.82' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.83' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1097,7 +1097,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v101')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v102')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1670,16 +1670,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v101'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v102'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v101' not in keys: break
+        if 'label-check-v102' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v101' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v102' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3786,8 +3786,8 @@ with sync_playwright() as p:
        'v2.82: scanning again keeps the list Claude fixed (the database copy does not replace it)')
     # R3: the source is a small grey line (no chip, no icon)
     st = pg.evaluate("(() => { const c = document.querySelector('#qSrc .qsrc-chip'), s = getComputedStyle(c), i = c.querySelector('svg'); return { bg: s.backgroundColor, b: s.borderTopWidth, fs: parseFloat(s.fontSize), fw: s.fontWeight, svg: i ? getComputedStyle(i).display : 'none', t: c.textContent }; })()")
-    ok(st['svg'] == 'none' and st['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and st['b'] == '0px' and st['fs'] < 14.5 and st['fw'] == '500' and 'Found by barcode' in st['t'],
-       'v2.82 R3: "Found by barcode · Open Food Facts" is a small grey line, not a green chip (%s)' % st)
+    ok(st['svg'] == 'none' and st['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and st['b'] == '0px' and st['fs'] < 14.5 and st['fw'] == '500' and st['t'].startswith('Checked by Claude · ') and st['t'].endswith(' · Open Food Facts'),
+       'v2.82 R3: the source is a small grey line, not a green chip (v2.83: this list Claude fixed says "Checked by Claude · <date> · Open Food Facts") (%s)' % st)
     pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
     # H3 + H4: day headings; rows say what was found
     pg.evaluate("""() => { const now = Date.now(), d = 864e5;
@@ -3839,6 +3839,131 @@ with sync_playwright() as p:
     ok(sp == ['Zucker', 'Kakaomasse', 'Vollmilchpulver', 'Magermilchpulver', 'Erdbeerblätter*', 'Ringelblumenblüten*', 'gepoppter Amaranth*', 'Zimt* 0,5%'],
        'v2.82: _underscores_, a lost comma between two marked names and a stray apostrophe are fixed (%s)' % sp)
     ctx.close()
+
+    # ---- v2.83 (user 4 Dec): answers arrive by themselves; the database list changed since Claude's check ----
+    print('v2.83: answers from the private backup repo, list-change watch')
+    import urllib.parse as _up
+    def contrast(c1, c2):
+        def lum(c):
+            v = [int(x) / 255 for x in re.findall(r'[\d.]+', c)[:3]]
+            v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        l1, l2 = sorted((lum(c1), lum(c2)), reverse=True)
+        return (l1 + 0.05) / (l2 + 0.05)
+    ctx, pg = new_page(b, base, 'en-GB', width=390)
+    T0 = 'Zucker, Kakaobutter, Kakaomasse\', _Vollmilchpulver_, Rum'
+    pg.evaluate("""t => { LC.saveProduct({ code: '4000417601216', kind: 'food', source: 'off', name: 'Ritter Sport Rum', ingredientsText: t, texts: [t],
+      tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: Date.now() }); }""", T0)
+    n = pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: [{ code: '4000417601216', name: 'Ritter Sport Rum', kind: 'food',
+      ingredients: 'Zucker, Kakaobutter, Kakaomasse, Vollmilchpulver, Rum', en: '', note: 'typos' }] }), true)""")
+    c = pg.evaluate("LC.state.products['4000417601216'].claude")
+    ok(n == 1 and c['base'] == pg.evaluate("t => LC.listKey(t)", T0) and c['seen'] > 0 and pg.is_hidden('#toast:not(:empty)') is not None,
+       'v2.83: an answer for a database product keeps the database list Claude saw (as letters and digits)')
+    # once a month: the same list with other commas / spaces = no change; another list = changed
+    OFFQ = {'text': 'Zucker , Kakaobutter, Kakaomasse, Vollmilchpulver, Rum.', 'n': 0}
+    def off_route(route):
+        OFFQ['n'] += 1
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'},
+                      body=json.dumps({'status': 1, 'product': {'code': '4000417601216', 'product_name': 'Ritter Sport Rum', 'ingredients_text': OFFQ['text'], 'categories_tags': ['en:chocolates'], 'traces_tags': []}}))
+    ctx.route('https://world.openfoodfacts.org/api/v2/product/4000417601216*', off_route)
+    pg.evaluate("LC.claudeWatch(LC.state.products['4000417601216'])"); pg.wait_for_timeout(400)
+    ok(OFFQ['n'] == 0, 'v2.83: no look at the database within 30 days of Claude\'s check')
+    pg.evaluate("(() => { const p = LC.state.products['4000417601216']; p.claude.seen = Date.now() - 31 * 864e5; LC.saveProduct(p); })()")
+    pg.evaluate("LC.claudeWatch(LC.state.products['4000417601216'])"); pg.wait_for_timeout(800)
+    c = pg.evaluate("LC.state.products['4000417601216'].claude")
+    ok(OFFQ['n'] == 1 and not c.get('changed') and c['seen'] > pg.evaluate("Date.now() - 6e4"), 'v2.83: after 30 days it looks once; the same list (other commas, a dot) is no change (%s)' % OFFQ['n'])
+    OFFQ['text'] = 'Zucker, Kakaobutter, Rosinen 12%, Kakaomasse, Vollmilchpulver, Haselnüsse, Rum'
+    pg.evaluate("(() => { const p = LC.state.products['4000417601216']; p.claude.seen = Date.now() - 31 * 864e5; LC.saveProduct(p); })()")
+    pg.evaluate("LC.claudeWatch(LC.state.products['4000417601216'])"); pg.wait_for_timeout(800)
+    c = pg.evaluate("LC.state.products['4000417601216'].claude")
+    ok(c.get('changed') and 'Rosinen' in c['changed']['text'] and pg.evaluate("LC.state.products['4000417601216'].ingredientsText") == 'Zucker, Kakaobutter, Kakaomasse, Vollmilchpulver, Rum'
+       and pg.evaluate("LC.changedLists().length") == 1, 'v2.83: a new database list = "changed"; the result keeps Claude\'s list')
+    pg.evaluate("LC.claudeWatch(LC.state.products['4000417601216'])"); pg.wait_for_timeout(300)
+    ok(OFFQ['n'] == 2, 'v2.83: once changed, no more looks until Claude checked it again')
+    # it goes to Claude with the next file
+    pg.evaluate("LC.state.history = [{ code: '4000417601216', name: 'Ritter Sport Rum', kind: 'food', verdict: 'avoid', time: Date.now() }]; localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); localStorage.setItem('lc.chkHist81', 'true'); localStorage.setItem('lc.chkSent', String(Date.now()))")
+    pg.evaluate("LC.renderStart()")
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#histCheckRow') and '1 new scan' in pg.inner_text('#histCheckSub'), 'v2.83: History "To check by Claude" counts the changed list (%s)' % pg.inner_text('#histCheckSub'))
+    pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
+    with pg.expect_download() as dl: pg.click('#chkSend')
+    raw = open(dl.value.path(), encoding='utf-8').read(); data = json.loads(raw[raw.index('{"app"'):])
+    it = [x for x in data['products'] if x['code'] == '4000417601216']
+    ok(len(it) == 1 and it[0].get('changed') is True and 'Rosinen' in it[0]['text'] and it[0]['checked'] == 'Zucker, Kakaobutter, Kakaomasse, Vollmilchpulver, Rum'
+       and '"changed": true' in raw[:raw.index('{"app"')], 'v2.83: the file has "changed": true, the new list and the list Claude checked; the note tells Claude what to do')
+    ok(pg.evaluate("LC.changedLists().length") == 0 and pg.evaluate("!!LC.state.products['4000417601216'].claude.changed.sent"), 'v2.83: sent once')
+    pg.evaluate("history.back()"); pg.wait_for_timeout(300)
+    # answers arrive by themselves: files in "answers/" of the private backup repo, each imported once (by sha)
+    GHA = {'files': {}, 'gets': 0}
+    def gha_route(route):
+        rq = route.request
+        H = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, accept, x-github-api-version', 'Access-Control-Allow-Methods': 'GET, PUT'}
+        if rq.method == 'OPTIONS': route.fulfill(status=204, headers=H); return
+        path = rq.url.split('api.github.com/repos/harisonbd/label-check-backup')[1].split('?')[0]
+        GHA['gets'] += 1
+        if path == '/contents/answers':
+            if not GHA['files']: route.fulfill(status=404, headers=H, body='{"message":"Not Found"}'); return
+            route.fulfill(status=200, headers=H, content_type='application/json', body=json.dumps([{'name': k, 'type': 'file', 'sha': v[0]} for k, v in GHA['files'].items()] + [{'name': 'readme.txt', 'type': 'file', 'sha': 'r1'}])); return
+        if path.startswith('/contents/answers/'):
+            k = _up.unquote(path[len('/contents/answers/'):]); f = GHA['files'].get(k)
+            if not f: route.fulfill(status=404, headers=H, body='{}'); return
+            route.fulfill(status=200, headers=H, body=f[1]); return
+        route.fulfill(status=200, headers=H, content_type='application/json', body='{"private": true}')
+    ctx.route('https://api.github.com/**', gha_route)
+    pg.evaluate("localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: Date.now(), tried: Date.now(), ok: Date.now(), photos: {} }))")
+    ok(pg.evaluate("LC.ghAnswers(true)") == 0, 'v2.83: no "answers" folder yet = nothing, no error')
+    ans = json.dumps({'labelCheckAnswer': 1, 'products': [{'code': '4000417601216', 'name': 'Ritter Sport Rum', 'kind': 'food', 'ingredients': 'Zucker, Kakaobutter, Rosinen 12%, Kakaomasse, Vollmilchpulver, Haselnüsse, Rum', 'en': '', 'note': 'new recipe'}]})
+    GHA['files']['label-check-answer-20270104-1.json'] = ('s1', ans)
+    got = pg.evaluate("LC.ghAnswers(true)"); pg.wait_for_timeout(200)
+    c = pg.evaluate("LC.state.products['4000417601216'].claude")
+    ok(got == 1 and 'Rosinen' in pg.evaluate("LC.state.products['4000417601216'].ingredientsText") and not c.get('changed') and c['base'] == pg.evaluate("t => LC.listKey(t)", OFFQ['text'])
+       and "Claude's answer arrived: 1 product updated." in pg.inner_text('#toast'), 'v2.83: the answer file in the repo is imported by itself; the changed list is now Claude\'s; the new database list is the new start')
+    ok(pg.evaluate("LC.ghAnswers(true)") == 0 and pg.evaluate("JSON.parse(localStorage.getItem('lc.ansDone'))") == ['s1'], 'v2.83: an answer file is imported only once (its sha is kept); other files are skipped')
+    g0 = GHA['gets']; pg.evaluate("LC.ghAnswers()"); pg.wait_for_timeout(200)
+    ok(GHA['gets'] == g0, 'v2.83: by itself at most every 10 minutes')
+    pg.evaluate("localStorage.removeItem('lc.gh')")
+    g0 = GHA['gets']; ok(pg.evaluate("LC.ghAnswers(true)") == 0 and GHA['gets'] == g0, 'v2.83: without the GitHub backup: nothing')
+    # what you see (mockup "history A · result A · date on"): "✓ Claude" / "⚠ list changed" in History, "Checked by Claude · 3 Dec" + one orange line
+    pg.evaluate("""() => { const now = Date.now(), at = new Date(2026, 11, 3, 12).getTime();
+      const P = (code, name, brand, extra) => Object.assign({ code, kind: 'food', source: 'off', name, brand, ingredientsText: 'Zucker, Kakaobutter, Vollmilchpulver', texts: ['x'],
+        tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now }, extra);
+      LC.saveProduct(P('4000000083001', 'Choc A', 'Brand A', { claude: { at, note: '', seen: now, base: 'x' } }));
+      LC.saveProduct(P('4000000083002', 'Choc B', 'Brand B', { claude: { at, note: '', seen: now, base: 'x', changed: { at: now, text: 'Zucker, Palmöl' } } }));
+      LC.saveProduct(P('4000000083003', 'Choc C', 'Brand C', {}));
+      LC.state.history = ['4000000083001', '4000000083002', '4000000083003'].map((code, i) => ({ code, name: 'x', kind: 'food', verdict: 'ok', time: now - i * 6e4 }));
+      localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); }""")
+    reload_ready(pg)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    subs = pg.locator('#historyList li.hrow .sub').all_inner_texts()
+    st = pg.evaluate("(() => { const t = document.querySelector('#historyList li.hrow .ctag'), c = document.querySelector('#historyList li.hrow .ctag.chg'); return { a: getComputedStyle(t).color, ac: getComputedStyle(document.body).getPropertyValue('--accent').trim(), c: getComputedStyle(c).color }; })()")
+    ok(subs[0].endswith('· Claude') and subs[1].endswith('· list changed') and 'Claude' not in subs[2] and 'changed' not in subs[2]
+       and pg.locator('#historyList li.hrow .ctag svg').count() == 2, 'v2.83 history A: "✓ Claude" / "⚠ list changed" at the end of the grey line; nothing on other rows (%s)' % subs)
+    ok(st['a'] != st['c'], 'v2.83: the Claude mark and the "changed" mark have different colours (%s)' % st)
+    pg.click('#historyList li.hrow >> nth=1 >> button.open'); pg.wait_for_selector('#result:not([hidden]) #qSrc'); pg.wait_for_timeout(300)
+    src, chg = pg.inner_text('#qSrc .qsrc-chip'), pg.inner_text('#qChg')
+    ok(src == 'Checked by Claude · 3 Dec · Open Food Facts' and chg == 'The database list changed since then. It goes to Claude with your next send.',
+       'v2.83 result A: "Checked by Claude · 3 Dec · Open Food Facts" and one orange line (%s | %s)' % (src, chg))
+    pg.evaluate("history.back()"); pg.wait_for_timeout(300)
+    pg.click('#historyList li.hrow:has-text("Choc A") >> button.open'); pg.wait_for_selector('#result:not([hidden]) #qSrc'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#qSrc .qsrc-chip') == 'Checked by Claude · 3 Dec · Open Food Facts' and pg.locator('#qChg').count() == 0, 'v2.83: no orange line when the list did not change')
+    pg.evaluate("LC.setLanguage('de')"); pg.wait_for_timeout(200)
+    ok(pg.inner_text('#qSrc .qsrc-chip') == 'Von Claude geprüft · 3. Dez. · Open Food Facts', 'v2.83 German: %s' % pg.inner_text('#qSrc .qsrc-chip'))
+    pg.evaluate("LC.setLanguage('en')"); pg.wait_for_timeout(200)
+    ctx.close()
+    for dark in (False, True):
+        ctx, pg = new_page(b, base, 'en-GB', width=320, dark=dark)
+        pg.evaluate("""() => { const now = Date.now();
+          LC.saveProduct({ code: '4000000083002', kind: 'food', source: 'off', name: 'Milk chocolate with hazelnuts and raisins', brand: 'A long brand name', ingredientsText: 'Zucker, Vollmilchpulver', texts: ['x'],
+            tags: [], allergens: ['en:milk'], traces: [], analysis: [], cats: [], fetchedAt: now, claude: { at: now, note: '', seen: now, base: 'x', changed: { at: now, text: 'y' } } });
+          LC.state.allergens.food = ['milk']; localStorage.setItem('lc.allergens', JSON.stringify(LC.state.allergens));
+          LC.state.history = [{ code: '4000000083002', name: 'x', kind: 'food', verdict: 'avoid', time: now }]; localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); }""")
+        reload_ready(pg)
+        pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+        r = pg.evaluate("(() => { const s = document.querySelector('#historyList li.hrow .sub'), t = s.querySelector('.ctag'), st = s.querySelector('.st'); return { sh: s.getBoundingClientRect().height, tr: t.getBoundingClientRect().right, sr: s.getBoundingClientRect().right, tw: t.scrollWidth, tcw: t.clientWidth, cut: st.scrollWidth > st.clientWidth, tc: getComputedStyle(t).color, bg: getComputedStyle(document.querySelector('#historyList')).backgroundColor }; })()")
+        ok(no_side_scroll(pg) and r['sh'] < 22 and r['cut'] and r['tr'] <= r['sr'] + 1 and r['tw'] <= r['tcw'] + 1,
+           'v2.83 %s 320 px: a long grey line is one line; the brand gets "…", "⚠ list changed" stays whole (%s)' % ('dark' if dark else 'light', r))
+        ok(contrast(r['tc'], r['bg']) >= 4.5, 'v2.83 %s: "list changed" is easy to read (%.1f:1)' % ('dark' if dark else 'light', contrast(r['tc'], r['bg'])))
+        ctx.close()
     b.close()
 srv.shutdown()
 

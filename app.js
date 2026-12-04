@@ -1150,6 +1150,7 @@
     tag: 'M3.5 12.5v-8a1 1 0 0 1 1-1h8l8 8-9 9zM8 8h.01',
     pen: 'M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3zM14.5 7.5l2 2',
     ok: 'M5 12.5l4.5 4.5L19 7.5',
+    warn: 'M12 4l9 16H3zM12 10v4M12 17.5v.01',   // v2.83: a triangle with ! (list changed)
     plus: 'M12 6v12M6 12h12',
     dots: 'M5 12h.01M12 12h.01M19 12h.01',
     scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 12h8',
@@ -1282,6 +1283,7 @@
     addHistory(p, a.verdict);
     if (buzzNext) { buzzNext = false; buzz(a.verdict); }
     $('result').scrollIntoView({ behavior: smooth(), block: 'start' });
+    claudeWatch(p);   // v2.83: once a month for a list Claude fixed
   }
 
   function renderResult(p, note) {
@@ -1391,16 +1393,23 @@
         } })) : null,
       you ? el('p', { class: 'qyou', text: tn('cnt.you', you) }) : null);
   }
+  const dayMonth = ms => { try { return new Date(ms).toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
   function sourceMark(p) {
     let ic = 'code', txt = 'src.barcode', sub = '', db = true, hint = '';
-    if (p.source === 'off' || p.source === 'obf') sub = p.pack ? t('src.offline') : p.source === 'obf' ? 'Open Beauty Facts' : 'Open Food Facts';
+    const when = p.claude && p.claude.at > 1e12 ? dayMonth(p.claude.at) + ' · ' : '';   // v2.83 (mockup "date on"): "3 Dec · "
+    if (p.source === 'off' || p.source === 'obf') {
+      sub = p.pack ? t('src.offline') : p.source === 'obf' ? 'Open Beauty Facts' : 'Open Food Facts';
+      if (p.claude) { ic = 'ok'; txt = 'src.claude'; sub = when + sub; }   // v2.83: a database list Claude fixed says so
+    }
     else if (p.source === 'own') { txt = isBarcode(p.code) ? 'src.barcode' : 'src.list'; sub = isBarcode(p.code) ? t('src.ourList') : ''; }
-    else if (p.claude) { ic = 'ok'; txt = 'src.claude'; sub = t('src.fromPhoto'); }
+    else if (p.claude) { ic = 'ok'; txt = 'src.claude'; sub = when + t('src.fromPhoto'); }
     else if (p.read && p.read.photo) { ic = 'cam'; txt = 'src.photo'; db = false; if (p.readOk) sub = t('src.byYou'); }   // v2.65 tidy: no hint line (the count shows it)
     else { ic = 'kbd'; txt = 'src.typed'; db = false; }
+    // v2.83 (mockup "result A"): the database list changed since Claude's check -> one orange line under it
+    const chg = p.claude && p.claude.changed ? el('p', { class: 'qchg', id: 'qChg' }, icon(ICON.warn), el('span', { text: t(p.claude.changed.sent ? 'chg.sent' : 'chg.line') })) : null;
     return el('div', { class: 'qsrc', id: 'qSrc' },
       el('span', { class: 'qsrc-chip' + (db ? ' db' : '') }, icon(ICON[ic]), el('span', {}, t(txt), sub ? el('small', { text: ' · ' + sub }) : null)),
-      hint ? el('small', { class: 'qsrc-hint', text: hint }) : null);
+      hint ? el('small', { class: 'qsrc-hint', text: hint }) : null, chg);
   }
   // v2.70 (user 30 Nov: "show the picture central and bigger"; chose "B · picture with ring"): with a product picture the
   // picture is big, framed in the answer colour, with the mark on its corner; a tap opens it full size (openPhoto).
@@ -2256,6 +2265,13 @@
     return { verdict: fallback || 'unknown', summary: '' };
   }
 
+  // v2.83 (user 4 Dec, mockup "history A"): "✓ Claude" at the end of the grey line for a list Claude checked (an answer file,
+  // or our own list, made from label photos), "⚠ list changed" in orange when the database list changed since then
+  function claudeTag(p, dot) {
+    if (!p || !(p.claude || p.source === 'own')) return null;
+    const chg = p.claude && p.claude.changed;
+    return el('span', { class: 'ctag' + (chg ? ' chg' : '') }, (dot ? ' · ' : ''), icon(chg ? (ICON.warn || ICON.info) : ICON.ok), t(chg ? 'hist.changed' : 'hist.claude'));
+  }
   // v2.82 (user 3 Dec, mockup "H4 on"): what was found, in a few words, for the History rows ("Milk, Seed oils")
   function whyNames(a) {
     const g = a.verdict === 'avoid' ? 'red' : a.verdict === 'check' ? 'orange' : null;
@@ -2325,7 +2341,7 @@
       thumbOf(p),                                   // v2.44: product photo
       el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
         nm,
-        el('span', { class: 'sub', text: [p.brand, extra].filter(Boolean).join(' · ') })),   // v2.82: the day is a heading above
+        el('span', { class: 'sub' }, el('span', { class: 'st', text: [p.brand, extra].filter(Boolean).join(' · ') }), claudeTag(p, !!(p.brand || extra)))),   // v2.82: the day is a heading above; v2.83: one line, the Claude mark stays
       opts.remove ? opts.remove : icon(ICON.chev, 'chev'));
   }
 
@@ -5998,6 +6014,7 @@
     else fitSoon();
     if (tab !== 'history' && histEditing) setHistEdit(false);   // v2.82
     if (tab === 'list') { profFirst = null; renderProfile(); }   // v2.82: your choices first, fresh each visit (fixed while you tap)
+    if (tab === 'history') ghAnswers();                          // v2.83
     window.scrollTo({ top: 0 });
   }
 
@@ -6243,7 +6260,7 @@
     renderRules();
     Promise.all([dbReady, ownReady, frontLoad()]).then(() => { renderRules(); renderAllergens(); renderTaught(); renderFavs(); renderHistory(); renderPack(); renderToCheckRow(); renderGh(); });
     // v2.44: the pack updates and the GitHub backup run by themselves (a few seconds after the start, when back online, when you come back to the app)
-    const autoJobs = () => { packAuto(); ghMaybe(); };
+    const autoJobs = () => { packAuto(); ghMaybe(); ghAnswers(); };   // v2.83: + Claude's answers
     setTimeout(autoJobs, 4000);
     window.addEventListener('online', () => setTimeout(autoJobs, 1500));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoJobs, 1500); });
@@ -6506,7 +6523,7 @@
   // phone unless you share the file.
   const CLAUDE_BATCH_NOTE =
     'NOTE FOR CLAUDE: This file comes from the Label Check app: {n} products. {a} are label photos the app read; {b} are other new scans ("scan": true, no photos). For each product the JSON below has "code", "name", "kind", the list the app used ("text"), its rows ("group" "unknown" = the app did not know the name) and its verdict. Photo reads also have the label photos ("photos", base64 JPEG; some have none); scans have "from" (where the list came from).\n' +
-    'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits; reply only for scans with a problem.\n' +
+    'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits; reply only for scans with a problem. A scan with "changed": true was checked by Claude before ("checked" = that list) and the database list ("text") changed since: always reply for it with the correct list now.\n' +
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
     '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"}]}\n' +
     'If you cannot read a list, use "ingredients": null and say why in "note". Keep every "code" exactly as given.\n\n';
@@ -6516,6 +6533,37 @@
     .sort((x, y) => (y.fetchedAt || 0) - (x.fetchedAt || 0));
   // v2.80 (user 3 Dec: "analyze all products, sometimes there are small things the app doesn't find"): every product you
   // scanned since the last file goes too, without photos. Not again after it was sent; not our list; not one Claude checked.
+  // v2.83 (user 4 Dec: "a repeated product that you checked will show the result that you fixed" + "Recipe-change alert"):
+  // a list Claude fixed stays; once a month the app looks at the database list again. When it is not the list Claude saw,
+  // the result says so and the product goes to Claude with the next file ("changed": true). Letters and digits only, so a
+  // new comma or space is no change.
+  const WATCH_DAYS = 30;
+  const listKey = x => String(x || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const dbSource = p => !!p && (p.source === 'off' || p.source === 'obf');
+  const changedLists = () => Object.values(state.products).filter(p => p && p.claude && p.claude.changed && !p.claude.changed.sent);
+  let watchBusy = false;
+  async function claudeWatch(p) {
+    if (!p || !p.claude || !dbSource(p) || !isBarcode(p.code) || watchBusy || navigator.onLine === false) return;
+    const c = p.claude;
+    if (c.changed || Date.now() - (c.seen || c.at || 0) < WATCH_DAYS * 864e5) return;
+    watchBusy = true;
+    let q = null;
+    try { q = await fetchProduct(p.code); } catch (e) { q = undefined; }
+    watchBusy = false;
+    const cur = state.products[p.code];
+    if (q === undefined || !cur || !cur.claude) return;                 // offline or gone: next time
+    cur.claude.seen = Date.now();
+    if (q && q.ingredientsText) {
+      const k = listKey(q.ingredientsText);
+      if (!cur.claude.base) cur.claude.base = k;                        // fixed before v2.83: today's database list is the start
+      else if (k !== cur.claude.base) cur.claude.changed = { at: Date.now(), text: q.ingredientsText.slice(0, 4000) };
+    }
+    saveProduct(cur);
+    if (cur.claude.changed) {
+      if (state.current && state.current.p && state.current.p.code === cur.code && !$('result').hidden) renderResult(cur);
+      renderHistory(); renderToCheckRow();
+    }
+  }
   function newScans() {
     // v2.81 (user 3 Dec: "go back in my history and also fix my bad labels"): the first file after v2.81 has the whole History
     // (what was not sent before); then only scans since the last file
@@ -6631,7 +6679,7 @@
     if (wait) $('toCheckSub').textContent = sub;
     const h = $('histCheckRow');
     if (h) {
-      const ns = newScans().length;   // v2.80: History also shows the new scans that go with the next file
+      const ns = newScans().length + changedLists().length;   // v2.80: History also shows the new scans that go with the next file (v2.83: + changed lists)
       h.hidden = !all.length && !ns;
       $('histCheckSub').textContent = [all.length ? sub : '', ns ? tn('chk.scans', ns) : ''].filter(Boolean).join(' · ');
     }
@@ -6643,7 +6691,7 @@
     renderCheck();
   }
   async function renderCheck() {
-    const list = toCheck(), waiting = list.filter(p => !p.sent), scans = newScans();
+    const list = toCheck(), waiting = list.filter(p => !p.sent), scans = newScans().concat(changedLists());   // v2.83
     const nSent = list.length - waiting.length;
     $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: waiting.length, m: nSent }) : list.length) + ')';
     $('chkEmpty').hidden = list.length > 0 || scans.length > 0;
@@ -6668,7 +6716,7 @@
     renderToCheckRow();
   }
   async function sendCheck() {
-    const all = toCheck(), scans = newScans(), list = all.some(p => !p.sent) || scans.length ? all.filter(p => !p.sent) : all;
+    const all = toCheck(), scans = newScans().concat(changedLists()), list = all.some(p => !p.sent) || scans.length ? all.filter(p => !p.sent) : all;   // v2.83
     if (!list.length && !scans.length) return;
     const btn = $('chkSend'); btn.disabled = true;
     try {
@@ -6679,6 +6727,12 @@
           rows: a.rows.map(r => ({ text: r.text || '', group: r.group })), photos: await getPhotos(p.code) });
       }
       for (const p of scans) {
+        if (p.claude && p.claude.changed) {   // v2.83: the database list changed since Claude's check
+          const q = Object.assign({}, p, { ingredientsText: p.claude.changed.text, texts: [p.claude.changed.text], claude: null }), a = analyze(q);
+          products.push({ code: p.code, name: p.name || '', brand: p.brand || '', kind: p.kind, scan: true, changed: true, from: p.source || '',
+            checked: p.ingredientsText || '', verdict: a.verdict, text: p.claude.changed.text, rows: a.rows.map(r => ({ text: r.text || r.label || '', group: r.group })) });
+          continue;
+        }
         const a = analyze(p);
         products.push({ code: p.code, name: p.name || '', brand: p.brand || '', kind: p.kind, scan: true,
           from: p.source === 'label' ? (p.read && p.read.typed ? 'typed' : 'photo ✓') : (p.source || ''), verdict: a.verdict, text: p.ingredientsText || '',
@@ -6701,6 +6755,7 @@
       }
       const now = Date.now();
       for (const p of list) { p.sent = now; saveProduct(p); }
+      for (const p of scans) if (p.claude && p.claude.changed) { p.claude.changed.sent = now; saveProduct(p); }   // v2.83
       store.set('chkDone', store.get('chkDone', []).concat(list.concat(scans).map(p => p.code)).slice(-3000));   // v2.80: sent once
       store.set('chkSent', now);
       store.set('chkHist81', true);
@@ -6715,9 +6770,10 @@
     if (!o || o.labelCheckAnswer !== 1 || !Array.isArray(o.products)) return null;
     return o.products.filter(x => x && typeof x.code === 'string').slice(0, 500);
   }
-  function importAnswer(raw) {
+  // v2.83: auto = from the "answers" folder of your private GitHub backup (no toast here; the caller says it)
+  function importAnswer(raw, auto) {
     const items = parseAnswer(raw);
-    if (!items) { toast(t('chk.bad')); return false; }
+    if (!items) { if (!auto) toast(t('chk.bad')); return false; }
     let n = 0, skip = 0;
     const done = [];
     for (const x of items) {
@@ -6730,21 +6786,51 @@
         continue;
       }
       const en = typeof x.en === 'string' ? x.en.trim().slice(0, 4000) : '';
+      // v2.83: the database list Claude saw, to see later if it changes (a changed list Claude checks again: the new one)
+      const base = p.claude && p.claude.changed ? listKey(p.claude.changed.text) : p.claude && p.claude.base ? p.claude.base : dbSource(p) ? listKey(p.ingredientsText) : '';
       p.ingredientsText = ingr;
       p.texts = [ingr].concat(en ? ['EN: ' + en] : []);
       if (typeof x.name === 'string' && x.name.trim() && (!p.name || p.nameFrom === 'photo')) { p.name = x.name.trim().slice(0, 120); delete p.nameFrom; }
       if (KINDS.includes(x.kind) && !p.kindSet) p.kind = x.kind;
-      p.claude = { at: Date.now(), note };
+      p.claude = Object.assign({ at: Date.now(), note, seen: Date.now() }, base ? { base } : {});
       ['sent', 'claudeNote', 'readAdded', 'readDropped', 'readKept', 'readLeft', 'readFixed'].forEach(k => { delete p[k]; });
       saveProduct(p);
       n++; done.push(p.code);
     }
     dropPhotos(done);
     if (n) store.set('chkLast', { at: Date.now(), n });
-    toast(tn('chk.imported', n) + (skip ? ' ' + tn('chk.skipped', skip) : ''));
+    if (!auto) toast(tn('chk.imported', n) + (skip ? ' ' + tn('chk.skipped', skip) : ''));
     renderCheck();
     renderHistory();
-    return true;
+    return auto ? n : true;
+  }
+  // v2.83 (user 4 Dec, "Answers arrive by themselves"): Claude puts each answer file in the folder "answers" of your private
+  // GitHub backup repo; the app imports every file it has not imported before (by its sha), at the start, when you come back
+  // to the app and on History (at most every 10 minutes). Files stay in the repo (nothing is deleted).
+  const ANS_DIR = 'answers';
+  let ansAt = 0, ansBusy = false;
+  async function ghAnswers(force) {
+    const g = ghCfg();
+    if (!g || ansBusy || navigator.onLine === false || (!force && Date.now() - ansAt < 10 * 60e3)) return 0;
+    ansBusy = true; ansAt = Date.now();
+    let n = 0;
+    try {
+      const r = await ghFetch(g, '/contents/' + ANS_DIR);
+      if (!r.ok) return 0;                                              // 404 = no folder yet
+      const list = await r.json(), done = new Set(store.get('ansDone', []));
+      const todo = (Array.isArray(list) ? list : []).filter(f => f && f.type === 'file' && /\.json$/i.test(f.name) && f.sha && !done.has(f.sha))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      for (const f of todo) {
+        const rr = await ghFetch(g, '/contents/' + ANS_DIR + '/' + encodeURIComponent(f.name), { raw: true });
+        if (!rr.ok) continue;
+        const got = importAnswer(await rr.text(), true);
+        done.add(f.sha); store.set('ansDone', [...done].slice(-300));
+        if (got) n += got;
+      }
+      if (n) toast(tn('chk.auto', n));
+    } catch (e) { /* next time */ }
+    finally { ansBusy = false; }
+    return n;
   }
 
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
@@ -6818,7 +6904,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, importAnswer: raw => importAnswer(raw), toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

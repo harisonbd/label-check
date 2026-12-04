@@ -459,6 +459,18 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(["Cat's Claw (Uncaria tomentosa) bark", 'Katzenkralle', 'котешки нокът'].every(x => LCDB.knownFood(x)), "Cat's Claw is a known name (NOW supplement, 3 Dec)");
   }
 
+  console.log('\n32 v2.83: gaps in products Claude checked (4 Dec): every name known');
+  {
+    const known = ['Erdbeerblätter*', 'Rum', 'POMODORI CILIEGINO', 'Pomodori datterini interi non pelati', 'Natürliche Zitronen- und Limettenaromen',
+      'Natürliches Orangen-Aroma mit anderen natürlichen Aromen', 'Zitronenaromen'];
+    for (const x of known) ok(LCDB.knownFood(x), x + ' is known');
+    ok(!LCDB.knownFood('Salz- und Pfefferstreuer') && !LCDB.knownFood('Guaranaextrakt'), 'not every "X- und Y" or "…extrakt" is known');
+    const f = LCDB.checkFood('Rapsöl, Antioxidationsmittel: tocopherolhaltige Extrakte', 'de');
+    ok(f.additives.some(a => a.e === 'E306'), 'tocopherolhaltige Extrakte = E306');
+    ok(LCDB.splitIngredients('Duftstoffe, Allergene: Menthol. SODIUM C14-16 OLEFIN SULFONATE').join('|') === 'Duftstoffe|Menthol|SODIUM C14-16 OLEFIN SULFONATE',
+      '"Allergene: Menthol. SODIUM …" = Menthol + the next name');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

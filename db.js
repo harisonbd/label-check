@@ -80,6 +80,7 @@
   // in FR IT ES NL PL HR PT SR MK (tools/build_db.py); only names that the Open Food Facts lists do not have are left here.
   const EXTRA_ADDITIVE_NAMES = {
     e464: { bg: ['хипромелоза'] }, e551: { bg: ['силиконов диоксид', 'силициев двуокис'] },
+    e306: { de: ['tocopherolhaltige extrakte', 'tocopherolhaltiger extrakt'] },   // v2.83 (HOLIE'S: without "stark")
     e160c: { de: ['paprikaextrakt', 'paprika-extrakt'] }, e326: { de: ['kaliumlactat'] },
     e331: { de: ['natriumcitrat'], bg: ['натриев цитрат'] }, e341: { de: ['calciumphosphat', 'calciumorthophosphat'] },
     e343: { de: ['magnesiumorthophosphat'] },
@@ -297,6 +298,10 @@
   // Is this label name a plain food ingredient the app knows ("Weizenmehl (45 %)", "Манитол")?
   function knownFood(seg) {
     if (!FOODNAMES) return false;
+    // v2.83 (Sprite): "Zitronen- und Limettenaromen" = Zitronenaromen + Limettenaromen: both known -> known
+    const sh = String(seg || '').match(/^(.*?)(\p{L}{3,})-\s+(?:und|oder|and|or|и|или|e|et|y)\s+(\p{L}{4,})(.*)$/u);
+    if (sh && knownFood(sh[1] + sh[3] + sh[4]))
+      for (let i = 1; i <= sh[3].length - 4; i++) if (knownFood(sh[1] + sh[2] + sh[3].slice(i) + sh[4])) return true;
     const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
     if (VIT_CODE.test(base)) return true;   // v2.73: "Vitamin C, B6, B12" -> "B6" alone is a vitamin
     return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg));
@@ -323,13 +328,17 @@
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
   // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
   const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|brown|golden|black|white|dried|fresh|natural|organic|ground|roasted|smoked|whole|rozpustn[aey]|susen[aey]|instantn[aiey]) )+/;
-  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|brown|black|white|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
+  const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|brown|black|white|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft)|interi non pelati|non pelati|interi|pelati|mit anderen naturlichen aromen|with other natural flavou?rings?|с други натурални аромати)$/;   // v2.83: + Datterini, Spezi
   const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
     'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
+  // v2.83 (gaps in products Claude checked): plural "…aromen" = "…aroma" (Zitronenaromen); a known name after each step of
+  // taking words off (Natürliches Orangen-Aroma mit anderen natürlichen Aromen: only the head word was known with "natürliches").
+  const aromaOne = x => x.replace(/aromen$/, 'aroma');
   function knownCore(base) {
+    if (/aromen$/.test(base) && FOODNAMES.has(aromaOne(base))) return true;
+    const hit = x => x !== base && x.length >= 4 && (FOODNAMES.has(x) || FOODNAMES.has(aromaOne(x)));
     let b = base, prev;
-    do { prev = b; b = b.replace(WRAP_HEAD, '').replace(WRAP_TAIL, ''); } while (b !== prev && b);
-    if (b !== base && b.length >= 4 && FOODNAMES.has(b)) return true;
+    do { prev = b; for (const rx of [WRAP_TAIL, WRAP_HEAD]) { b = b.replace(rx, ''); if (hit(b)) return true; } } while (b !== prev && b);
     if (!/^[a-z]{9,}$/.test(b)) return false;
     for (const w of new Set([b, b.replace(/(?:en|e|n|s)$/, '')])) for (let i = 3; i <= w.length - 6; i++) {
       const tail = w.slice(i);
@@ -339,7 +348,8 @@
   }
   // v2.35: common food words shorter than 4 letters (the names file has none): salt, honey, yeast, onion, soy, oil, tea, egg …
   const SHORT_FOOD = ['сол', 'мед', 'мая', 'лук', 'соя', 'чай', 'öl', 'ei', 'tee', 'oil', 'tea', 'egg', 'soy', 'rye', 'apă', 'ouă', 'unt', 'ou', 'soľ', 'med', 'čaj', 'sůl', 'sol', 'só',
-    'eau', 'sel', 'sal', 'ail', 'riz'];   // v2.66: water, salt, garlic, rice (French, Spanish)
+    'eau', 'sel', 'sal', 'ail', 'riz',   // v2.66: water, salt, garlic, rice (French, Spanish)
+    'rum', 'ром'];   // v2.83 (Ritter Sport Rum Trauben Nuss)
   let SHORT_FOOD_N = new Set();
 
   // ---------- label splitting
@@ -387,6 +397,7 @@
   // - a stray apostrophe at a name's end: "Kakaomasse'," -> "Kakaomasse,"
   function unMarks(text) {
     return String(text || '')
+      .replace(/(^|[,;]\s*)(?:allergene|allergens?|алергени)\s*:\s*([^.,;:]{3,60})\.\s+(?=\p{Lu}{2})/giu, '$1$2, ')   // v2.83 (Denkmit WC)
       .replace(/(^|[^\p{L}\p{N}_])_+(?=\p{L})/gu, '$1').replace(/(?<=[\p{L}\p{N})\]%])_+(?![\p{L}\p{N}])/gu, '')
       .replace(/(\p{L}{3,})(\*+)\s+(?=\p{Lu}\p{Ll}+(?:[ -]\p{L}+){0,2}\2(?!\*))/gu, '$1$2, ')   // the same mark on both (not "Citronellol** Geraniol***": the cosmetic check splits those)
       .replace(/(\p{L}{3,})['’]+\s+(?=\p{Lu}\p{Ll}+(?:[ -]\p{L}+){0,2}\*)/gu, '$1*, ')

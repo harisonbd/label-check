@@ -1642,3 +1642,16 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 #profile .prof-h .ph-note { display: block; margin-top: 1px; font-size: 0.82rem; font-weight: 500; color: var(--muted); }
 /* P4: the cards at the bottom under one heading */
 .set-head { margin: 26px 2px 8px; font-size: 1.02rem; }
+
+/* ---------- v2.83 (user 4 Dec, mockup "history A · result A"): Claude's check ---------- */
+/* History: "✓ Claude" at the end of the grey line (blue = not a result colour); "⚠ list changed" in orange */
+/* one line: the brand / found names get "…", the mark at the end stays whole (mockup: "long lines get cut with … sooner") */
+.hrow .open .sub { display: flex; min-width: 0; white-space: nowrap; }
+.hrow .open .sub .st { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hrow .sub .ctag { flex: none; color: var(--accent); font-weight: 600; white-space: pre; }
+.hrow .sub .ctag svg { width: 1em; height: 1em; vertical-align: -2px; margin-right: 2px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.hrow .sub .ctag.chg { color: var(--orange-ink); }
+.hrow .sub .ctag.chg svg { stroke-width: 2.4; }
+/* Result: one orange line under "Checked by Claude · 3 Dec · Open Food Facts" */
+.qsrc .qchg { margin: 6px 4px 0; text-align: center; color: var(--orange-ink); font-size: 0.85rem; font-weight: 600; }
+.qsrc .qchg svg { width: 1em; height: 1em; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

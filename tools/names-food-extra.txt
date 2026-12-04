@@ -5,6 +5,7 @@
 # v2.68: L-theanine and common amino acids (EN / DE / IT / BG).
 # v2.72: vitamin and mineral names and their forms (EN / DE / BG), from the 30,000-product check of "not recognised" names.
 # v2.82: Cat's Claw (NOW supplement, user 3 Dec): the herb's names in EN / DE / BG / Latin.
+# v2.83: names missing in products Claude checked (Magenfreund, Ritter Sport, Vitale tomatoes).
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -119,6 +120,7 @@ datteln getrocknet
 dattelpaste
 dattelpulver
 dattelsirup
+datterini
 dehydrated garlic
 dehydrated onions
 dehydrated potatoes
@@ -142,6 +144,8 @@ eisenfumarat
 eisenpyrophosphat
 erbsenproteinpulver
 erbsenschrot
+erdbeerblatt
+erdbeerblatter
 erdbeeren gefriergetrocknet
 erdbeermark
 ergocalciferol
@@ -495,6 +499,11 @@ phyllochinon
 phylloquinone
 physalis
 poivrons rouges
+pomodori ciliegino
+pomodori datterini
+pomodorini
+pomodoro ciliegino
+pomodoro datterino
 potassium
 potato powder
 provitamin a
@@ -542,6 +551,7 @@ rote gemusepaprika
 rote kidney bohnen
 rote kidneybohnen
 roter gemusepaprika
+rum
 salat gemusemischung
 salatmischung
 salbeiextrakt
@@ -577,6 +587,8 @@ spirulina extrakt
 stark entolter kakao
 starterkultur
 steinsalz unjodiert
+strawberry leaf
+strawberry leaves
 suc de mere
 sugars
 suiker
@@ -760,6 +772,7 @@ zwiebelwurfel
 разтопен шоколад
 ретинил ацетат
 ретинол
+ром
 сахар
 селен
 соль
@@ -779,4 +792,5 @@ zwiebelwurfel
 цукор
 чесън на прах
 чубрица
+ягодови листа
 яичен меланж
