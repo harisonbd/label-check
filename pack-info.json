@@ -1,0 +1,111 @@
+{
+ "v": 1,
+ "date": "2026-12-04",
+ "source": "Open Food Facts and Open Beauty Facts, Open Database License (ODbL) 1.0",
+ "parts": {
+  "main": {
+   "file": "pack-main.ndjson.gz",
+   "bytes": 5381486,
+   "n": 93386,
+   "ni": 27617,
+   "nn": 51620,
+   "cosmetic": 542
+  },
+  "de": {
+   "file": "pack-de.ndjson.gz",
+   "bytes": 14841145,
+   "n": 130557,
+   "ni": 130557,
+   "nn": 113399,
+   "cosmetic": 2609
+  },
+  "hu": {
+   "file": "pack-hu.ndjson.gz",
+   "bytes": 558716,
+   "n": 3281,
+   "ni": 3281,
+   "nn": 2732,
+   "cosmetic": 22
+  },
+  "cz": {
+   "file": "pack-cz.ndjson.gz",
+   "bytes": 818429,
+   "n": 5915,
+   "ni": 5915,
+   "nn": 5312,
+   "cosmetic": 28
+  },
+  "hr": {
+   "file": "pack-hr.ndjson.gz",
+   "bytes": 368453,
+   "n": 3070,
+   "ni": 3070,
+   "nn": 2437,
+   "cosmetic": 9
+  },
+  "it": {
+   "file": "pack-it.ndjson.gz",
+   "bytes": 4549427,
+   "n": 39167,
+   "ni": 39167,
+   "nn": 35838,
+   "cosmetic": 338
+  },
+  "si": {
+   "file": "pack-si.ndjson.gz",
+   "bytes": 183532,
+   "n": 1086,
+   "ni": 1086,
+   "nn": 975,
+   "cosmetic": 3
+  },
+  "rs": {
+   "file": "pack-rs.ndjson.gz",
+   "bytes": 252139,
+   "n": 1533,
+   "ni": 1533,
+   "nn": 1294,
+   "cosmetic": 12
+  },
+  "gr": {
+   "file": "pack-gr.ndjson.gz",
+   "bytes": 631891,
+   "n": 3290,
+   "ni": 3290,
+   "nn": 2862,
+   "cosmetic": 47
+  },
+  "pl": {
+   "file": "pack-pl.ndjson.gz",
+   "bytes": 1249617,
+   "n": 11878,
+   "ni": 11878,
+   "nn": 10733,
+   "cosmetic": 68
+  },
+  "ch": {
+   "file": "pack-ch.ndjson.gz",
+   "bytes": 4226572,
+   "n": 35008,
+   "ni": 35008,
+   "nn": 31939,
+   "cosmetic": 236
+  },
+  "tr": {
+   "file": "pack-tr.ndjson.gz",
+   "bytes": 473910,
+   "n": 3596,
+   "ni": 3596,
+   "nn": 2394,
+   "cosmetic": 455
+  },
+  "us": {
+   "file": "pack-us.ndjson.gz",
+   "bytes": 572422,
+   "n": 4720,
+   "ni": 4720,
+   "nn": 3710,
+   "cosmetic": 5
+  }
+ }
+}
