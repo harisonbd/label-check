@@ -1623,3 +1623,22 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .startcards .scard, .startcards .scard.primary, #scanner.fit .startcards .scard { align-items: center; justify-content: center; text-align: center; padding: 10px; gap: 8px; }
 .startcards .scard svg, .startcards .scard.primary svg, #scanner.fit .startcards .scard svg, #scanner.fit .startcards .scard.primary svg { width: 48px; height: 48px; flex: none; }
 .startcards .scard strong, .startcards .scard.primary strong { font-size: var(--tile-fs, 24px); line-height: 1.15; }
+
+/* ---------- v2.82 (user 3 Dec, clarity mockup: R3, H1, H3, H4, P1–P4) ---------- */
+/* R3: where the list came from is a small grey line, not a big chip (a detail, not a result) */
+.qsrc { margin: 4px 0 0; }
+.qsrc .qsrc-chip, .qsrc .qsrc-chip.db { display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 0.85rem; font-weight: 500; }
+.qsrc .qsrc-chip svg { display: none; }
+.qsrc .qsrc-chip small { font-size: inherit; }
+/* H1: "Edit" next to the title shows the ✕ marks and "Clear history" */
+.histhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.histhead .linkbtn { font-size: 1rem; font-weight: 600; color: var(--accent); text-decoration: none; min-height: 44px; padding: 0 2px; }
+#tab-history:not(.editing) :is(#historyList, #favList) .iconbtn, #tab-history:not(.editing) #clearHistory { display: none !important; }
+/* H3: "Today", "Yesterday" … as small headings in the list */
+#historyList > li.hday { display: block; min-height: 0; padding: 12px 16px 4px; border-bottom: 0; font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+/* P2: plain headings with one short line what they do */
+#profile .prof-h { margin: 20px 0 8px; font-size: 1.02rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+#profile .prof-h .ph-n { font-weight: 600; color: var(--muted); }
+#profile .prof-h .ph-note { display: block; margin-top: 1px; font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+/* P4: the cards at the bottom under one heading */
+.set-head { margin: 26px 2px 8px; font-size: 1.02rem; }

@@ -4,6 +4,7 @@
 # tools/build_names.py adds them to the taxonomy names.
 # v2.68: L-theanine and common amino acids (EN / DE / IT / BG).
 # v2.72: vitamin and mineral names and their forms (EN / DE / BG), from the 30,000-product check of "not recognised" names.
+# v2.82: Cat's Claw (NOW supplement, user 3 Dec): the herb's names in EN / DE / BG / Latin.
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -76,6 +77,9 @@ caramelized sugar syrup
 carnitin
 carnitine
 carrots
+cat s claw
+cat s claw bark
+cats claw
 cesnak
 champignonextrakt
 champignonsaftkonzentrat
@@ -327,6 +331,9 @@ kartoffel starke
 kartoffelgranulat
 kartoffelpulver
 kartoffelpureepulver
+katzenkralle
+katzenkrallen rinde
+katzenkrallenrinde
 kichererbsen gegart
 kichererbsenschrot
 kirschsaftkonzentrat
@@ -619,6 +626,8 @@ trockenglukose
 trockenglukosesirup
 ubiquinol
 ubiquinone
+uncaria tomentosa
+uncaria tomentosa bark
 unraffinierter rohrzucker
 usturoi granulat
 usturoi pudra
@@ -722,6 +731,7 @@ zwiebelwurfel
 калции
 карнитин
 коензим q10
+котешки нокът
 креатин монохидрат
 л аргинин
 л валин

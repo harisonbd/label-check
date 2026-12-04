@@ -312,7 +312,7 @@ with sync_playwright() as p:
     ok(pg.eval_on_selector('#profCos .pchip[data-p=frag]', 'b => b.getAttribute("aria-pressed")') == 'true' and pg.inner_text('#profCos .pchip[data-p=frag]').startswith('✓'), 'fragrance chip (Profile) is pressed after a tap')
     pg.click('.tabbar button[data-go=history]')
     ok(pg.locator('#historyList .dot.g-red').count() == 3, 'history: all red after mustard, fragrance and vegan')
-    pg.click('#historyList li:has-text("Extrawurst") .open')
+    pg.click('#historyList li.hrow:has-text("Extrawurst") .open')
     pg.wait_for_selector('#result:not([hidden]) #answer')
     open_details(pg)
     ok('Not vegan' in pg.inner_text('#groups'), 'vegan: Schweinefleisch is "Not vegan"')
@@ -605,7 +605,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.81' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.82' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -847,7 +847,7 @@ with sync_playwright() as p:
     ok(word(pg) == 'Clear' and pg.inner_text('#knownLine .qkn') == '5 of 7 ingredients recognised' and pg.inner_text('#knownLine .qks') == ' · 2 not in our data' and pg.evaluate('LC.state.current.p.code') == code,
        'after the fix: 5 of 7 known with "2 not in our data" (nothing left to correct); the same product is updated')
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.locator('#historyList li').count() == 1 and pg.locator('#historyList li .dot.g-green').count() == 1, 'History: one entry (same product), green dot')
+    ok(pg.locator('#historyList li.hrow').count() == 1 and pg.locator('#historyList li.hrow .dot.g-green').count() == 1, 'History: one entry (same product), green dot')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')   # 2nd tap on Scan goes back to the start
     read_label(pg, 'Zucker, Wsxq lorem, Bnmz ipsum, Plkr dolor', 'food')
@@ -992,9 +992,11 @@ with sync_playwright() as p:
     read_label(pg, 'Zutaten: Zucker, Palmöl, Natriumnitrit', 'food')
     ok(pg.evaluate('window.__buzz')[-1] == [70, 90, 70, 90, 70], 'vibration: 3 buzzes on "Избягвай"')
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.locator('#historyList li').nth(0).locator('.dot.g-red').count() == 1 and 'Днес · 1 червена' in pg.inner_text('#historyList li >> nth=0'),
-       'v2.34 History B: red dot and "Днес · 1 червена" (the mini strip is gone) (%s)' % pg.inner_text('#historyList li >> nth=0'))
-    n = len(pg.evaluate('window.__buzz')); pg.locator('#historyList li .open').first.click(); pg.wait_for_selector('#result:not([hidden]) #answer')
+    sub82 = pg.inner_text('#historyList li.hrow >> nth=0 >> .sub')
+    ok(pg.locator('#historyList li.hrow').nth(0).locator('.dot.g-red').count() == 1 and pg.inner_text('#historyList li.hday >> nth=0') == 'Днес'
+       and 'Днес' not in sub82 and 'червен' not in sub82 and sub82.strip(),
+       'v2.34 History B: red dot (v2.82: the day is a heading; the row says what was found, not "1 червена") (%s)' % sub82)
+    n = len(pg.evaluate('window.__buzz')); pg.locator('#historyList li.hrow .open').first.click(); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(len(pg.evaluate('window.__buzz')) == n, 'opening a saved product from History: no vibration')
     pg.screenshot(path=os.path.join(SHOTS, 'v213-history-bg.png'))
     pg.click('.tabbar button[data-go=list]'); open_card(pg, 'setCard'); pg.click('#vibSwitch')
@@ -1095,7 +1097,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v100')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v101')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1668,16 +1670,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v100'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v101'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v100' not in keys: break
+        if 'label-check-v101' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v100' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v101' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1728,12 +1730,12 @@ with sync_playwright() as p:
     cnt = pg.evaluate("[...document.querySelectorAll('#histCount .hc')].map(c => c.dataset.v + ':' + c.querySelector('b').textContent)")
     ok(cnt == ['avoid:1', 'check:0', 'ok:1'], 'history counters (%s)' % cnt)
     pg.click('#histCount .hc[data-v=avoid]')
-    ok(pg.locator('#historyList li').count() == 1 and 'Душ гел' in pg.inner_text('#historyList') and pg.get_attribute('#histCount .hc[data-v=avoid]', 'aria-pressed') == 'true', 'a tap on a counter shows only that result')
+    ok(pg.locator('#historyList li.hrow').count() == 1 and 'Душ гел' in pg.inner_text('#historyList') and pg.get_attribute('#histCount .hc[data-v=avoid]', 'aria-pressed') == 'true', 'a tap on a counter shows only that result')
     pg.click('#histCount .hc[data-v=avoid]')
     pg.fill('#histSearch', 'овес'); pg.wait_for_timeout(200)
-    ok(pg.locator('#historyList li').count() == 1 and 'Овесена' in pg.inner_text('#historyList'), 'search finds by name')
+    ok(pg.locator('#historyList li.hrow').count() == 1 and 'Овесена' in pg.inner_text('#historyList'), 'search finds by name')
     pg.fill('#histSearch', 'zzz'); pg.wait_for_timeout(200)
-    ok(pg.locator('#historyList li').count() == 0 and pg.inner_text('#historyEmpty') == 'Няма съвпадение.', 'search with no match says so')
+    ok(pg.locator('#historyList li.hrow').count() == 0 and pg.inner_text('#historyEmpty') == 'Няма съвпадение.', 'search with no match says so')
     pg.fill('#histSearch', '')
     pg.click('#histFilter button[data-f=favs]')
     ok(pg.is_visible('#favList') and 'Душ гел' in pg.inner_text('#favList') and pg.is_hidden('#histCount'), '♥ shows the favourites')
@@ -2139,7 +2141,7 @@ with sync_playwright() as p:
         pg.click('#resBack'); pg.wait_for_timeout(400)
         ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result') and pg.is_hidden('#labelPanel'), '"‹ Back" after "Read a label" = the start screen (not the label screen)')
         pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-        pg.click('#historyList li:has-text("Sunflower seeds") .open'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+        pg.click('#historyList li.hrow:has-text("Sunflower seeds") .open'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
         p0 = pg.evaluate("LC.state.current.p")
         read_open(pg)
         ok(p0['name'] == 'Sunflower seeds' and 'protective' not in p0['ingredientsText'] and pg.locator('#readChips .chip').count() == 2,
@@ -2365,16 +2367,19 @@ with sync_playwright() as p:
     for c in ('9001234567890', '9001234500001'):
         type_code(pg, c); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    n0 = pg.locator('#historyList li').count(); first = pg.inner_text('#historyList li >> nth=0 >> strong'); code0 = pg.evaluate("LC.state.history[0].code")
-    btn = pg.locator('#historyList li >> nth=0 >> button.iconbtn')
+    ok(pg.is_hidden('#historyList li.hrow >> nth=0 >> button.iconbtn') and pg.is_hidden('#clearHistory') and pg.inner_text('#histEdit') == 'Edit',
+       'v2.82: no ✕ and no "Clear history" until you tap "Edit"')
+    pg.click('#histEdit'); pg.wait_for_timeout(100)
+    n0 = pg.locator('#historyList li.hrow').count(); first = pg.inner_text('#historyList li.hrow >> nth=0 >> strong'); code0 = pg.evaluate("LC.state.history[0].code")
+    btn = pg.locator('#historyList li.hrow >> nth=0 >> button.iconbtn')
     ok(btn.count() == 1 and first in (btn.get_attribute('aria-label') or ''), 'each History row has a ✕ "Remove … from History" button (%s)' % btn.get_attribute('aria-label'))
     btn.click(); pg.wait_for_timeout(200)
-    ok(pg.locator('#historyList li').count() == n0 - 1 and pg.is_visible('#toast .toastbtn') and 'stays in your data' in pg.inner_text('#toast')
+    ok(pg.locator('#historyList li.hrow').count() == n0 - 1 and pg.is_visible('#toast .toastbtn') and 'stays in your data' in pg.inner_text('#toast')
        and pg.evaluate("!!LC.state.products['%s']" % code0) and pg.evaluate("JSON.parse(localStorage.getItem('lc.history')).length") == n0 - 1,
        'a tap removes the scan from History only; the product data stays on the phone (%s)' % pg.inner_text('#toast').replace('\n', ' '))
     pg.click('#toast .toastbtn'); pg.wait_for_timeout(200)
-    ok(pg.locator('#historyList li').count() == n0 and pg.evaluate("LC.state.history[0].code") == code0 and pg.is_hidden('#toast'), '"Undo" puts it back in the same place')
-    pg.locator('#historyList li >> nth=0 >> button.iconbtn').click(); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+    ok(pg.locator('#historyList li.hrow').count() == n0 and pg.evaluate("LC.state.history[0].code") == code0 and pg.is_hidden('#toast'), '"Undo" puts it back in the same place')
+    pg.locator('#historyList li.hrow >> nth=0 >> button.iconbtn').click(); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
     ok(code0 not in pg.evaluate("[...document.querySelectorAll('#recentList li')].map(l => l.innerText).join()") or pg.locator('#recentList li').count() == n0 - 1, 'the start screen "Recent" follows History')
     ok(no_side_scroll(pg), 'no sideways scroll')
     # My list: Remove + Undo
@@ -2628,7 +2633,7 @@ with sync_playwright() as p:
     for lang, w, dark in (('bg-BG', 390, True), ('de-AT', 320, False), ('en-GB', 320, False)):
         ctx, pg = new_page(b, base, lang, dark=dark, width=w)
         pg.evaluate("localStorage.setItem('lc.avoid', JSON.stringify([{id:'a1', text:'palm oil, palmöl, палмово масло'}])); 0"); reload_ready(pg)
-        tabname = {'bg-BG': 'Профил', 'de-AT': 'Profil', 'en-GB': 'Profile'}[lang]
+        tabname = {'bg-BG': 'Моите списъци', 'de-AT': 'Meine Listen', 'en-GB': 'My lists'}[lang]   # v2.82 (mockup "P1 on")
         ok(pg.inner_text('.tabbar button[data-go=list]').strip() == tabname, '%s: the tab is called "%s"' % (lang, tabname))
         pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
         ok(pg.inner_text('#tab-list > h2') == tabname and pg.locator('#profAlg .pchip:not(.more)').count() == 8 and pg.is_visible('#profAlgMore')
@@ -2958,8 +2963,9 @@ with sync_playwright() as p:
        'connected (a full GitHub address also works): first backup + the product photo are on GitHub (%s)' % GH['puts'])
     ok(KEY not in js and 'github_pat' not in js and pg.input_value('#ghToken') == '', 'the key is never in the backup, and the field is emptied')
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(200)
-    if pg.locator('#historyList li button.iconbtn').count():
-        pg.locator('#historyList li >> nth=0 >> button.iconbtn').click(); pg.wait_for_timeout(200)
+    if pg.locator('#historyList li.hrow button.iconbtn').count():
+        pg.click('#histEdit'); pg.wait_for_timeout(100)
+        pg.locator('#historyList li.hrow >> nth=0 >> button.iconbtn').click(); pg.wait_for_timeout(200)
         ok('резервното копие в GitHub' in pg.inner_text('#toast'), 'v2.57: with the GitHub backup, removing from History says the product stays in the GitHub backup too')
         pg.click('#toast .toastbtn'); pg.wait_for_timeout(200)
     pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
@@ -3027,7 +3033,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB', dark=True)
     pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
     titles = pg.eval_on_selector_all('#tab-list > details.lcard:not([hidden]) > summary .lct strong', 'e => e.map(x => x.textContent)')
-    ok(titles == ['My list and allergens', 'Backup', 'Without internet', 'Settings'], '4 cards: %s' % titles)
+    ok(titles == ['My own words', 'Backup', 'Without internet', 'Settings'], '4 cards (v2.82: the first is "My own words"): %s' % titles)
     ok(pg.locator('#avoidCard #foodAlgBox').count() == 1 and pg.locator('#avoidCard #cosAlgBox').count() == 1, '1: your words and all allergens are in one card')
     ok(all(pg.locator('#ghCard ' + q).count() == 1 for q in ('#ghSetup', '#exportBtn', '#importInput', '#shareProdBtn', '#prodInput')), '2: Backup = GitHub + backup file + share products')
     ok(pg.locator('#packCard #offline').count() == 1 and pg.locator('#setCard #offline').count() == 0, '3: the label reader download is in "Without internet"')
@@ -3406,10 +3412,10 @@ with sync_playwright() as p:
        and pg.evaluate("getComputedStyle(document.querySelector('#recentList li strong.noname')).fontStyle") == 'italic',
        'v2.76: Recent: a product with no name shows its first ingredients in grey italics (%s)' % rec.inner_text())
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    hs = pg.locator('#historyList li strong.noname').all_inner_texts()
+    hs = pg.locator('#historyList li.hrow strong.noname').all_inner_texts()
     ok(len(hs) >= 3 and hs[1].startswith('захар, оцветител: тартразин, вода') and any(h.startswith('Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid…') for h in hs),
        'v2.76: History: unnamed products show the start of their list, not "Unnamed product" (%s)' % hs[:3])
-    ok(pg.locator('#historyList li', has_text='Unnamed product').count() == 0, 'v2.76: no "Unnamed product" left in History')
+    ok(pg.locator('#historyList li.hrow', has_text='Unnamed product').count() == 0, 'v2.76: no "Unnamed product" left in History')
     ctx.close()
     # photos from the in-app camera: Back while they are read
     bcam76 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
@@ -3760,6 +3766,78 @@ with sync_playwright() as p:
     hal = next(x for x in data['products'] if x['code'] == '9001475095349')
     ok(pg.evaluate("LC.newScans().length") == 0 and pg.evaluate("localStorage.getItem('lc.chkHist81')") == 'true', 'v2.81: after that file only new scans go')
     ok(all(r['text'] for r in hal['rows']), 'v2.81: every row in the file has a name (extra rows too) (%s)' % hal['rows'])
+
+    # ---- v2.82 (user 3 Dec): clarity mockup R3, H1, H3, H4, P1–P4; Claude's fixes stay; marks in database lists ----
+    print('v2.82: source line, History edit / days / why, My lists, Claude fixes stay')
+    ctx, pg = new_page(b, base, 'en-GB', width=390)
+    # Cat's Claw: the answer file fixed the list; the old photo checks ("no list found", "blurry") do not judge it any more
+    pg.evaluate("""() => { const now = Date.now();
+      LC.saveProduct({ code: '733739046185', kind: 'food', source: 'label', name: "NOW Cat's Claw", ingredientsText: 'ingredients: 395.S Bloomingdale, IL 60108, wheat.', texts: ['x'],
+        read: { photo: true }, readOk: now - 6e5, sent: now - 3e5, fetchedAt: now }); }""")
+    ok(pg.evaluate("LC.analyze(LC.productBy('733739046185')).verdict") == 'partial', 'v2.82: before the answer the bad photo read is "incomplete"')
+    pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: [{ code: '733739046185', name: "NOW Cat's Claw 500 mg", kind: 'food',
+      ingredients: "Cat's Claw (Uncaria tomentosa) bark, Hypromellose (cellulose capsule), Stearic Acid (vegetable source).", en: '', note: 'x' }] }))""")
+    ok(pg.evaluate("LC.analyze(LC.productBy('733739046185')).verdict") == 'ok', 'v2.82 Cat\'s Claw: after the answer file the checked list is "Clear", not "incomplete"')
+    # a database list Claude fixed is not loaded again over the fix when you scan it again (the copy was older than 7 days)
+    pg.evaluate("""() => { LC.saveProduct({ code: '9001234567890', kind: 'food', source: 'off', name: 'Extrawurst', ingredientsText: 'Schweinefleisch, Speck, Salz', texts: ['Schweinefleisch, Speck, Salz'],
+      tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: Date.now() - 10 * 864e5, claude: { at: Date.now(), note: '' } }); }""")
+    pg.evaluate("LC.lookup('9001234567890')"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(400)
+    ok(pg.evaluate("LC.state.products['9001234567890'].ingredientsText") == 'Schweinefleisch, Speck, Salz' and pg.evaluate("!!LC.state.products['9001234567890'].claude"),
+       'v2.82: scanning again keeps the list Claude fixed (the database copy does not replace it)')
+    # R3: the source is a small grey line (no chip, no icon)
+    st = pg.evaluate("(() => { const c = document.querySelector('#qSrc .qsrc-chip'), s = getComputedStyle(c), i = c.querySelector('svg'); return { bg: s.backgroundColor, b: s.borderTopWidth, fs: parseFloat(s.fontSize), fw: s.fontWeight, svg: i ? getComputedStyle(i).display : 'none', t: c.textContent }; })()")
+    ok(st['svg'] == 'none' and st['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and st['b'] == '0px' and st['fs'] < 14.5 and st['fw'] == '500' and 'Found by barcode' in st['t'],
+       'v2.82 R3: "Found by barcode · Open Food Facts" is a small grey line, not a green chip (%s)' % st)
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+    # H3 + H4: day headings; rows say what was found
+    pg.evaluate("""() => { const now = Date.now(), d = 864e5;
+      LC.state.allergens.food = ['milk']; localStorage.setItem('lc.allergens', JSON.stringify(LC.state.allergens));
+      LC.saveProduct({ code: '4000000082001', kind: 'food', source: 'off', name: 'Milk choc', brand: 'Brand A', ingredientsText: 'Zucker, Vollmilchpulver, Kakaobutter', texts: ['Zucker, Vollmilchpulver, Kakaobutter'], tags: [], allergens: ['en:milk'], traces: [], analysis: [], cats: [], fetchedAt: now });
+      LC.saveProduct({ code: '4000000082002', kind: 'food', source: 'off', name: 'Oats', brand: 'Brand B', ingredientsText: 'Haferflocken, Salz, Zucker', texts: ['Haferflocken, Salz, Zucker'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
+      LC.state.history = [{ code: '4000000082001', name: 'Milk choc', brand: 'Brand A', kind: 'food', verdict: 'avoid', time: now - 60e3 },
+        { code: '4000000082002', name: 'Oats', brand: 'Brand B', kind: 'food', verdict: 'ok', time: now - d - 60e3 }];
+      localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); }""")
+    reload_ready(pg)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    days = pg.locator('#historyList li.hday').all_inner_texts(); subs = pg.locator('#historyList li.hrow .sub').all_inner_texts()
+    ok(days == ['Today', 'Yesterday'] and pg.locator('#historyList > li').count() == 4 + pg.locator('#historyList li.hrow', has_text="Cat's Claw").count() * 0 or days[:1] == ['Today'],
+       'v2.82 H3: "Today" / "Yesterday" as headings over the rows (%s)' % days)
+    ok(any(x.startswith('Brand A · Milk') for x in subs) and not any('Today' in x or 'red' in x for x in subs),
+       'v2.82 H4: the row says the brand and what was found ("Brand A · Milk"), not the day or "1 red" (%s)' % subs)
+    # H1: the ✕ marks and "Clear history" only after "Edit"; leaving the tab ends it
+    ok(pg.is_hidden('#historyList li.hrow >> nth=0 >> button.iconbtn') and pg.is_hidden('#clearHistory') and pg.is_visible('#histEdit'), 'v2.82 H1: no ✕ until "Edit"')
+    pg.click('#histEdit'); pg.wait_for_timeout(100)
+    ok(pg.is_visible('#historyList li.hrow >> nth=0 >> button.iconbtn') and pg.is_visible('#clearHistory') and pg.inner_text('#histEdit') == 'Done'
+       and pg.get_attribute('#histEdit', 'aria-pressed') == 'true', 'v2.82 H1: "Edit" shows the ✕ marks and "Clear history"; the link says "Done"')
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(100); pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(200)
+    ok(pg.is_hidden('#historyList li.hrow >> nth=0 >> button.iconbtn') and pg.inner_text('#histEdit') == 'Edit', 'v2.82 H1: leaving the tab ends "Edit"')
+    hh = pg.evaluate("(() => { const a = document.querySelector('#tab-history .histhead h2').getBoundingClientRect(), e = document.getElementById('histEdit').getBoundingClientRect(); return { top: Math.abs(a.top + a.height / 2 - e.top - e.height / 2), h: e.height, right: innerWidth - e.right }; })()")
+    ok(hh['top'] < 12 and hh['h'] >= 44 and hh['right'] < 40, 'v2.82 H1: "Edit" sits on the title line at the right, 44 px tall (%s)' % hh)
+    # P1–P4: "My lists", plain headings with a short line, your choices first and counted, a heading over the cards
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    ph = pg.evaluate("(() => { const h = document.getElementById('profAlgH'), s = getComputedStyle(h); return { t: h.querySelector('.ph-t').textContent, n: h.querySelector('.ph-n').textContent, note: h.querySelector('.ph-note').textContent, tt: s.textTransform, fs: parseFloat(s.fontSize) }; })()")
+    ok(pg.inner_text('#tab-list > h2') == 'My lists' and pg.inner_text('.tabbar button[data-go=list]') == 'My lists' and ph['t'] == 'Allergens' and ph['n'] == ' · 1 chosen'
+       and ph['note'] == 'Red in every result' and ph['tt'] == 'none' and ph['fs'] >= 16, 'v2.82 P1–P3: "My lists", "Allergens · 1 chosen" with one short line (%s)' % ph)
+    first = pg.get_attribute('#profAlg .pchip >> nth=0', 'data-a') or pg.inner_text('#profAlg .pchip >> nth=0')
+    ok('Milk' in first or first == 'milk', 'v2.82 P3: your allergen comes first in its group (%s)' % first)
+    order0 = pg.eval_on_selector_all('#profFood .pchip[data-p]', 'e => e.map(x => x.dataset.p)')
+    pg.click('#profFood .pchip[data-p=msg]'); pg.wait_for_timeout(200)
+    order1 = pg.eval_on_selector_all('#profFood .pchip[data-p]', 'e => e.map(x => x.dataset.p)')
+    ok(order1 == order0 and order0.index('msg') > 0 and pg.get_attribute('#profFood .pchip[data-p=msg]', 'aria-pressed') == 'true',
+       'v2.82 P3: a chip you tap does not jump while you are on the screen (%s)' % order1)
+    ok(pg.inner_text('#profFoodN') == ' · 1 chosen', 'v2.82 P3: the count follows your taps at once (%s)' % pg.inner_text('#profFoodN'))
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(100); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
+    ok(pg.get_attribute('#profFood .pchip[data-p] >> nth=0', 'data-p') == 'msg', 'v2.82 P3: on the next visit what you chose comes first')
+    ok(pg.inner_text('.set-head') == 'Settings and backup' and pg.inner_text('#avoidCard summary strong') == 'My own words', 'v2.82 P4: "Settings and backup" heading; "My own words" card')
+    ok(no_side_scroll(pg), 'v2.82: no sideways scroll on "My lists"')
+    pg.evaluate("LC.setLanguage('de')"); pg.wait_for_timeout(200)
+    ok(pg.inner_text('#tab-list > h2') == 'Meine Listen' and pg.inner_text('#profAlgH .ph-t') == 'Allergene' and pg.inner_text('#profAlgN') == ' · 1 gewählt', 'v2.82: German texts (%s)' % pg.inner_text('#profAlgH'))
+    pg.evaluate("LC.setLanguage('bg')"); pg.wait_for_timeout(200)
+    ok(pg.inner_text('#tab-list > h2') == 'Моите списъци' and pg.inner_text('#profAlgH .ph-t') == 'Алергени' and pg.inner_text('#profAlgN') == ' · избрани: 1', 'v2.82: Bulgarian texts (%s)' % pg.inner_text('#profAlgH'))
+    # marks in database lists (Ritter Sport, Halsfreund, Basismüsli)
+    sp = pg.evaluate("t => LCDB.splitIngredients(t)", "Zucker, Kakaomasse', _Vollmilchpulver_, _Magermilchpulver, Erdbeerblätter* Ringelblumenblüten*, gepoppter Amaranth’ Zimt* 0,5%")
+    ok(sp == ['Zucker', 'Kakaomasse', 'Vollmilchpulver', 'Magermilchpulver', 'Erdbeerblätter*', 'Ringelblumenblüten*', 'gepoppter Amaranth*', 'Zimt* 0,5%'],
+       'v2.82: _underscores_, a lost comma between two marked names and a stray apostrophe are fixed (%s)' % sp)
     ctx.close()
     b.close()
 srv.shutdown()

@@ -322,7 +322,7 @@
   // v2.66: a known name with label words around it ("getrocknete Feigen", "Kräuter aus biologischer Landwirtschaft"), or a
   // joined word that ends in a known name ("Alpenkräuterextrakte" -> "kräuterextrakt"). A bare ending like "extrakt" or
   // "pulver" does not count: "Guaranaextrakt" stays unknown. It only marks a name as known; it adds or hides no warning.
-  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|brown|golden|black|white|dried|fresh|natural|organic|ground|roasted|smoked|whole) )+/;
+  const WRAP_HEAD = /^(?:(?:bio|(?:gefrier)?getrocknete?[nrs]?|naturliche?[nrs]?|gemahlene?[nrs]?|geschalte?[nrs]?|gerostete?[nrs]?|geraucherte?[nrs]?|frische?[nrs]?|ganze?[nrs]?|devitalisierte?[nrs]?|deaktivierte?[nrs]?|inaktive?[nrs]?|braune?[nrs]?|schwarze?[nrs]?|weiss?e?[nrs]?|goldene?[nrs]?|helle?[nrs]?|dunkle?[nrs]?|brown|golden|black|white|dried|fresh|natural|organic|ground|roasted|smoked|whole|rozpustn[aey]|susen[aey]|instantn[aiey]) )+/;
   const WRAP_TAIL = / (?:(?:gefrier)?getrocknet|gemahlen|gerostet|gerauchert|gegart|gekocht|bio|dried|organic|braun|schwarz|weiss?|gold|golden|hell|dunkel|brown|black|white|aus (?:kontrolliert )?(?:biologische[mnr]?|okologische[mnr]?) (?:anbau|landwirtschaft))$/;
   const GENERIC_END = new Set(['extrakt', 'extrakte', 'pulver', 'konzentrat', 'saftkonzentrat', 'mischung', 'zubereitung', 'granulat', 'flocken', 'aroma', 'aromen',
     'puree', 'stucke', 'stuckchen', 'wurfel', 'paste', 'sirup', 'essig', 'extract', 'powder', 'blatter', 'samen', 'kerne']);
@@ -380,8 +380,20 @@
   function splitIngredients(text) {
     return splitPieces(text).flatMap((x, i) => dehead(x, i === 0));
   }
+  // v2.82 (user's History file, 3 Dec): marks that are not part of a name.
+  // - Open Food Facts marks allergens with underscores: "_Vollmilchpulver_, _Laktose_" -> "Vollmilchpulver, Laktose" (Ritter Sport)
+  // - a comma missing between two marked names: "Erdbeerblätter* Ringelblumenblüten*" -> two names (Halsfreund tea); the
+  //   reader also reads the mark as an apostrophe ("gepoppter Amaranth’ Zimt*", Basismüsli)
+  // - a stray apostrophe at a name's end: "Kakaomasse'," -> "Kakaomasse,"
+  function unMarks(text) {
+    return String(text || '')
+      .replace(/(^|[^\p{L}\p{N}_])_+(?=\p{L})/gu, '$1').replace(/(?<=[\p{L}\p{N})\]%])_+(?![\p{L}\p{N}])/gu, '')
+      .replace(/(\p{L}{3,})(\*+)\s+(?=\p{Lu}\p{Ll}+(?:[ -]\p{L}+){0,2}\2(?!\*))/gu, '$1$2, ')   // the same mark on both (not "Citronellol** Geraniol***": the cosmetic check splits those)
+      .replace(/(\p{L}{3,})['’]+\s+(?=\p{Lu}\p{Ll}+(?:[ -]\p{L}+){0,2}\*)/gu, '$1*, ')
+      .replace(/(\p{L}{3,})['’]+(?=\s*(?:[,;)\]]|$))/gu, '$1');
+  }
   function splitPieces(text) {
-    const s = stripClaims(medHeads(stripLabelWord(unEnt(text)))), out = [];
+    const s = stripClaims(medHeads(stripLabelWord(unMarks(unEnt(text))))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
     // v2.81 (Balea med: "DICAPRYLYL ETHER - {S60- PROPYL MYRISTATE, ALLANTOIN, …"): a "{" that never closes is reading noise

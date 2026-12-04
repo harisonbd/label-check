@@ -279,7 +279,10 @@
   function productBy(code) {
     const p = state.products[code], o = ownBy(code);
     // v2.68: our list wins over a database copy (History showed the Spanish Coca-Cola list again); your own read wins over our list
-    const mine = p && (p.source === 'label' || p.readOk || p.claude);
+    // v2.82 (user 3 Dec: "Cat's Claw wasn't fixed on the newest run?"): only a read you typed, marked as correct, fixed yourself or
+    // that Claude checked wins; a plain photo read gives way to our list (there Claude checked the label)
+    const fixedByYou = q => q.readOk || q.claude || q.readEdited || (q.read && q.read.typed) || ['readFixed', 'readDropped', 'readAdded', 'readKept'].some(k => (q[k] || []).length);
+    const mine = p && (p.source === 'label' ? !o || fixedByYou(p) : p.readOk || p.claude);
     return applyName(o && !mine ? o : (p || o || null));
   }
   // v2.68: a product from our list has no picture of its own: the Open Food Facts picture comes quietly (our list stays)
@@ -415,12 +418,14 @@
     const partial = listed.length >= 3 && known / listed.length < PARTIAL_MIN;
     // v2.13: text read from a photo where the app found no ingredients heading ("Zutaten:", "Съставки:" …) may be the
     // wrong text (a nutrition table, another language, no list at all). It is never shown as "No warnings".
-    const noList = !!(p.read && p.read.photo && !p.read.list);
+    // v2.82 (user 3 Dec, Cat's Claw stayed "incomplete" after the answer file): a list Claude checked is not judged as a photo read
+    const fromPhoto = !!(p.read && p.read.photo && !p.claude);
+    const noList = fromPhoto && !p.read.list;
     // v2.15: a photo read is "No warnings" only with proof of a full list: at least 3 names and an end that is not cut off.
     const total = rows.filter(r => r.pos).length;
     const garbledN = rows.filter(r => r.garbled).length;
     // v2.76: a one-ingredient pack found by its country blocks ("100% Orangensaft aus Orangensaftkonzentrat") is not "few names"
-    const weak = (p.read && p.read.photo && !noList ? weakRead(text, p.read.single && total === 1 ? 3 : total + (traces ? traces.n : 0), p.read.conf) : '') || (garbledN >= 2 && garbledN / Math.max(1, total) >= 0.2 ? 'Blur' : '');
+    const weak = (fromPhoto && !noList ? weakRead(text, p.read.single && total === 1 ? 3 : total + (traces ? traces.n : 0), p.read.conf) : '') || (garbledN >= 2 && garbledN / Math.max(1, total) >= 0.2 ? 'Blur' : '');
     const verdict0 = counts.red ? 'avoid' : counts.orange || (traces && traces.mine.length) ? 'check' : rows.length ? (partial || noList || weak ? 'partial' : 'ok') : 'unknown';
     // v2.66 (user 30 Nov, "do all 3"): a photo read with names the app did not recognise is not "Clear" until you fix them,
     // keep them ("All correct") or Claude checked it (the misread Lindor: 6 of 9 recognised was a green "Clear")
@@ -1083,10 +1088,10 @@
     const cached = state.products[code];
     const own = !forceOnline && !(cached && cached.source === 'label') && ownBy(code);
     if (own) { showProduct(own); ownPicture(own); return; }
-    const noCats = cached && (cached.source === 'off' || cached.source === 'obf') && navigator.onLine !== false
+    const noCats = cached && !cached.claude && (cached.source === 'off' || cached.source === 'obf') && navigator.onLine !== false
       && (!Array.isArray(cached.cats) || (cached.source === 'off' && !Array.isArray(cached.traces)));   // v2.51: once more for the "may contain" list
     const fresh = cached && !forceOnline && !noCats &&
-      (cached.source === 'label' || Date.now() - cached.fetchedAt < CACHE_DAYS * 864e5);
+      (cached.source === 'label' || cached.claude || Date.now() - cached.fetchedAt < CACHE_DAYS * 864e5);   // v2.82: a list Claude fixed is not loaded again over the fix
     if (fresh) { await showProduct(cached); if (isOwn(cached)) showKnown(cached); return; }
     // v2.37: the offline pack answers at once; online data follows quietly (pictures, categories, newer text)
     const pk = forceOnline ? null : await packFind(code);
@@ -2245,10 +2250,34 @@
     if (verdictCache.has(code)) return verdictCache.get(code);
     const p = productBy(code);
     if (DBINFO && p) {
-      try { const a = analyze(p); const v = { verdict: a.verdict, summary: a.summary, groups: a.rows.map(r => r.group) }; verdictCache.set(code, v); return v; }
+      try { const a = analyze(p); const v = { verdict: a.verdict, summary: a.summary, groups: a.rows.map(r => r.group), why: whyNames(a), info: a.counts ? a.counts.info : 0 }; verdictCache.set(code, v); return v; }
       catch (e) { /* use the saved one */ }
     }
     return { verdict: fallback || 'unknown', summary: '' };
+  }
+
+  // v2.82 (user 3 Dec, mockup "H4 on"): what was found, in a few words, for the History rows ("Milk, Seed oils")
+  function whyNames(a) {
+    const g = a.verdict === 'avoid' ? 'red' : a.verdict === 'check' ? 'orange' : null;
+    if (!g) return [];
+    const nm = r => {
+      if (r.why === 'allergen' && r.tickedAllergens && r.tickedAllergens.length) return cap(r.tickedAllergens[0].name);
+      if (r.why === 'mine' && r.mine) {
+        const ps = r.mine.item && r.mine.item.preset ? PRESETS.food.concat(PRESETS.cos).find(x => x.key === r.mine.item.preset) : null;
+        return ps ? ps.name[LANG] || ps.name.en : cap(r.mine.name || r.mine.term || r.label);
+      }
+      return r.label;
+    };
+    return [...new Set(a.rows.filter(r => r.group === g).map(nm).filter(Boolean))];
+  }
+  function whyLine(v) {
+    const w = v.why || [];
+    if ((v.verdict === 'avoid' || v.verdict === 'check') && w.length) return w.slice(0, 3).join(', ') + (w.length > 3 ? ' …' : '');
+    const g = v.groups || [];
+    if (v.verdict === 'avoid') return tn('hist.red', g.filter(x => x === 'red').length || 1);
+    if (v.verdict === 'check') return g.some(x => x === 'orange') ? tn('hist.orange', g.filter(x => x === 'orange').length) : null;
+    if (v.verdict === 'ok') return v.info ? tn('hist.info', v.info) : null;
+    return v.verdict === 'partial' ? t('hist.partial') : v.verdict === 'unknown' ? t('v.unknown') : null;
   }
 
   // v2.34: Today / Yesterday / weekday (last 6 days) / date
@@ -2290,15 +2319,13 @@
           el('span', { class: 'tx' }, nm, el('span', { class: 'sub', text: fmtDay(opts.time) })),
           el('span', { class: 'vv v-' + v.verdict }, el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }), el('span', { text: t('v.' + v.verdict) }))));
     }
-    const g = v.groups || [], nRed = g.filter(x => x === 'red').length, nOr = g.filter(x => x === 'orange').length;
-    const extra = v.verdict === 'avoid' && nRed ? tn('hist.red', nRed) : v.verdict === 'check' && nOr ? tn('hist.orange', nOr)
-      : v.verdict === 'partial' ? t('hist.partial') : v.verdict === 'unknown' ? t('v.unknown') : null;
+    const extra = whyLine(v);   // v2.82: what was found, not "2 red"
     return el('li', { class: 'hrow' },
       el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }),
       thumbOf(p),                                   // v2.44: product photo
       el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
         nm,
-        el('span', { class: 'sub', text: [opts.time ? fmtDay(opts.time) : p.brand, extra].filter(Boolean).join(' · ') })),
+        el('span', { class: 'sub', text: [p.brand, extra].filter(Boolean).join(' · ') })),   // v2.82: the day is a heading above
       opts.remove ? opts.remove : icon(ICON.chev, 'chev'));
   }
 
@@ -2329,13 +2356,30 @@
     }, el('b', { text: String(vs.filter(x => x === v).length) }), el('span', { text: t('hist.c.' + v) }))));
     const q = (state.histQ || '').trim().toLowerCase();
     const list = state.history.filter((h, i) => (!state.histV || vs[i] === state.histV) && (!q || [productBy(h.code) || h].some(p => ((p.name || '') + ' ' + (p.brand || '')).toLowerCase().includes(q))));
-    $('historyList').replaceChildren(...list.map(h => productListItem(h, { time: h.time, remove: histRemoveBtn(h) })));
+    // v2.82 (user 3 Dec, mockup "H3 on"): "Today", "Yesterday" … as small headings over the rows
+    let lastDay = null;
+    $('historyList').replaceChildren(...list.flatMap(h => {
+      const day = fmtDay(h.time), row = productListItem(h, { time: h.time, remove: histRemoveBtn(h) });
+      if (day === lastDay) return [row];
+      lastDay = day;
+      return [el('li', { class: 'hday', text: day }), row];
+    }));
+    $('histEdit').hidden = !state.history.length && !state.favs.length;
+    setHistEdit(histEditing && !$('histEdit').hidden);
     $('historyEmpty').hidden = list.length > 0;
     $('historyEmpty').textContent = state.history.length ? t('hist.none') : t('hist.empty');
     $('clearHistory').hidden = state.history.length === 0;
     renderStart();
   }
 
+  // v2.82 (user 3 Dec, mockup "H1 on": "no X on every row"): the ✕ marks and "Clear history" show only after "Edit"
+  let histEditing = false;
+  function setHistEdit(on) {
+    histEditing = !!on;
+    const tab = $('tab-history'), b = $('histEdit');
+    if (tab) tab.classList.toggle('editing', histEditing);
+    if (b) { b.textContent = t(histEditing ? 'hist.editDone' : 'hist.edit'); b.setAttribute('aria-pressed', String(histEditing)); }
+  }
   // v2.57 (user: "delete added or scanned items … without deleting the data for the databank"): ✕ takes the scan
   // out of History (and Recent) only. The product, its photo, your own reads and the "To check" data all stay,
   // also in the GitHub backup (backupData() keeps all products).
@@ -5286,6 +5330,9 @@
       el('span', { class: 'pmark', 'aria-hidden': 'true', text: on ? '✓' : '+' }), label);
   }
   let profAllAlg = false;
+  // v2.82 (user 3 Dec, mockup "P3 on"): what you had chosen when the screen opened comes first in each group, and the heading
+  // counts it ("Allergens · 2 chosen"). The order stays while you tap (no jumping); it is fresh on the next visit.
+  let profFirst = null;
   // v2.52 (user OK 28 Nov): first start for a new person: language, allergens and "a guide, not medical advice".
   // Someone who used the app before (products, allergens, list or history) never sees it.
   function needsSetup() {
@@ -5350,9 +5397,17 @@
     $('avoidCard').open = true; $('avoidCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => $('avoidInput').focus(), 350); } });
   function renderProfile() {
     if (!$('profile')) return;
+    if (!profFirst) profFirst = new Set([...state.allergens.food.map(id => 'a:' + id), ...PRESETS.food.concat(PRESETS.cos).filter(ps => presetItem(ps)).map(ps => 'p:' + ps.key),
+      ...(state.avoidFragrance ? ['frag'] : []), ...(state.vegan ? ['vegan'] : [])]);
+    const firstOf = (arr, key) => arr.filter(x => profFirst.has(key(x))).concat(arr.filter(x => !profFirst.has(key(x))));
+    const nChosen = (id, n) => { const e = $(id); if (e) e.textContent = n ? ' · ' + t('prof.chosen', { n }) : ''; };
+    nChosen('profAlgN', state.allergens.food.length);
+    nChosen('profFoodN', PRESETS.food.filter(ps => presetItem(ps)).length);
+    nChosen('profCosN', PRESETS.cos.filter(ps => presetItem(ps)).length + (state.avoidFragrance ? 1 : 0));
+    nChosen('profDietN', state.vegan ? 1 : 0);
     if (DBINFO) {
       const all = LCDB.foodAllergens(LANG), mine = state.allergens.food;
-      const show = profAllAlg ? all : all.filter(x => ALG_TOP.includes(x.id) || mine.includes(x.id)).sort((x, y) => (ALG_TOP.indexOf(x.id) + 99) % 99 - (ALG_TOP.indexOf(y.id) + 99) % 99);
+      const show = firstOf(profAllAlg ? all : all.filter(x => ALG_TOP.includes(x.id) || mine.includes(x.id)).sort((x, y) => (ALG_TOP.indexOf(x.id) + 99) % 99 - (ALG_TOP.indexOf(y.id) + 99) % 99), x => 'a:' + x.id);
       $('profAlg').replaceChildren(...show.map(x => pchip(mine.includes(x.id), cap(x.name), () => {
         state.allergens.food = mine.includes(x.id) ? mine.filter(i => i !== x.id) : mine.concat(x.id);
         store.set('allergens', state.allergens);
@@ -5361,10 +5416,11 @@
         // v2.70 (user 30 Nov: "What is this null?"): replaceChildren writes a null as the text "null" - only real nodes go in
         ...(all.length > show.length ? [el('button', { type: 'button', class: 'pchip more', id: 'profAlgMore', text: t('prof.more', { n: all.length - show.length }), onclick: () => { profAllAlg = true; renderProfile(); } })] : []));
     }
-    $('profFood').replaceChildren(...PRESETS.food.map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
+    $('profFood').replaceChildren(...firstOf(PRESETS.food, ps => 'p:' + ps.key).map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
       ownWordChip('profOwn'));
-    $('profCos').replaceChildren(pchip(!!state.avoidFragrance, t('prof.frag'), () => setFragrance(!state.avoidFragrance), { 'data-p': 'frag' }),
-      ...PRESETS.cos.map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
+    const cosChips = [['frag', pchip(!!state.avoidFragrance, t('prof.frag'), () => setFragrance(!state.avoidFragrance), { 'data-p': 'frag' })]]
+      .concat(PRESETS.cos.map(ps => ['p:' + ps.key, pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })]));
+    $('profCos').replaceChildren(...firstOf(cosChips, x => x[0]).map(x => x[1]),
       // v2.70 (user 30 Nov: "Add this option to cosmetics as well"): the same list (your words count for food and cosmetics)
       ownWordChip('profOwnCos'));
     // v2.46: the Vegan chip is the only vegan switch (the second switch in "Data and more" is gone)
@@ -5940,6 +5996,8 @@
     });
     if (tab !== 'scan') stopCamera();
     else fitSoon();
+    if (tab !== 'history' && histEditing) setHistEdit(false);   // v2.82
+    if (tab === 'list') { profFirst = null; renderProfile(); }   // v2.82: your choices first, fresh each visit (fixed while you tap)
     window.scrollTo({ top: 0 });
   }
 
@@ -6164,6 +6222,7 @@
     $('importInput').addEventListener('change', importBackup);
     $('shareProdBtn').addEventListener('click', shareProducts);
     $('prodInput').addEventListener('change', importProducts);
+    $('histEdit').addEventListener('click', () => setHistEdit(!histEditing));   // v2.82
     $('clearHistory').addEventListener('click', () => {
       if (!confirm(t('confirm.clearHist'))) return;
       state.history = [];
@@ -6759,7 +6818,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), storeCode, importAnswer: raw => importAnswer(raw), toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

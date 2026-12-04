@@ -443,6 +443,22 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     for (const [t, want] of T) ok(sp(t) === want, '"' + t.slice(0, 50) + '…" -> ' + sp(t) + (sp(t) === want ? '' : ' (want ' + want + ')'));
   }
 
+  console.log('\n31 v2.82: marks that are not part of a name: _underscores_, a lost comma between two marked names, a stray apostrophe (3 Dec)');
+  {
+    const sp = t => LCDB.splitIngredients(t).join('|');
+    const T = [
+      ["Zucker, Kakaobutter, Kakaomasse', _Vollmilchpulver_, _Haselnüsse_, _Magermilchpulver, Butter_", 'Zucker|Kakaobutter|Kakaomasse|Vollmilchpulver|Haselnüsse|Magermilchpulver|Butter'],
+      ['Melisse*, Kamille*, Erdbeerblätter* Ringelblumenblüten*, Anis*', 'Melisse*|Kamille*|Erdbeerblätter*|Ringelblumenblüten*|Anis*'],
+      ['Kokosraspel* 3%, gepoppter Amaranth’ Zimt* 0,5%', 'Kokosraspel* 3%|gepoppter Amaranth*|Zimt* 0,5%'],
+      ["Nature's Way, l'eau, dell'olio", "Nature's Way|l'eau|dell'olio"],
+      ['Hafervollkornflocken* 62 %, Weizenmehl Type 550', 'Hafervollkornflocken* 62 %|Weizenmehl Type 550'],
+    ];
+    for (const [t, want] of T) ok(sp(t) === want, '"' + t.slice(0, 50) + '…" -> ' + sp(t) + (sp(t) === want ? '' : ' (want ' + want + ')'));
+    const cs = t => LCDB.checkCosmetic(t, 'en').map(r => (r.found ? '+' : '-') + r.text).join('|');
+    ok(cs('Citronellol** Geraniol***') === '+Citronellol|+Geraniol', 'different marks stay with the cosmetic check (' + cs('Citronellol** Geraniol***') + ')');
+    ok(["Cat's Claw (Uncaria tomentosa) bark", 'Katzenkralle', 'котешки нокът'].every(x => LCDB.knownFood(x)), "Cat's Claw is a known name (NOW supplement, 3 Dec)");
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
