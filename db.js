@@ -111,7 +111,7 @@
     soybeans: [['soja'], ['sojow'], ['soija'], ['соев'], ['соя', '', 'start']],   // v2.84: Bulgarian "соев лецитин", "соя"
     eggs: [['eigelb'], ['eiklar'], ['eidotter'], ['vollei'], ['huhnerei'], ['eipulver'], ['trockenei'], ['flussigei'], ['eier', '', 'start'],
       ['eigeel'], ['kippenei'], ['jajeczn'], ['jajk'], ['aggul'], ['aggvit'], ['aeggeblomme'], ['aeggehvide'], ['eggeplomme'], ['eggehvite'],
-      ['яиц', '', 'start'], ['яич', '', 'start']],   // v2.84: "яйца", "яйчен прах", "яйчни жълтъци" (norm folds й to и)
+      ['яиц', '', 'start'], ['яич', '', 'start'], ['yolk']],   // v2.85: "chicken yolk" (salad labels); v2.84: "яйца", "яйчен прах", "яйчни жълтъци" (norm folds й to и)
     nuts: [['haselnuss'], ['mandel'], ['walnuss'], ['cashew'], ['pistazie'], ['pekannuss'], ['paranuss'], ['macadamia'], ['schalenfrucht'],
       ['hazelno'], ['walno'], ['pecanno'], ['hasselno'], ['valnot'], ['valnod'], ['nocciol'], ['avellan'], ['mandorl'], ['almendr'], ['amande'],
       ['pistach'], ['pistacj'], ['pistacij'], ['migdal'], ['orzech'], ['ljesnja'], ['noisette'], ['nodder', 'jordnodder|kokosnodder'], ['notter', 'peanotter|jordnotter|kokosnotter'], ['pahkina', 'maapahkina|kookospahkina'],
@@ -137,7 +137,7 @@
     return null;
   }
   // "May contain traces" (v2.9): the part of a label after these words lists traces, not ingredients.
-  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+съдържа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s+sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI
+  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+(?:also\s+)?contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+съдържа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s+sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI
   // v2.51: words split off "Lycopene (synthetic, tomato, …)" in the data are no names of E160d ("tomato powder" is no colour)
   const BAD_ADDITIVE_NAMES = new Set(['tomato', 'synthetic']);
   const additiveNames = (a, lang) => (a.n[lang] || []).concat((EXTRA_ADDITIVE_NAMES[a.e] || {})[lang] || []).filter(n => !BAD_ADDITIVE_NAMES.has(String(n).trim().toLowerCase()));
@@ -365,8 +365,13 @@
   // v2.76 (Spezi Zero): "Enthält eine Phenylalaninquelle" (the aspartame warning) is a note, not an ingredient. Both words in
   // one piece (no comma), so an amino acid in a list ("L-Phenylalanin") stays.
   const PHE_RE = /(^|[.;,]\s*)(?=[^.;,]*?(?:ph[ée]nylalanin|fenilalanin|fenylalanin|fenyloalanin|фенилаланин|φαινυλαλανίν))(?=[^.;,]*?(?:quelle|source|fonte|fuente|bron|źródło|zdroj|forr[áa]s|surs[ăa]|izvor|vir\s|vir$|източник|извор|πηγή|kilde|källa))[^.;,]*/giu;
+  // v2.85 (user batch 4 Dec): notes about the label, not ingredients: "Fett gedruckte Zutaten enthalten allergene Inhaltsstoffe."
+  // (SPAR Cornichons), "Allergy Advice For allergens, including Cereals containing Gluten, see ingredients in bold." (Mozzarella
+  // Sticks), "Bei der Aufzählung mehrerer Herkunftsländer werden die Rohwaren … je nach Verfügbarkeit … bezogen." (dmBio).
+  // The whole sentence goes; an allergen sentence only when it also speaks of bold / highlighted print.
+  const NOTE_RE = new RegExp(String.raw`(^|[.;,!\n]\s*)(?:(?:fett\s*gedruckte?|in\s+fett(?:druck|schrift)|allergene\s+zutaten\s+sind)[^.;\n]*|(?:allergy\s+(?:advice|information)|for\s+allergens|allergiker|allergen(?:e|s)?(?:hinweis)?\s*[:,]?\s*(?=siehe|see\b|including|einschlie))[^.;\n]*?(?:\bbold|\bbole\b|fett\p{L}*|\bgras\b|grassetto|negrita|vetgedrukt)\p{L}*(?:\s+(?:gedruckt\p{L}*|geschrieben\p{L}*|markiert\p{L}*|hervorgehoben\p{L}*|dargestellt\p{L}*|zutaten|inhaltsstoffe|beachten|type|print(?:ed)?|letters))*|bei\s+der\s+aufz[äa]hlung[^.;]*)`, 'giu');
   const stripClaims = t => {
-    const s = String(t || ''), r = s.replace(CLAIM_RE, '$1').replace(CLAIM_WORD_RE, '$1').replace(PHE_RE, '$1');
+    const s = String(t || ''), r = s.replace(CLAIM_RE, '$1').replace(CLAIM_WORD_RE, '$1').replace(PHE_RE, '$1').replace(NOTE_RE, '$1');
     return r === s ? s : r.replace(/([.;,])(?:\s*[.;,])+/g, '$1').replace(/[\s.;,]+$/, '');   // no ". . ." left where a claim was
   };
   function stripLabelWord(text) {
@@ -383,18 +388,28 @@
   // "Gel Ingredients: AQUA", "INGREDIENTS/SASTOJCI/СЪСТАВКИ: AQUA", "CI 77891 Powder: INGREDIENTS: TALC", "Ingredients: water".
   // Not inside brackets ("Füllung (Zutaten: …)" stays as it is).
   const PIECE_HEAD = /^(.*?)(?:^|(?<=[\s.:;]))(?:\p{L}+[\s:]+)?(?:n?gredients?|ingr[eé]dients?|ingredienti|ingredientes|zutaten|inhaltsstoffe|sastojci|sestavine|složení|składniki|összetevők|съставки)(?:\s*\/\s*\p{L}+)*((?:\s+\p{L}+)?\s*[:：]\s*|\s+)([^\s:].*)$/iu;
-  function dehead(piece, first) {
+  // v2.85: a group heading piece (see splitPieces; only with groups = food rows): HEAD + n + HEAD + name, n = how many of the
+  // next pieces belong to it (0 = all to the end: a part like "Chili-Dip. Zutaten: …")
+  const HEAD = '\u2063';
+  const isHead = x => String(x || '').startsWith(HEAD);
+  const unHead = x => String(x || '').replace(/^\u2063\d*\u2063?/, '');
+  const headCount = x => +((String(x || '').match(/^\u2063(\d+)\u2063/) || [])[1] || 0);
+  function dehead(piece, first, groups) {
     const m = PIECE_HEAD.exec(piece);
     // without a colon only before a capital letter: "Ingredients Aqua", not "ingredient lists for …"
     if (!m || /[(\[]/.test(m[1]) || (!/[:：]/.test(m[2]) && m[3][0] === m[3][0].toLowerCase())) return [piece];
-    const before = m[1].replace(/[\s.:;-]+$/, '').trim();   // "CI 77891" before "Powder: INGREDIENTS: …"
+    let before = m[1].replace(/[\s.:;-]+$/, '').trim(), sec = '';   // "CI 77891" before "Powder: INGREDIENTS: …"
+    // v2.85 (Culinea Mozzarella Sticks: "… Gewürzextrakte. Chili-Dip. Zutaten: Zucker, …"): a short part name after the last
+    // full stop starts a new part; the name before it stays an ingredient
+    const dot = before.match(/^(.*\S)\.\s+(\p{L}[^.]{0,30})$/u);
+    if (dot && dot[2].split(/\s+/).length <= 4) { before = dot[1].trim(); sec = dot[2].trim(); }
     // in the first piece the text before the heading is the product name or a claim, not an ingredient
-    return (before && !first ? [before] : []).concat([m[3].trim()]);
+    return (before && !first ? [before] : []).concat(sec && groups ? [HEAD + '0' + HEAD + sec] : [], [m[3].trim()]);
   }
   // only the plain form after the name ("Johannisbeermark, rot", "Bienenwachs, gelb"); "rote , grüne Paprika" is a word before a name
   const LONE_COLOUR = /^(?:rot|weiss|weiß|schwarz|gelb|grün|grun|red|white|black|yellow|green)\.?$/i;
-  function splitIngredients(text) {
-    const out = splitPieces(text).flatMap((x, i) => dehead(x, i === 0));
+  function splitIngredients(text, groups) {
+    const out = splitPieces(text, groups).flatMap((x, i) => (isHead(x) ? [x] : dehead(x, i === 0, groups)));
     for (let i = out.length - 1; i > 0; i--) if (LONE_COLOUR.test(out[i].trim())) { out[i - 1] = out[i - 1] + ' ' + out[i].trim().replace(/\.$/, ''); out.splice(i, 1); }   // v2.84
     return out;
   }
@@ -411,7 +426,24 @@
       .replace(/(\p{L}{3,})['’]+\s+(?=\p{Lu}\p{Ll}+(?:[ -]\p{L}+){0,2}\*)/gu, '$1*, ')
       .replace(/(\p{L}{3,})['’]+(?=\s*(?:[,;)\]]|$))/gu, '$1');
   }
-  function splitPieces(text) {
+  // v2.85 (user 4 Dec, Mozzarella Sticks showed 4 rows; chose "Yes, each name a row"): in food rows a round bracket with 4 or
+  // more names (each with 3+ letters) is a group: "80% Mozzarella Cheese Sticks in Breadcrumbs (41% Mozzarella Cheese, Wheat
+  // Flour, Water, …)" -> a heading piece (HEAD + the name before the bracket) and each name its own piece. "Mehl (Weizen,
+  // Roggen, Reis)", "Vitamine (C, E, B6, B12)" and E-number brackets stay one piece.
+  function bigGroup(s, i) {
+    let d = 0, j = i;
+    for (; j < s.length; j++) { if (s[j] === '(') d++; else if (s[j] === ')' && --d === 0) break; }
+    if (j >= s.length) return -1;
+    const items = [];
+    let dd = 0, cur = '';
+    for (const ch of s.slice(i + 1, j)) {
+      if ('([{'.includes(ch)) dd++; else if (')]}'.includes(ch)) dd = Math.max(0, dd - 1);
+      if (dd === 0 && /[,;]/.test(ch)) { items.push(cur); cur = ''; } else cur += ch;
+    }
+    items.push(cur);
+    return items.length >= 4 && items.every(x => /\p{L}{3}/u.test(x.replace(/\([^()]*\)/g, ''))) ? j : -1;
+  }
+  function splitPieces(text, groups) {
     const s = stripClaims(medHeads(stripLabelWord(unMarks(unEnt(text))))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
@@ -421,6 +453,7 @@
     const lone = new Set(), stack = [];
     for (let i = 0; i < s.length; i++) { if ('([{'.includes(s[i])) stack.push(i); else if (')]}'.includes(s[i]) && stack.length) stack.pop(); }
     stack.forEach(i => { if (s[i] === '{') lone.add(i); });
+    const grpAt = new Map();   // v2.85: end of a big round bracket -> index after its heading piece
     const subEnd = new Set();   // v2.51: "flavouring blend [sugar, salt, spices (…)]" -> the blend and each of its names are pieces
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
@@ -433,7 +466,15 @@
           cur = ''; subEnd.add(j); continue;
         }
       }
-      if (subEnd.has(i)) { if (cur.trim()) out.push(cur.trim()); cur = ''; afterSub = true; continue; }
+      if (groups && ch === '(' && depth === 0 && /\p{L}{3}/u.test(cur) && !/\d\s*$/.test(cur)) {
+        const j = bigGroup(s, i);
+        if (j > 0) { out.push(cur.trim()); grpAt.set(j, out.length); cur = ''; subEnd.add(j); continue; }
+      }
+      if (subEnd.has(i)) {
+        if (cur.trim()) out.push(cur.trim());
+        if (grpAt.has(i)) { const h = grpAt.get(i); out[h - 1] = HEAD + (out.length - h) + HEAD + out[h - 1]; }
+        cur = ''; afterSub = true; continue;
+      }
       if (afterSub && !cur.trim() && /[.:\s]/.test(ch)) continue;   // ". Packed in …" after the sub-list: no leading dot
       afterSub = false;
       if ('([{'.includes(ch) && !lone.has(i)) depth++;
@@ -762,8 +803,12 @@
     const m = m0 && subj ? { index: m0.index - subj[0].length } : m0;
     // v2.21.3: a piece that is only an amount ("500 MG", "48%", "100 MG)") is a dose table, no ingredient
     const amount = x => /^[\s(\[]*[\d.,]+\s*(mg|mcg|µg|μg|g|kg|ml|l|kcal|kj|iu|ie|%)?[\s)\]]*$/i.test(x);
-    const main = splitIngredients(m ? s.slice(0, m.index) : s).filter(x => !amount(x));
-    const traces = m ? splitIngredients(s.slice(m.index)).filter(x => !amount(x)) : [];
+    // v2.85 (dmBio Karotte: "Karottensaft*,1. *aus biologisch-dynamischer Landwirtschaft, 1 milchsauer vergoren"): a piece that
+    // starts with a footnote mark (* ¹ or a small number) and is a farming / process note is no ingredient
+    const note = x => /^\s*(?:[*¹²³⁴†‡]+|[1-4][.)]?\s)\s*[*¹²³⁴†‡]*\s*(?:(?:aus|from|of|issu\s+de|da|de|от|z|ze|iz|uit|van)\s+(?:\p{L}+[\s-]+){0,2}(?:biolog|ökolog|organic|bio\b|kontroll|контрол|биолог|ekolog|ecolog)|milchsauer|lactic|vergoren|fermented)/iu.test(x);
+    const keep = x => !amount(x) && !note(x);
+    const main = splitIngredients(m ? s.slice(0, m.index) : s, true).filter(keep);
+    const traces = m ? splitIngredients(s.slice(m.index), true).filter(keep) : [];
     return { segs: main.concat(traces), traceFrom: m ? main.length + 1 : Infinity };
   }
 
@@ -1259,7 +1304,7 @@
     return out;
   }
 
-  const api = { load, norm, splitIngredients, labelSegments, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
+  const api = { load, norm, splitIngredients, labelSegments, isHead, unHead, headCount, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
     checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only

@@ -200,6 +200,61 @@
       "ingredients": "Wasser, Saccharose, Glucose, Säuerungsmittel (Citronensäure), Kohlensäure, Taurin (0,4%), Säureregulator (Natriumcitrate), Koffein (0,03%), Vitamine (Niacin, Pantothensäure, B6, B12), Aromen, Farbstoffe (Anthocyane, Brillantblau FCF)",
       "note": "Energy drink, Felsenbirne (Juneberry) taste, 250 ml; high caffeine (32 mg/100 ml). From the user's label photos (4 Dec 2026).",
       "added": "2026-12-04"
+    },
+    {
+      "id": "spar-cornichons-mit-honig",
+      "code": "9100000771687",
+      "name": "Cornichons mit Honig",
+      "brand": "SPAR",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Gurken, Wasser, Zucker, Essig, 1,5% Honig, Salz unjodiert, gelbe Senfsamen",
+      "note": "Pasteurisiert. Senfsamen in bold on the label (allergen: mustard). Made for SPAR Österreich, Salzburg. From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "bonduelle-gold-zlata-kukurica",
+      "code": "3083680086936",
+      "name": "Gold Zlatá kukurica",
+      "brand": "Bonduelle",
+      "kind": "food",
+      "lang": "sk",
+      "ingredients": "cukrová kukurica v zrnách, pitná voda, jedlá soľ",
+      "note": "Slovak list; the Czech list on the same can: cukrová kukuřice v zrnech, pitná voda, jedlá sůl (sweet corn, drinking water, salt). No added sugar. Open Food Facts has a French/English list with a GMO sentence. From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "culinea-mozzarella-sticks-chili-dip",
+      "code": "4056489387893",
+      "name": "Mozzarella Sticks mit Chili-Dip",
+      "brand": "Culinea",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Mozzarella Sticks. Zutaten: 41% Mozzarella (40% Fett i. Tr.), Mehl (Weizen, Roggen, Reis), Wasser, Rapsöl, Kartoffelflocken, Kartoffelstärke, Speisesalz, Zucker, modifizierte Stärke, Verdickungsmittel: Methylcellulose; Hefe, Gewürze, Kräuter, Gewürzextrakte. Chili-Dip. Zutaten: Zucker, Trinkwasser, 2,5% Paprika, 2,5% Chili, modifizierte Stärke, Branntweinessig, Apfelsaft, Speisesalz, Säuerungsmittel: Citronensäure.",
+      "note": "Lidl, frozen (frostkrone Tiefkühlkost, Rietberg). Open Food Facts has a UK recipe under the name Clever Select (cream cheese, no rye). From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "cirio-polpa-fine",
+      "code": "8001440119859",
+      "name": "Polpa Fine Feinste Tomatenstücke",
+      "brand": "Cirio",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Tomatenstücke, Salz",
+      "note": "French on the same can: pulpe de tomates, sel. Conserve Italia, San Lazzaro di Savena. No list in any database. From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
+    },
+    {
+      "id": "dmbio-karotte-direktsaft",
+      "code": "4070765031133",
+      "name": "Karotte Direktsaft",
+      "brand": "dmBio",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Karottensaft*¹. *aus biologisch-dynamischer Landwirtschaft, ¹milchsauer vergoren",
+      "note": "Lactic fermented carrot juice (no milk). The label photo shows the Czech, Polish and Hungarian lists: mrkvová šťáva*¹ (carrot juice); the German list is the same as on Open Food Facts. From the user's label photo (4 Dec 2026).",
+      "added": "2026-12-04"
     }
   ]
 }

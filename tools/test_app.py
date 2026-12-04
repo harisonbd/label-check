@@ -606,7 +606,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.84' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.85' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1098,7 +1098,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v103')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v104')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1407,7 +1407,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-5.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-6.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1454,7 +1454,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-5.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-6.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1474,7 +1474,7 @@ with sync_playwright() as p:
     ctx.close()
     # ---- v2.78 (user 3 Dec: "sometimes it takes a few mins to scan"): helper readers on the phone's other cores ----
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-5.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-6.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1671,16 +1671,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v103'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v104'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v103' not in keys: break
+        if 'label-check-v104' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v103' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v104' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2010,7 +2010,8 @@ with sync_playwright() as p:
     ok(word(pg) == 'Провери' and pg.locator('#qList .qaccbtn').count() == 1 and pg.inner_text('#qList .qaccbtn') == 'Приемам', 'orange E252: "Провери" with one "Приемам" button')
     code1 = pg.evaluate("LC.state.current.p.code")
     pg.click('#qList .qaccbtn'); pg.wait_for_timeout(500)
-    ok(word(pg) == 'Чисто' and pg.evaluate("LC.state.current.p.accepted") == ['e252'] and 'Приемаш го в този продукт' in pg.inner_text('#qAcc') and pg.locator('#qList').count() == 0,
+    # v2.85 (user 4 Dec, chose B): after "OK for me" the word is "OK for you" (BG "OK за теб"), not "Clear"
+    ok(word(pg) == 'OK за теб' and pg.evaluate("LC.state.current.p.accepted") == ['e252'] and 'Приемаш го в този продукт' in pg.inner_text('#qAcc') and pg.locator('#qList').count() == 0,
        'after "Приемам": no orange left; the line "Приемаш го в този продукт" with "Върни"; saved as e252 on this product')
     ok('Приемаш в този продукт: Консервант: калиев нитрат.' in pg.evaluate("LC.state.current.a.summary"), 'the shared text says what you accepted')
     ok(pg.evaluate("LC.state.history.find(h => h.code === '%s').verdict" % code1) == 'ok', 'History shows the new verdict')
@@ -2020,7 +2021,7 @@ with sync_playwright() as p:
     read_label(pg, 'Съставки: свинско месо, сол, консервант: калиев нитрат, захар.', 'food')
     ok(word(pg) == 'Провери', 'another product with E252 is still "Провери"')
     pg.evaluate("LC.showProduct(LC.state.products['%s'])" % code1); pg.wait_for_timeout(600)
-    ok(word(pg) == 'Чисто' and pg.is_visible('#qAcc .qaccbtn.undo'), 'the first product keeps your "Приемам"')
+    ok(word(pg) == 'OK за теб' and pg.is_visible('#qAcc .qaccbtn.undo'), 'the first product keeps your "Приемам"')
     pg.click('#qAcc .qaccbtn.undo'); pg.wait_for_timeout(500)
     ok(word(pg) == 'Провери' and not pg.evaluate("LC.state.current.p.accepted") and pg.locator('#qAcc').count() == 0, '"Върни": orange again')
     ok(no_side_scroll(pg), 'no sideways scroll')
@@ -2070,7 +2071,8 @@ with sync_playwright() as p:
        'after sending: both are in the closed fold "Чакат отговор · 2" with "изпратено", "Изпрати 2 отново", step 2 is done')
     pg.go_back(); pg.wait_for_timeout(300)
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
-    ok(pg.is_hidden('#toCheckRow'), 'v2.47: after "Send", the "За проверка" row leaves the start screen')
+    # v2.85: changed on purpose (user 4 Dec: "but why doesnt it show that I sent them?"): the row stays while the answer is not in
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'нови: 0 · изпратени: 2 · внеси отговора тук', 'v2.85: after "Send" the row stays: "%s"' % pg.inner_text('#toCheckSub'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
     ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == 'нови: 0 · изпратени: 2 · внеси отговора тук' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
@@ -2129,7 +2131,7 @@ with sync_playwright() as p:
                'Details: the reason, and all doses with %% of the limit, biggest first (%s)' % pg.inner_text('#doseAll'))
             pg.click('#detBtn'); pg.wait_for_timeout(200)
             pg.click('#qList .qaccbtn'); pg.wait_for_timeout(400)
-            ok(word(pg) == 'Clear' or pg.locator('#qList .dot.g-orange').count() == 0, '"OK for me" on Magnesium: no orange left (%s)' % word(pg))
+            ok(word(pg) == 'OK for you' or pg.locator('#qList .dot.g-orange').count() == 0, '"OK for me" on Magnesium: no orange left (%s)' % word(pg))
         ctx.close()
     ctx, pg = new_page(b, base, 'en-GB', width=390)
     read_label(pg, 'Ingredients: oats, sugar, salt. Nutrition per 100 g: magnesium 300 mg, iron 14 mg', 'food')
@@ -2355,9 +2357,9 @@ with sync_playwright() as p:
        and pg.locator('#chkSentList li').count() == 2 and no_side_scroll(pg), 'v2.84: 1 row under "Goes to Claude now · 1", the 2 sent ones in "Sent before, waiting for the answer · 2" (360 px)')
     pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('lc.products')); p['label-n0'].sent = 1795800000000; localStorage.setItem('lc.products', JSON.stringify(p)); })()"); reload_ready(pg)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_hidden('#toCheckRow') and pg.inner_text('#histCheckSub') == '0 new · 3 sent · import the answer here' and no_side_scroll(pg)
+    ok(not pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.inner_text('#histCheckSub') == '0 new · 3 sent · import the answer here' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
-       'all sent: the start row goes; History: "0 new · 3 sent · import the answer here", not cut at 360 px')
+       'all sent: the start row stays (v2.85); History: "0 new · 3 sent · import the answer here", not cut at 360 px')
     ctx.close()
     # your own name in the pack search
     ctx, pg = new_page(b, base, 'en-GB', width=390)
@@ -3376,13 +3378,24 @@ with sync_playwright() as p:
     ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: Back is there while the label is read')
     pg.click('#labelPanel > .appbar .panel-back'); pg.wait_for_timeout(400)
     ok(pg.is_visible('#cardLabel') and pg.is_hidden('#labelPanel'), 'v2.76: Back while reading goes to the start screen')
+    ok(pg.is_visible('#readRow') and pg.inner_text('#readRowT').startswith(('Reading a label', 'Label read')), 'v2.85: the read goes on after Back: the start screen row "%s"' % pg.inner_text('#readRowT'))
     busy76(pg, False); pg.wait_for_timeout(300)
-    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: the read that was running is dropped: no result opens later by itself')
+    # v2.85: changed on purpose: the read is no longer dropped; it still never opens by itself, the row says the answer
+    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel') and pg.inner_text('#readRowT').startswith('Label read') and 'tap to see' in pg.inner_text('#readRowS'),
+       'v2.85: no result opens by itself; the row says "%s · %s"' % (pg.inner_text('#readRowT'), pg.inner_text('#readRowS')))
+    ok(pg.evaluate("LC.state.history.length") >= 1, 'v2.85: the label read while away is in History')
+    pg.click('#readRow'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=10000)
+    ok(pg.is_visible('#answer') and pg.is_hidden('#readRow'), 'v2.85: a tap on the row opens the result; the row goes')
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     pg.click('#ocrRead'); busy76(pg); pg.go_back(); pg.wait_for_timeout(400)
     ok(pg.is_visible('#cardLabel'), 'v2.76: phone Back while reading goes to the start screen')
     busy76(pg, False); pg.wait_for_timeout(300)
-    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel'), 'v2.76: phone Back: no result opens later')
+    ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel') and pg.is_visible('#readRow'), 'v2.76/v2.85: phone Back: no result opens by itself; the row has it')
+    pg.evaluate("document.getElementById('readRow').click()"); pg.wait_for_timeout(500)
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     pg.click('#ocrRead'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     ok(pg.is_visible('#answer'), 'v2.76: the next read works as before')
@@ -3455,11 +3468,13 @@ with sync_playwright() as p:
     pg.click('#ocrRead')
     seen = None
     for _ in range(300):
-        st = pg.evaluate("(() => { const b = document.getElementById('ocrRead'), c = document.getElementById('ocrChip'), s = document.getElementById('ocrStatus'); return { busy: b.classList.contains('busy'), btn: b.textContent, chip: !c.hidden && getComputedStyle(c).display !== 'none' ? c.textContent : '', line: getComputedStyle(s).display !== 'none' && !s.hidden, bottom: b.getBoundingClientRect().bottom, vh: innerHeight, chipTop: c.getBoundingClientRect().top, imgTop: document.getElementById('cropWrap').getBoundingClientRect().top } })()")
+        st = pg.evaluate("(() => { const b = document.getElementById('ocrRead'), c = document.getElementById('ocrChip'), s = document.getElementById('ocrStatus'); return { busy: b.classList.contains('busy'), btn: b.textContent, chip: !c.hidden && getComputedStyle(c).display !== 'none' ? c.textContent : '', line: getComputedStyle(s).display !== 'none' && !s.hidden, bottom: b.getBoundingClientRect().bottom, vh: innerHeight, chipTop: c.getBoundingClientRect().top, imgTop: document.getElementById('cropWrap').getBoundingClientRect().top, ring: document.getElementById('readRing').hidden ? '' : document.getElementById('readRingPct').textContent } })()")
         if st['busy']: seen = st; break
         pg.wait_for_timeout(50)
-    ok(seen and seen['btn'] == seen['chip'] and seen['btn'].startswith(('Getting the reader', 'Reading', 'Looking')) and not seen['line'] and seen['bottom'] <= seen['vh'] and 0 <= seen['chipTop'] - seen['imgTop'] < 30,
-       'v2.77: while reading, the Check button (in view) and a chip at the top of the photo say what happens; the grey line under the photo is hidden (%s)' % seen)
+    # v2.85: changed on purpose (user chose "A · ring + note"): the ring with the % on the photo replaces the chip at the top
+    ok(seen and seen['ring'].endswith(' %') and not seen['chip'] and seen['btn'].startswith(('Getting the reader', 'Reading', 'Looking')) and seen['btn'].endswith(seen['ring'])
+       and not seen['line'] and seen['bottom'] <= seen['vh'],
+       'v2.77/v2.85: while reading, the Check button (in view) says what happens with the %%, the ring on the photo shows the %%; the grey line under the photo is hidden (%s)' % seen)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     nat = pg.evaluate('window.__nat')
     ok(nat == [['start', 'Reading the text…'], ['stop', 'The label is read. Tap to see the result.']], 'v2.77: the Android app is told when reading starts and ends (screen on, reading goes on with the screen off) (%s)' % nat)
@@ -3477,7 +3492,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(100)
     pg.wait_for_timeout(300)
     nat = pg.evaluate('window.__nat')
-    ok(nat == [['start', 'Reading the text…'], ['stop', '']], 'v2.77: Back during a read: the app is told "stop", no "label is read" notice (%s)' % nat)
+    # v2.85: changed on purpose (user: "the option to go back and use the app again while it computes ... and it notifies me"): the read goes on
+    ok(nat == [['start', 'Reading the text…'], ['stop', 'The label is read. Tap to see the result.']], 'v2.85: Back during a read: the read goes on and the app gets the "label is read" notice (%s)' % nat)
     # your list vs the EU (user: "it says banned or on your list - separate them")
     pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
     pg.locator('button', has_text='Seed oils').first.click(); pg.wait_for_timeout(300)
@@ -3561,12 +3577,13 @@ with sync_playwright() as p:
     ok(pg.is_visible('#photoTips') and tips == ['Only the ingredient list', 'Close, flat, no glare', 'Round bottle?'] and pg.inner_text('#takePhoto strong') == 'Take a photo' and r[0] >= 170,
        'v2.79: "Read a label": big "Take a photo" card (%s px), then Gallery + Type, then 3 tips' % r)
     ok(no_side_scroll(pg), 'v2.79: the new layout has no sideways scroll')
-    pg.evaluate("LC.busyUi('Reading the text…')"); h0 = pg.evaluate("document.getElementById('bgHint').hidden")
+    # v2.85: changed on purpose: Back no longer stops the read, so the line shows in a browser too
+    pg.evaluate("LC.busyUi('Reading the text…')"); h0 = pg.evaluate("[document.getElementById('bgHint').hidden, document.getElementById('bgHint').textContent]")
     pg.evaluate("window.LCNative = { readStart: () => {}, readStop: () => {} }; LC.busyUi('Reading the text…')")
     h1 = pg.evaluate("[document.getElementById('bgHint').hidden, document.getElementById('bgHint').textContent]")
     pg.evaluate("LC.busyUi('')"); h2 = pg.evaluate("document.getElementById('bgHint').hidden")
-    ok(h0 and h1 == [False, 'You can leave the app. A notice tells you when it is done.'] and h2,
-       'v2.79: while it reads, the Android app says "You can leave the app…"; a browser does not (reading stops there); gone when done (%s %s %s)' % (h0, h1, h2))
+    ok(h0 == h1 == [False, 'You can go back or leave the app. We tell you when it is done.'] and h2,
+       'v2.85: while it reads: "You can go back or leave the app…" (browser and Android app); gone when done (%s %s %s)' % (h0, h1, h2))
     pg.evaluate("delete window.LCNative; LC.busyUi('')")
     ctx.close()
     # fix a name: tap = Fix (split / keep only / edit / not an ingredient); "Edit the whole list" button
@@ -4074,6 +4091,155 @@ with sync_playwright() as p:
         r = pg.evaluate("""x => { const p = { code: x.code, kind: x.kind, source: 'own', name: x.name, ingredientsText: x.ingredients, texts: [x.ingredients] }, a = LC.analyze(p);
           return a.rows.filter(r => r.pos && !(r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label))).map(r => r.label); }""", x)
         ok(r == [], 'v2.84 our list: %s %s - every name known (%s)' % (x['brand'], x['name'], r))
+    ctx.close()
+    # ---------- v2.85 (user 4 Dec): sent count, reading ring + read while away, groups as rows, "OK for you", notes ----------
+    print('\nv2.85: sent count, reading ring, groups, OK for you, notes')
+    ctx, pg = new_page(b, base, 'en-GB', width=360)
+    ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='{"message":"Not Found"}'))
+    # "but why doesnt it show that I sent them?": sent label photos AND sent scans count; the start row stays while they wait
+    pg.evaluate("""() => { const now = Date.now();
+      for (const c of ['label-2101', 'label-2102']) LC.saveProduct({ code: c, kind: 'food', source: 'label', name: 'Tea ' + c, ingredientsText: 'Melisse', texts: ['x'], read: { photo: true }, sent: now - 6e4, fetchedAt: now });
+      for (const c of ['3800024310515', '9001475095349']) LC.saveProduct({ code: c, kind: 'food', source: 'off', name: 'Scan ' + c, ingredientsText: 'Zucker', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
+      localStorage.setItem('lc.chkOut', JSON.stringify(['3800024310515', '9001475095349'])); }""")
+    reload_ready(pg)
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '0 new · 4 sent · import the answer here' and no_side_scroll(pg),
+       'v2.85: 2 label photos + 2 scans sent: the start row stays: "0 new · 4 sent · import the answer here" (%s)' % pg.inner_text('#toCheckSub'))
+    pg.evaluate("localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: Date.now(), tried: Date.now(), ok: Date.now(), photos: {} }))")
+    reload_ready(pg)
+    ok(pg.inner_text('#toCheckSub') == "0 new · 4 sent · waiting for Claude's answer"
+       and pg.evaluate("document.getElementById('toCheckSub').scrollWidth <= document.getElementById('toCheckSub').clientWidth + 1"),
+       "v2.85: with the private backup: \"0 new · 4 sent · waiting for Claude's answer\", not cut at 360 px (%s)" % pg.inner_text('#toCheckSub'))
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == "0 new · 4 sent · waiting for Claude's answer", 'v2.85: History says the same (%s)' % pg.inner_text('#histCheckSub'))
+    pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: ['label-2101', 'label-2102', '3800024310515', '9001475095349'].map(code => ({ code, ok: true })) }), true)""")
+    pg.wait_for_timeout(300)
+    ok(pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [],
+       'v2.85: when Claude\'s answer is in, the start row goes')
+    pg.evaluate("localStorage.removeItem('lc.gh')")
+    ctx.close()
+
+    # Mozzarella Sticks (user: "showed only 4 ingredients when in reality its more?"; chose "Yes, each name a row"): the Open Food Facts UK list
+    # has 2 parts in brackets; each name is a row with its part ("part of: …"); the allergen note is not a row; "May also contain Egg" = traces
+    MOZ = ('80% Mozzarella Cheese Sticks in Breadcrumbs (41% Mozzarella Cheese (Milk), Wheat Flour, Water, Rapeseed Oil, 5% Cream Cheese (Milk), Modified Potato Starch, '
+           'Ground Spices, Potato Flakes, Potato Starch, Yeast, Salt, Thickener: Methyl Cellulose; Herbs, Spice Extract, Natural Flavouring), 20% Chilli Dip (Sugar, Water, '
+           'Red Pepper, 2.5% Chillies, Modified Maize Starch, Brandy Vinegar, Apple Juice, Salt, Acid: Citric Acid). Allergy Advice For allergens, including Cereals containing '
+           'Gluten, see ingredients in bold. May also contain Egg')
+    ctx, pg = new_page(b, base, 'en-GB', width=390)
+    pg.evaluate("LC.state.allergens.food = ['milk']; localStorage.setItem('lc.allergens', JSON.stringify(LC.state.allergens))")
+    pg.evaluate("""t => { LC.saveProduct({ code: '4056489387893', kind: 'food', source: 'off', name: 'Clever Select Mozzarella Sticks', ingredientsText: t, texts: [t], tags: [],
+      allergens: ['en:milk', 'en:gluten'], traces: ['en:eggs'], analysis: [], cats: [], fetchedAt: Date.now() }); }""", MOZ)
+    r = pg.evaluate("""t => { const a = LC.analyze({ code: '4056489387893x', kind: 'food', source: 'off', name: 'Moz', ingredientsText: t, texts: [t], tags: [], allergens: [], traces: [] });
+      return { v: a.verdict, rows: a.rows.filter(r => r.pos).map(r => [r.label, r.part || '']), traces: a.traces.all.map(x => x.id) }; }""", MOZ)
+    parts = sorted(set(x[1] for x in r['rows']))
+    ok(len(r['rows']) == 24 and parts == ['20% Chilli Dip', '80% Mozzarella Cheese Sticks in Breadcrumbs'] and r['rows'][0][0] == '41% Mozzarella Cheese'
+       and r['rows'][-1] == ['Acid: Citric Acid', '20% Chilli Dip'] and not any('bold' in x[0].lower() or 'allerg' in x[0].lower() for x in r['rows']),
+       'v2.85: the UK list = 24 rows (was 4), each with its part; "see ingredients in bold" is not a row (%d rows, parts %s)' % (len(r['rows']), parts))
+    ok(r['v'] == 'avoid' and r['traces'] == ['eggs'], 'v2.85: milk (your allergen) found inside the brackets; "May also contain Egg" = traces (%s %s)' % (r['v'], r['traces']))
+    pg.evaluate("LC.showProduct(LC.state.products['4056489387893'])"); pg.wait_for_timeout(600)
+    if pg.is_visible('#detBtn'): pg.click('#detBtn'); pg.wait_for_timeout(200)
+    sb = pg.locator('.strip button[title*="Apple Juice"]')
+    ok(sb.count() == 1 and sb.get_attribute('title') == '#22 Apple Juice · part of: 20% Chilli Dip', 'v2.85: "Apple Juice" from the dip is its own block: "%s"' % (sb.get_attribute('title') if sb.count() else '-'))
+    sb.click(); pg.wait_for_timeout(500)
+    pg.locator('#groups li', has_text='Apple Juice').first.click(); pg.wait_for_timeout(500)
+    meta = pg.inner_text('.d-meta') if pg.locator('.d-meta').count() else ''
+    ok('part of: 20% Chilli Dip' in meta, 'v2.85: the detail says "part of: 20%% Chilli Dip" (%s)' % meta)
+    ok(no_side_scroll(pg), 'v2.85: no sideways scroll')
+    ctx.close()
+
+    # notes on the label are not ingredients: "Fett gedruckte Zutaten enthalten allergene Inhaltsstoffe." and footnotes ("*aus biologisch…", "1 milchsauer vergoren")
+    ctx, pg = new_page(b, base, 'de-AT', width=390)
+    rows = lambda t: pg.evaluate("t => LC.analyze({ code: 'x85', kind: 'food', source: 'label', name: 'x', ingredientsText: t, texts: [t] }).rows.filter(r => r.pos).map(r => r.label)", t)
+    r1 = rows('Zutaten: Gurken, Wasser, Zucker, Essig, 1,5% Honig, Salz unjodiert, gelbe Senfsamen. Fett gedruckte Zutaten enthalten allergene Inhaltsstoffe.')
+    ok(len(r1) == 7 and not any('fett' in x.lower() or 'allergen' in x.lower() for x in r1), 'v2.85: Cornichons: 7 rows, the bold note is not a row (%s)' % r1)
+    r2 = rows('Karottensaft*,1. *aus biologisch-dynamischer Landwirtschaft, 1 milchsauer vergoren\n\nBei der Aufzählung mehrerer Herkunftsländer werden die Rohwaren für dieses Produkt je nach Verfügbarkeit aus einem dieser Länder bezogen.')
+    ok(r2 == ['Karottensaft'], 'v2.85: Karotte: 1 row, the footnotes and the origin note are not rows (%s)' % r2)
+    al = pg.evaluate("() => JSON.stringify(LC.analyze({ code: 'x86', kind: 'food', source: 'label', name: 'x', ingredientsText: 'Ingredients: flour, sugar, egg yolk', texts: ['x'] }).rows.map(r => r.allergens))")
+    ok('eggs' in al, 'v2.85: "egg yolk" = eggs (%s)' % al)
+    ctx.close()
+
+    # "OK for me" (user: "thats confusing its like the Spezi is good"; chose B): the word is "OK for you" (blue), the line "1 attention point · you said OK",
+    # the chip "1 accepted"; History the same; Undo gives "Check" again
+    ctx, pg = new_page(b, base, 'en-GB', width=360)
+    read_label(pg, 'Ingredients: pork, salt, sugar, preservative: E252.', 'food', 'Salami test')
+    ok(word(pg) == 'Check' and pg.locator('#qList .qaccbtn').count() == 1, 'v2.85: E252 is orange: "Check" with "OK for me"')
+    code85 = pg.evaluate("LC.state.current.p.code")
+    pg.click('#qList .qaccbtn'); pg.wait_for_timeout(500)
+    ok(word(pg) == 'OK for you' and pg.locator('#answer.v-okyou, #answer .qa.v-okyou, .qa.v-okyou').count() >= 1, 'v2.85: after "OK for me" the word is "OK for you" (%s)' % word(pg))
+    ok(pg.inner_text('#oneLine') == '1 attention point · you said OK' and pg.locator('.qchip.acc').count() == 1 and pg.inner_text('.qchip.acc').replace('\n', ' ') == '1 accepted',
+       'v2.85: the line "1 attention point · you said OK" and the chip "1 accepted" (%s / %s)' % (pg.inner_text('#oneLine'), pg.inner_text('.qchip.acc') if pg.locator('.qchip.acc').count() else '-'))
+    ok(pg.locator('#qAcc .dot.acc').count() == 1 and pg.inner_text('#qAcc').count('You said OK for me in this product') == 1, 'v2.85: the accepted row keeps an orange dot with a tick and "You said OK for me in this product"')
+    ok(no_side_scroll(pg), 'v2.85: no sideways scroll at 360 px')
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    hr = pg.locator('#historyList li.hrow').first.inner_text().replace('\n', ' | ')
+    ok('1 accepted' in hr and pg.locator('#historyList li.hrow').first.locator('.dot.g-acc').count() == 1 and pg.inner_text('#histCount .hc[data-v=ok] b') == '1',
+       'v2.85: History row: blue dot and "1 accepted"; it counts with "Clear" (%s)' % hr)
+    pg.locator('#historyList li.hrow').first.locator('button').first.click(); pg.wait_for_selector('#qAcc .qaccbtn.undo')
+    pg.click('#qAcc .qaccbtn.undo'); pg.wait_for_timeout(500)
+    ok(word(pg) == 'Check' and pg.locator('.qchip.acc').count() == 0, 'v2.85: Undo: "Check" again, no "accepted" chip')
+    ctx.close()
+    ctx, pg = new_page(b, base, 'de-AT', dark=True, width=390)
+    read_label(pg, 'Zutaten: Schweinefleisch, Salz, Zucker, Konservierungsstoff: E252.', 'food', 'Salami Test')
+    pg.click('#qList .qaccbtn'); pg.wait_for_timeout(500)
+    ok(word(pg) == 'OK für dich' and pg.inner_text('#oneLine') == '1 Prüfpunkt · von dir als OK markiert', 'v2.85: German, dark: "OK für dich", "1 Prüfpunkt · von dir als OK markiert"')
+    ctx.close()
+    # a product from our list (the user's Spezi Zero): "OK for me" stays in History and after a restart (it showed "Check" again)
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("() => LC.lookup('9015160001515')"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+    ok(word(pg) == 'Check' and pg.locator('#qList .qaccbtn').count() == 1, 'v2.85: Spezi Zero (our list): "Check" with "OK for me" on aspartame')
+    pg.click('#qList .qaccbtn'); pg.wait_for_timeout(500)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.locator('#historyList li.hrow').first.locator('.dot.g-acc').count() == 1 and '1 accepted' in pg.locator('#historyList li.hrow').first.inner_text(),
+       'v2.85: our list: History shows the blue dot and "1 accepted" (%s)' % pg.locator('#historyList li.hrow').first.inner_text().replace('\n', ' | '))
+    reload_ready(pg)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    pg.locator('#historyList li.hrow').first.locator('button').first.click(); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+    ok(word(pg) == 'OK for you' and pg.is_visible('#qAcc .qaccbtn.undo'), 'v2.85: our list: after a restart it is still "OK for you" (%s)' % word(pg))
+    ctx.close()
+
+    # reading a label (user: "I want a visible progress bar or circle, and also I want the option to go back and use the app again while it computes";
+    # chose A = ring with % on the photo, C = a row on the start screen while away and when done). The new reader (Paddle), as on the phone.
+    bp85 = p.chromium.launch()
+    _bp85nc = bp85.new_context
+    def _bp85(*a, **k):
+        c = _bp85nc(*a, **k); c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
+    bp85.new_context = _bp85
+    ctx, pg = new_page(bp85, base, 'en-GB')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
+    ok(pg.is_hidden('#readRing'), 'v2.85: no ring before "Check"')
+    pg.click('#ocrRead'); busy76(pg)
+    seen = []
+    for _ in range(200):
+        if not pg.evaluate("LC.readBusy()"): break
+        if pg.is_visible('#readRing'): seen.append(int(pg.inner_text('#readRingPct').replace('%', '').strip() or 0))
+        if len(seen) >= 4 and seen[-1] > seen[0]: break
+        pg.wait_for_timeout(150)
+    ok(seen and all(x <= y for x, y in zip(seen, seen[1:])) and seen[-1] > seen[0] and 0 <= seen[0] <= 99 and ' %' in pg.inner_text('#ocrRead') and pg.inner_text('#bgHint') == 'You can go back or leave the app. We tell you when it is done.',
+       'v2.85: the ring on the photo counts up (%s); the button says "%s"; the hint says you can go back' % (seen, pg.inner_text('#ocrRead')))
+    pg.click('#labelPanel > .appbar .panel-back'); pg.wait_for_timeout(300)
+    if pg.evaluate("LC.readBusy()"):
+        ok(pg.is_visible('#readRow') and re.match(r'Reading a label · \d+ %$', pg.inner_text('#readRowT')) and pg.evaluate("parseFloat(document.querySelector('#readRowBar i').style.width) >= 0"),
+           'v2.85: away: the start row "%s" with a bar' % pg.inner_text('#readRowT'))
+        pg.click('#cardLabel')
+        st = pg.evaluate("() => ({ busy: LC.readBusy(), panel: !document.getElementById('labelPanel').hidden, ring: !document.getElementById('readRing').hidden, res: !document.getElementById('result').hidden })")
+        ok((st['busy'] and st['panel'] and st['ring']) or (not st['busy'] and (st['res'] or st['panel'])), 'v2.85: "Read a label" while one is read shows that read with its ring (it goes on), no second read (%s)' % st)
+        if pg.evaluate("LC.readBusy()"): pg.go_back(); pg.wait_for_timeout(200)
+    busy76(pg, False); pg.wait_for_timeout(400)
+    if pg.is_visible('#readRow'):
+        ok(pg.inner_text('#readRowT').startswith('Label read · ') and pg.is_hidden('#readRing'), 'v2.85: done while away: "%s", the ring is gone' % pg.inner_text('#readRowT'))
+        pg.click('#readRow'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=10000)
+        ok(pg.is_hidden('#readRow'), 'v2.85: the row opens the result and goes')
+    else:
+        ok(pg.is_hidden('#readRing'), 'v2.85: the read ended on the label screen: the result as before, no ring left')
+    ctx.close(); bp85.close()
+
+    # our list: the 5 new products from label photos are fully known (Slovak/Czech corn names added)
+    ctx, pg = new_page(b, base, 'en-GB')
+    own = json.load(open(os.path.join(ROOT, 'data', 'products.json'), encoding='utf-8'))['products']
+    for code in ('9100000771687', '3083680086936', '4056489387893', '8001440119859', '4070765031133'):
+        x = next(o for o in own if o['code'] == code)
+        r = pg.evaluate("""x => { const p = { code: x.code, kind: x.kind, source: 'own', name: x.name, ingredientsText: x.ingredients, texts: [x.ingredients] }, a = LC.analyze(p);
+          return a.rows.filter(r => r.pos && !(r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label))).map(r => r.label); }""", x)
+        ok(r == [], 'v2.85 our list: %s %s - every name known (%s)' % (x['brand'], x['name'], r))
     ctx.close()
     b.close()
 srv.shutdown()

@@ -483,6 +483,36 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(['Johannisbeermark rot', 'Johannisbeeren', 'Ribisel', 'Paprika rot'].every(x => LCDB.knownFood(x)), 'currants and colour words are known');
   }
 
+  console.log('\n34 v2.85: notes and footnotes are not names, parts in brackets (Mozzarella Sticks UK list, 4 Dec), "may also contain", yolk, corn');
+  {
+    const lab = t => LCDB.labelSegments(t).map(s => s.text || s).join('|');
+    const st = t => t;   // the notes are taken out inside splitIngredients
+    const T = [
+      ['Gurken, Wasser, Zucker, Essig, 1,5% Honig, Salz unjodiert, gelbe Senfsamen. Fett gedruckte Zutaten enthalten allergene Inhaltsstoffe.', 'fett'],
+      ['wheat flour, sugar. Allergy Advice: for allergens, including cereals containing gluten, see ingredients in bold.', 'bold'],
+      ['Weizenmehl, Zucker. Allergiker: siehe fett gedruckte Zutaten.', 'fett'],
+    ];
+    for (const [t, bad] of T) { const r = LCDB.splitIngredients(st(t)).join('|'); ok(!r.toLowerCase().includes(bad) && r.length > 10, '"' + t.slice(-45) + '" -> ' + r); }
+    const keep = LCDB.splitIngredients('Zutaten: Milchfett, Zucker, Butterreinfett. Allergiker: kann Spuren von Nüssen enthalten.').join('|');
+    ok(/Milchfett/.test(keep) && /Butterreinfett/.test(keep), '"…fett" names stay: ' + keep);
+    const ls = t => LCDB.labelSegments(t);
+    const a1 = ls('Zucker, Kakaobutter. Allergiker: kann Spuren von Nüssen enthalten.');
+    ok(a1.traceFrom === 3 && /Spuren von Nüssen/.test(a1.segs[2]), 'an "Allergiker:" line with no bold word stays (traces): ' + JSON.stringify(a1));
+    const a2 = ls('Weizenmehl, Zucker. Allergiker: siehe fett gedruckte Zutaten. Kann Spuren von Soja enthalten.');
+    ok(a2.segs.join('|') === 'Weizenmehl|Zucker|Kann Spuren von Soja enthalten.' && a2.traceFrom === 3, '"Allergiker: siehe fett gedruckte Zutaten." goes whole: ' + JSON.stringify(a2));
+    const k = LCDB.splitIngredients(st('Karottensaft*¹. *aus biologisch-dynamischer Landwirtschaft, ¹milchsauer vergoren'), true).filter(x => !LCDB.isHead(x));
+    ok(k.length >= 1 && /^Karottensaft/.test(k[0]), 'Karotte: the first name is the juice: ' + k.join(' | '));
+    const g = LCDB.splitIngredients('80% Mozzarella Cheese Sticks in Breadcrumbs (41% Mozzarella Cheese (Milk), Wheat Flour, Water, Rapeseed Oil, Salt), 20% Chilli Dip (Sugar, Water, Red Pepper, Apple Juice, Salt)', true);
+    const heads = g.filter(x => LCDB.isHead(x));
+    ok(heads.length === 2 && LCDB.headCount(heads[0]) === 5 && LCDB.unHead(heads[0]) === '80% Mozzarella Cheese Sticks in Breadcrumbs' && LCDB.headCount(heads[1]) === 5,
+      'two parts in brackets: 2 heads with 5 names each: ' + g.map(x => LCDB.isHead(x) ? '[' + LCDB.unHead(x) + ' ' + LCDB.headCount(x) + ']' : x).join(' | '));
+    ok(LCDB.splitIngredients('Mehl (Weizen, Roggen, Reis), Wasser').join('|') === 'Mehl (Weizen, Roggen, Reis)|Wasser', 'without "parts" the old split stays: ' + LCDB.splitIngredients('Mehl (Weizen, Roggen, Reis), Wasser').join('|'));
+    const tr = LCDB.labelSegments('sugar, salt. May also contain egg');
+    ok(tr.traceFrom === 3 && tr.segs[2] === 'May also contain egg', '"May also contain Egg" = traces: ' + JSON.stringify(tr));
+    ok(LCDB.checkFood('flour, egg yolk', 'en').allergens.some(a => (a.id || a) === 'eggs'), 'egg yolk = eggs');
+    ok(['cukrová kukurica v zrnách', 'cukrová kukuřice v zrnech', 'kukurica', 'sladká kukurica'].every(x => LCDB.knownFood(x)), 'Slovak and Czech corn names are known');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

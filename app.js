@@ -89,7 +89,11 @@
   const GROUPS = ['red', 'orange', 'info', 'nodata', 'green'];   // nodata (grey): a cosmetic name the app does not know
   const LEVEL_GROUP = { b: 'red', c: 'orange', u: 'orange', r: 'info', n: 'green' };
   const SEV = { b: 5, c: 4, u: 3, r: 2, n: 1 };
-  const VERDICT_DOT = { avoid: 'g-red', check: 'g-orange', ok: 'g-green', partial: 'g-grey', unknown: 'g-grey' };
+  const VERDICT_DOT = { avoid: 'g-red', check: 'g-orange', ok: 'g-green', okyou: 'g-acc', partial: 'g-grey', unknown: 'g-grey' };
+  // v2.85 (user 4 Dec: "its like the Spezi is good"; mockup "OK for me", chose "B · OK for you"): a product that is Clear only
+  // because you accepted its attention points shows "OK for you" (blue), not "Clear". Only the shown word: a.verdict stays 'ok'.
+  const accN = a => (a && a.rows ? a.rows.filter(r => r.accepted).length : 0);
+  const shownV = a => (a.verdict === 'ok' && accN(a) ? 'okyou' : a.verdict);
   const PARTIAL_MIN = 0.7;   // cosmetics: fewer known names than this share = "Incomplete result" instead of "No warnings"
   const LOCALE = { en: 'en-GB', de: 'de-AT', bg: 'bg-BG' };
   const KINDS = ['food', 'cosmetic', 'household'];
@@ -273,6 +277,8 @@
     // v2.68: a product from our list keeps the picture (from the list, or from the copy you scanned before)
     const q = ownProduct(o), c = state.products[code];
     q.image = o.image || (c && c.image) || '';
+    // v2.85 (Spezi Zero, 4 Dec): your "OK for me" stays on a product from our list (History and the next open showed "Check" again)
+    if (c && c.accepted && c.accepted.length) q.accepted = c.accepted.slice();
     return q;
   }
   // A saved product; for products from our list, the newest copy of the list.
@@ -764,6 +770,22 @@
       extra.push(x);
     }
 
+    // v2.85 (user 4 Dec: Mozzarella Sticks showed 4 rows; chose "Yes, each name a row"): a group heading ("80% Mozzarella Cheese
+    // Sticks in Breadcrumbs", "Chili-Dip") is no ingredient. Its names are rows that say which part they belong to (r.part);
+    // what was found only in the heading text stays as an extra row (no number).
+    if (rows.some(r => LCDB.isHead(r.text))) {
+      const named = [], heads = [];
+      let part = '', left = 0;
+      for (const r of rows) {
+        if (LCDB.isHead(r.text)) { left = LCDB.headCount(r.text) || Infinity; r.text = LCDB.unHead(r.text); r.label = shortSeg(r.text); part = r.label; heads.push(r); continue; }
+        if (part && left > 0) { r.part = part; left--; } else part = '';
+        named.push(r);
+      }
+      const ids = new Set(named.flatMap(r => r.allergens.map(a => a.id)));
+      for (const h of heads) if (h.additives.length || h.rules.length || h.allergens.some(a => !ids.has(a.id))) { h.pos = null; extra.push(h); }
+      named.forEach((r, i) => { r.pos = i + 1; });
+      rows.splice(0, rows.length, ...named);
+    }
     const out = rows.concat(extra).map(row => {
       let level = 'n';
       for (const x of [...row.additives, ...row.rules]) if (SEV[x.level] > SEV[level]) level = x.level;
@@ -1263,6 +1285,7 @@
     try { navigator.vibrate(pat); } catch (e) { /* not allowed here */ }
   }
   async function showProduct(p, note) {
+    if (readDone && readDone.code === p.code) { readDone = null; renderReadRow(); }   // v2.85
     if (DBINFO === null) {
       showStatus(t('status.dbLoading'));
       await dbReady;
@@ -1365,7 +1388,7 @@
     avoid: 'M7 7l10 10M17 7L7 17', check: 'M12 6.5v7M12 17.5h.01', ok: 'M6 12.5l4 4L18 8',
     unknown: 'M9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.4M12 17.5h.01'
   };
-  QA_ICON.partial = QA_ICON.unknown;
+  QA_ICON.partial = QA_ICON.unknown; QA_ICON.okyou = QA_ICON.ok;   // v2.85
   // v2.65 (user 30 Nov: "when a food is found by barcode it should indicate it so you know it's fully checked"; then
   // "what I lack is seeing how many ingredients there are and how many are checked"; chose "Count: B" + "Source mark: A"):
   // a bar with one block per ingredient (striped = not recognised), "6 of 9 checked", and where the list came from.
@@ -1379,7 +1402,7 @@
     const by = okedBy(p), you = by ? items.filter(unkState).length : 0;
     const miss = you ? 0 : items.filter(unkState).length, done = items.length - miss - you;
     const bar = el('div', { class: 'qseg', 'aria-hidden': 'true' }, items.map(x => {
-      const unk = unkState(x), g = x.r.group;
+      const unk = unkState(x), g = x.r.accepted ? 'orange' : x.r.group;   // v2.85: an accepted point stays orange in the bar
       return el('i', { class: unk && g !== 'red' && g !== 'orange' ? (you ? 'you' : 'unk') : g === 'green' ? null : 'g-' + g });
     }));
     return el('div', { class: 'qcount' + (miss || you ? '' : ' all'), id: 'qCount' }, bar,
@@ -1459,10 +1482,11 @@
     return { title: cap(ad.name) + ' · ' + ad.e, why: [...rest, onLabel].filter(Boolean).join(' · ') };
   }
   function answerCard(p, a) {
-    const v = a.verdict, word = t('v.' + v);
+    const v = shownV(a), word = t('v.' + v), acc = accN(a);
     const items = v === 'unknown' ? [] : readItems(p, a);
     // v2.65: the count replaces "N ingredients checked" (green) and "N of M recognised" (grey); other lines stay
-    const fl = items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
+    const fl = v === 'okyou' ? el('p', { class: 'qy one acc', id: 'oneLine', text: tn('qa.accN', acc) })
+      : items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
     const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
       nameRow(p),
       qWord(p, v),
@@ -1471,11 +1495,14 @@
       shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null
     );
     // v2.34: the colour counts as chips; a tap opens "Details" at that colour (v2.65: not green or grey: the count says them)
-    const chipGroups = v !== 'unknown' && a.rows.length ? GROUPS.filter(g => a.counts[g] && g !== 'green' && !(g === 'nodata' && items.length)) : [];   // nodata = "not recognised" in the count
-    if (chipGroups.length) {
+    const cnt = g => a.counts[g] - (g === 'info' ? acc : 0);   // v2.85: accepted points have their own chip
+    const chipGroups = v !== 'unknown' && a.rows.length ? GROUPS.filter(g => cnt(g) && g !== 'green' && !(g === 'nodata' && items.length)) : [];   // nodata = "not recognised" in the count
+    if (chipGroups.length || acc) {
       card.append(el('div', { class: 'qchips', id: 'qChips', role: 'group', 'aria-label': t('strip.aria') },
         chipGroups.map(g => el('button', { type: 'button', class: 'qchip g-' + g, 'data-g': g, onclick: () => openGroup(g) },
-          el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(a.counts[g]) }), ' ' + t('legend.' + g))))));
+          el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(cnt(g)) }), ' ' + t('legend.' + g)))),
+        acc ? el('button', { type: 'button', class: 'qchip acc', 'data-g': 'acc', onclick: () => { const q = $('qAcc'); if (q) q.scrollIntoView({ block: 'center', behavior: smooth() }); } },
+          el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(acc) }), ' ' + t('legend.acc'))) : null));
     }
     if (v !== 'unknown' && a.rows.length) { card.append(sourceMark(p)); const cb = countryBox(p); if (cb) card.append(cb); }
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
@@ -1509,8 +1536,8 @@
     // v2.39: what you accepted in this product, with "Върни"
     const accRows = a.rows.filter(r => r.accepted);
     if (accRows.length) card.append(el('ul', { class: 'qlist qacc', id: 'qAcc' }, accRows.map(r => el('li', { class: 'qacc-li' },
-      el('div', { class: 'qrow done' }, rdot(r),
-        el('span', { class: 'qtx' }, el('strong', { text: r.label }), el('small', { text: t('qa.acceptedLine') }))),
+      el('div', { class: 'qrow done' }, el('i', { class: 'dot acc mk', 'data-m': '✓', 'aria-hidden': 'true' }),   // v2.85: orange ring, the name as in the list above
+        el('span', { class: 'qtx' }, el('strong', { text: r.kind === 'food' && r.additives && r.additives.length === 1 ? rowTitle(r).title : r.label }), el('small', { text: t('qa.acceptedLine') }))),
       el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))));
     // v2.77 (user 3 Dec: "these are eggs and I get the cheese instead?"): no "Instead" line any more (it was v2.8-v2.30)
     // v2.34: the type line only when the app is not sure about the type (the ⋯ menu can always change it)
@@ -1633,8 +1660,8 @@
     return el('div', { class: 'dstrip' },
       el('div', { class: 'strip' + (a.rows.length > 30 ? ' dense' : ''), role: 'group', 'aria-label': t('strip.aria') },
         a.rows.map(r => el('button', {
-          type: 'button', class: 'g-' + r.group + (unk.has(r) ? ' unk' : ''),
-          title: (r.pos ? '#' + r.pos + ' ' : '') + r.label,
+          type: 'button', class: 'g-' + (r.accepted ? 'orange' : r.group) + (unk.has(r) ? ' unk' : ''),
+          title: (r.pos ? '#' + r.pos + ' ' : '') + r.label + (r.part ? ' · ' + t('d.part', { name: r.part }) : ''),
           'aria-label': (r.pos ? '#' + r.pos + ' ' : '') + r.label + ', ' + t('g.' + r.group),
           onclick: e => { toggleDetails(true); jumpTo(r.i, e.currentTarget); }
         }))),
@@ -2262,7 +2289,7 @@
     if (verdictCache.has(code)) return verdictCache.get(code);
     const p = productBy(code);
     if (DBINFO && p) {
-      try { const a = analyze(p); const v = { verdict: a.verdict, summary: a.summary, groups: a.rows.map(r => r.group), why: whyNames(a), info: a.counts ? a.counts.info : 0 }; verdictCache.set(code, v); return v; }
+      try { const a = analyze(p); const v = { verdict: shownV(a), summary: a.summary, groups: a.rows.map(r => r.group), why: whyNames(a), info: a.counts ? a.counts.info : 0, acc: accN(a) }; verdictCache.set(code, v); return v; }
       catch (e) { /* use the saved one */ }
     }
     return { verdict: fallback || 'unknown', summary: '' };
@@ -2295,6 +2322,7 @@
     const g = v.groups || [];
     if (v.verdict === 'avoid') return tn('hist.red', g.filter(x => x === 'red').length || 1);
     if (v.verdict === 'check') return g.some(x => x === 'orange') ? tn('hist.orange', g.filter(x => x === 'orange').length) : null;
+    if (v.verdict === 'okyou') return tn('hist.acc', v.acc || 1);   // v2.85
     if (v.verdict === 'ok') return v.info ? tn('hist.info', v.info) : null;
     return v.verdict === 'partial' ? t('hist.partial') : v.verdict === 'unknown' ? t('v.unknown') : null;
   }
@@ -2367,7 +2395,8 @@
   const HIST_COUNT = [['avoid', 'g-red'], ['check', 'g-orange'], ['ok', 'g-green']];
   function renderHistory() {
     renderToCheckRow();
-    const vs = state.history.map(h => verdictOf(h.code, h.verdict).verdict);
+    // v2.85: "OK for you" (you said OK to every attention point) counts with "Clear"; the row keeps its blue dot and "1 accepted"
+    const vs = state.history.map(h => { const v = verdictOf(h.code, h.verdict).verdict; return v === 'okyou' ? 'ok' : v; });
     if (state.histV && !vs.includes(state.histV)) state.histV = null;
     $('histCount').replaceChildren(...HIST_COUNT.map(([v, g]) => el('button', {
       type: 'button', class: 'hc ' + g, 'data-v': v, 'aria-pressed': String(state.histV === v),
@@ -2573,7 +2602,8 @@
   function renderDetail(r) {
     const body = [];
     body.push(el('h2', { id: 'detailTitle', text: r.label }));
-    body.push(el('p', { class: 'd-meta', text: r.fromSearch ? t(r.kind === 'cosmetic' ? 'search.kindCos' : 'search.kindFood') : r.pos ? t('d.pos', { n: r.pos }) : t('d.posNone') }));
+    body.push(el('p', { class: 'd-meta', text: (r.fromSearch ? t(r.kind === 'cosmetic' ? 'search.kindCos' : 'search.kindFood') : r.pos ? t('d.pos', { n: r.pos }) : t('d.posNone'))
+      + (r.part ? ' · ' + t('d.part', { name: r.part }) : '') }));   // v2.85: the group it belongs to
 
     const top = r.why === 'mine' ? t('tag.mine') : r.why === 'allergen' ? t('tag.allergenYours')
       : r.why === 'fragrance' ? t('tag.fragranceAvoid') : r.why === 'vegan' ? t('chip.vegan') : r.why === 'use' ? t('chip.use')
@@ -3158,6 +3188,13 @@
   }
 
   function openLabel(p, keepStatus) {
+    if (ocrBusy || partsBusy) {   // v2.85: a label is being read: show it (it goes on); the next label after it is done
+      if (currentTab !== 'scan') setTab('scan');
+      showPanel('labelPanel');
+      if (!history.state || history.state.view !== 'label') pushState({ tab: 'scan', view: 'label' });
+      if (p) toast(t('rd.wait'));
+      return;
+    }
     labelFor = p && p.code ? p : null;
     labelGen++;                                     // v2.76: a read still running from before is dropped
     const keep = keepStatus && !$('status').hidden;
@@ -3664,7 +3701,55 @@
     try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
     wakeLock = null;
   }
-  const readLeft = gen => gen !== labelGen || $('labelPanel').hidden;
+  // v2.85 (user 4 Dec: "I want the option to go back and use the app again while it computes ... and it notifies me, but
+  // everytime I go back I think I stopped the process"; mockup "Reading a label": 1 = A, 2 and 3 = C): Back no longer stops the
+  // read. On the label screen a ring shows the real progress (lines read); away from it a row on the start screen shows it and,
+  // when done, the answer ("Label read · Clear", tap = the result). The result never opens by itself (v2.76).
+  const readLeft = gen => gen !== labelGen;
+  let readPct = 0, readPart = { base: 0, span: 1 }, readDone = null, busyText = '';
+  const RING_C = 2 * Math.PI * 50;
+  const awayFromLabel = () => $('labelPanel').hidden || currentTab !== 'scan';
+  function setReadPct(f) {   // f = 0..1 of the photo read now (several photos: its share of the whole)
+    readPct = Math.max(readPct, Math.min(99, Math.round((readPart.base + readPart.span * Math.max(0, Math.min(1, f))) * 100)));
+    showReadProgress();
+  }
+  function showReadProgress() {
+    const busy = ocrBusy || partsBusy, ring = $('readRing');
+    if (ring) {
+      ring.hidden = !busy;
+      if (busy) { $('readRingFg').style.strokeDashoffset = String(RING_C * (1 - readPct / 100)); $('readRingPct').textContent = readPct + ' %'; }
+    }
+    if (busy) {
+      $('ocrRead').textContent = (busyText || t('ocr.reading')) + ' ' + readPct + ' %';
+      const chip = $('ocrChip'); if (chip && ring && !$('cropWrap').hidden) chip.hidden = true;
+    }
+    renderReadRow();
+  }
+  function renderReadRow() {
+    const row = $('readRow');
+    if (!row) return;
+    const busy = ocrBusy || partsBusy, d = !busy && readDone;
+    row.hidden = !busy && !d;
+    row.classList.toggle('done', !!d);
+    $('readRowBar').hidden = !busy;
+    if (busy) { $('readRowT').textContent = t('rd.busy', { n: readPct }); $('readRowS').textContent = ''; $('readRowBar').firstElementChild.style.width = readPct + '%'; }
+    else if (d) { $('readRowT').textContent = d.code ? t('rd.done', { v: t('v.' + d.v) }) : t('rd.little'); $('readRowS').textContent = [d.name, t('rd.tap')].filter(Boolean).join(' · '); }
+    if (typeof fitStart === 'function' && currentTab === 'scan') fitStart();
+  }
+  function readFinished(d) {   // the read ended while you were away from the label screen
+    readDone = d;
+    if (!d.code) try { if (navigator.vibrate && store.get('vibrate', true)) navigator.vibrate(60); } catch (e) { /* no vibration */ }
+    renderReadRow();
+  }
+  function openReadRow() {
+    const d = !(ocrBusy || partsBusy) && readDone;
+    if (d && d.code) { readDone = null; renderReadRow(); openSaved(d.code); return; }
+    readDone = null;
+    if (currentTab !== 'scan') setTab('scan');
+    showPanel('labelPanel');
+    if (!history.state || history.state.view !== 'label') pushState({ tab: 'scan', view: 'label' });
+    renderReadRow();
+  }
   // v2.16: a round bottle needs two photos. prevPart = { text, list } of the first photo; the second read is joined to it.
   let prevPart = null, joinNext = false;
   function joinParts(a, b) {
@@ -3729,11 +3814,14 @@
   function busyUi(text) {
     const b = $('ocrRead'), chip = $('ocrChip');
     b.classList.toggle('busy', !!text);
+    busyText = text || '';
     b.textContent = text || t('ocr.read');
     if (chip) { chip.hidden = !text; chip.textContent = text || ''; }
     // v2.79 (user 3 Dec): in the Android app the read goes on when you leave (app 1.0.8): say so while it reads
-    const hint = $('bgHint'), N = window.LCNative;
-    if (hint) { hint.hidden = !(text && N && N.readStart); hint.textContent = hint.hidden ? '' : t('bg.hint'); }
+    // v2.85: you can also go back in the app (the read goes on): the line shows everywhere
+    const hint = $('bgHint');
+    if (hint) { hint.hidden = !text; hint.textContent = hint.hidden ? '' : t('bg.hint2'); }
+    if (text && (ocrBusy || partsBusy)) showReadProgress();
   }
 
   // v2.13: with a photo, "Check" reads and checks in one step; the text part is shown only when something went wrong
@@ -4107,6 +4195,7 @@
     setCamUi(false, true);
     $('photoStart').hidden = true;
     collect = []; partsBusy = true; bgStart();
+    readPct = 0; readPart = { base: 0, span: 1 }; readDone = null; setReadPct(0.01);   // v2.85
     const pc = $('photoCam'), lp = $('labelPanel');
     if (files.length > 1) {                                       // v2.18.3: stay on one screen: the small pictures show which one is read now
       pc.hidden = false; pc.classList.add('nolive', 'reading'); lp.classList.add('reading');
@@ -4114,6 +4203,7 @@
     try {
       for (let i = 0; i < files.length; i++) {
         readingIdx = files.length > 1 ? i : -1; if (files.length > 1) { renderParts(); setProg(i / files.length); }
+        readPart = { base: i / files.length, span: 1 / files.length };   // v2.85
         partTag = files.length > 1 ? ' · ' + t('parts.of', { i: i + 1, n: files.length }) : '';
         loadPhoto(files[i]);
         if (findTask) await findTask;
@@ -4122,7 +4212,7 @@
         await onOcrRead();
         if (files.length > 1) setProg((i + 1) / files.length);
       }
-    } finally { partsBusy = false; bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); }
+    } finally { partsBusy = false; bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(files) };
@@ -4144,8 +4234,9 @@
     $('labelText').value = text;
     updateKindGuess();
     renderFixes();
-    if (text.replace(/[^\p{L}]/gu, '').length < 12) { ocrStatus(t('ocr.little'), 'warn'); setPhotoMode(true, true); return; }
+    if (text.replace(/[^\p{L}]/gu, '').length < 12) { ocrStatus(t('ocr.little'), 'warn'); setPhotoMode(true, true); if (awayFromLabel()) readFinished({ code: null }); return; }
     ocrStatus('');
+    if (awayFromLabel()) { readFinished(onCheckLabel(true)); return; }   // v2.85
     buzzNext = true;
     onCheckLabel();
   }
@@ -4461,14 +4552,14 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-5.js' : 'ocr/ocr-worker-2.js';
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-6.js' : 'ocr/ocr-worker-2.js';
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
       w.onmessage = e => {
         const m = e.data, q = ocrWait[m.id];
         if (!q) return;
-        if (m.step) { q.step(m.step); return; }
+        if (m.step) { q.step(m.step, m); return; }
         delete ocrWait[m.id];
         m.error ? q.reject(new Error(m.error)) : q.resolve(m);
       };
@@ -4480,7 +4571,12 @@
     }
     const id = ++ocrSeq;
     return new Promise((resolve, reject) => {
-      ocrWait[id] = { kind, resolve, reject, step: s => { if (!opts.quiet) ocrStatus(t(s === 'load' ? 'ocr.loading' : opts.layout ? 'ocr.finding' : 'ocr.reading'), 'busy'); } };   // v2.63: quiet = the product-photo name read
+      ocrWait[id] = { kind, resolve, reject, step: (s, m) => {
+        // v2.85: the real progress of the main read (lines read / all lines)
+        if (!opts.layout && !opts.quiet) setReadPct(s === 'load' ? 0.06 : s === 'read' ? 0.16 : s === 'boxes' && m.total ? 0.2 + 0.72 * m.done / m.total : readPct / 100);
+        if (s === 'boxes') return;
+        if (!opts.quiet) ocrStatus(t(s === 'load' ? 'ocr.loading' : opts.layout ? 'ocr.finding' : 'ocr.reading'), 'busy');
+      } };   // v2.63: quiet = the product-photo name read
       w.postMessage({ id, image, lang, psm: opts.psm, layout: !!opts.layout, maxside: opts.maxside, script: opts.script }, [image.buffer]);
     });
   }
@@ -4893,6 +4989,8 @@
     if (!ocrFile) { toast(t('toast.photoFirst')); return; }
     if (ocrBusy) return;
     ocrBusy = true; bgStart();
+    if (!partsBusy) { readPct = 0; readPart = { base: 0, span: 1 }; readDone = null; }   // v2.85
+    setReadPct(0.02);
     let shown = false;                                     // v2.77: the read ended with something to look at (the "label is read" notice)
     $('ocrRead').disabled = true;
     const t0 = performance.now(), gen = labelGen;
@@ -4933,7 +5031,8 @@
           if (headOf(rb) || rb.conf > r.conf + 10) { r = rb; used = 'bul'; switched = true; }
         } catch (e) { /* the Bulgarian reader is not on the phone yet and no internet: keep the Latin text */ }
       }
-      if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: you left the label screen while it was read
+      if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: a new read started (v2.85: leaving the screen no longer stops it)
+      setReadPct(0.95);
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
       const fromList = listFromPieces(tsvPieces(r.tsv));
       let text = repairNames(cleanOcr(fromList || r.text));
@@ -4969,8 +5068,12 @@
       updateKindGuess();
       renderFixes();
       shown = true;
-      if (good) { buzzNext = true; onCheckLabel(); return; }   // one step: straight to the answer
+      if (good) {   // one step: straight to the answer (v2.85: away from the label screen: the row on the start screen says it)
+        if (awayFromLabel()) { readFinished(onCheckLabel(true)); return; }
+        buzzNext = true; onCheckLabel(); return;
+      }
       setPhotoMode(true, true);                                // little text: show it, you can fix or paste it
+      if (awayFromLabel()) { readFinished({ code: null }); return; }
       $('labelText').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
       ocrStatus(t('ocr.fail'), 'warn');
@@ -4979,6 +5082,7 @@
       ocrBusy = false;
       $('ocrRead').disabled = false;
       bgStop(shown && gen === labelGen);
+      showReadProgress();
     }
   }
 
@@ -5009,7 +5113,8 @@
     return { main: main.join(' '), extra: extra.join(' ') };
   }
 
-  function onCheckLabel() {
+  function onCheckLabel(quiet) {
+    quiet = quiet === true;                         // v2.85: true only from a read that ended while you were away
     const raw = $('labelText').value.trim();
     if (!raw) { toast(t('toast.pasteFirst')); $('labelText').focus(); return; }
     const { main, extra } = parseClaudeAnswer(raw);
@@ -5040,6 +5145,11 @@
     };
     saveProduct(p);
     if (ocrFile && rep && rep.photos && rep.photos.length) savePhotos(code, rep.photos);   // v2.40: for the "To check" file
+    if (quiet) {   // v2.85: read while you were away: History gets it, the start row says the answer, a short vibration
+      const a = analyze(p);
+      verdictCache.delete(code); addHistory(p, a.verdict); buzz(a.verdict);
+      return { code, v: shownV(a), name: p.name || firstNames(p) };
+    }
     buzzNext = true;   // a new answer: you can feel it (vibration)
     showProduct(p);
     if (ocrFile && !isBarcode(code)) showTwin(p);   // v2.43: the same label photographed before?
@@ -6204,7 +6314,7 @@
     $('copyPrompt').addEventListener('click', async () => {
       toast((await copyText(PROMPT)) ? t('toast.qCopied2') : t('toast.copyFail'));
     });
-    $('checkLabel').addEventListener('click', onCheckLabel);
+    $('checkLabel').addEventListener('click', () => onCheckLabel());   // v2.85: not the click event as "quiet"
     $('avoidForm').addEventListener('submit', e => {
       e.preventDefault();
       addAvoid($('avoidInput').value);
@@ -6225,6 +6335,7 @@
     $('themeSelect').addEventListener('change', e => { state.theme = e.target.value; store.set('theme', state.theme); applyTheme(); });
     $('bigSwitch').addEventListener('change', e => { state.bigText = e.target.checked; store.set('bigText', state.bigText); applyBig(); });
     $('toCheckRow').addEventListener('click', openCheck);
+    $('readRow').addEventListener('click', openReadRow);   // v2.85
     $('chkSend').addEventListener('click', sendCheck);
     $('histCheckRow').addEventListener('click', openCheck);
     $('chkFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importAnswer(await f.text()); });
@@ -6682,16 +6793,18 @@
     const row = $('toCheckRow');
     if (!row) return;
     // v2.47 (user 28 Nov): after "Send to Claude" the row leaves the start screen; History keeps it (send again, import the answer)
-    const all = toCheck(), wait = all.filter(p => !p.sent).length, sent = all.length - wait;
+    const all = toCheck(), wait = all.filter(p => !p.sent).length;
+    // v2.85 (user 4 Dec: "but why doesnt it show that I sent them?" - 4 sent, the row said "1 sent"): sent = label photos AND scans
+    // that wait for Claude's answer; the start row stays while they wait (v2.47 hid it after "Send")
+    const sent = all.length - wait + sentScans().length, ns = newScans().length + changedLists().length;   // v2.80/v2.83
+    const waitLine = n => t('chk.newSent', { n, m: sent }) + (n ? '' : ' · ' + t(ghCfg() ? 'chk.waitClaude' : 'chk.importHere'));
     // v2.58 (user: "it should show how many are sent ... but also new ones that I haven't sent yet"): both numbers
-    const sub = !sent ? tn('chk.rowSub', wait) : t('chk.newSent', { n: wait, m: sent }) + (wait ? '' : ' · ' + t('chk.importHere'));
-    row.hidden = !wait;
-    if (wait) $('toCheckSub').textContent = sub;
+    row.hidden = !wait && !sent;
+    $('toCheckSub').textContent = !sent ? tn('chk.rowSub', wait) : waitLine(wait);
     const h = $('histCheckRow');
     if (h) {
-      const ns = newScans().length + changedLists().length;   // v2.80: History also shows the new scans that go with the next file (v2.83: + changed lists)
-      h.hidden = !all.length && !ns;
-      $('histCheckSub').textContent = [all.length ? sub : '', ns ? tn('chk.scans', ns) : ''].filter(Boolean).join(' · ');
+      h.hidden = !all.length && !ns && !sent;
+      $('histCheckSub').textContent = sent ? waitLine(wait + ns) : [wait ? tn('chk.rowSub', wait) : '', ns ? tn('chk.scans', ns) : ''].filter(Boolean).join(' · ');
     }
   }
   function openCheck() {
@@ -6905,7 +7018,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-5.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-6.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {
