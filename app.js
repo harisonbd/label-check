@@ -9,7 +9,7 @@
   const OBF = 'https://world.openbeautyfacts.org';
   const FIELDS = [
     'code', 'product_name', 'product_name_de', 'product_name_en', 'product_name_bg', 'generic_name', 'brands',
-    'image_front_small_url', 'image_small_url',
+    'image_front_small_url', 'image_small_url', 'image_ingredients_small_url',
     'ingredients_text', 'ingredients_text_de', 'ingredients_text_en', 'ingredients_text_bg',
     'ingredients_tags', 'additives_tags', 'allergens_tags', 'traces_tags', 'ingredients_analysis_tags',
     'nutriscore_grade', 'nova_group', 'last_modified_t', 'nutriments', 'categories_tags', 'quantity'
@@ -293,14 +293,17 @@
   }
   // v2.68: a product from our list has no picture of its own: the Open Food Facts picture comes quietly (our list stays)
   function ownPicture(own) {
-    if (!own || own.image || navigator.onLine === false || !isBarcode(own.code)) return;
+    const had = own && state.products[own.code] && state.products[own.code].offInfo;
+    if (!own || (own.image && had) || navigator.onLine === false || !isBarcode(own.code)) return;
     fetchProduct(own.code).then(q => {
-      if (!q || !q.image) return;
-      const c = state.products[own.code];
-      if (!c) saveProduct(q); else if (!c.image) { c.image = q.image; saveProduct(c); }
-      own.image = q.image;
+      const info = q ? q.offInfo : { none: true, at: Date.now() };   // v2.91: what Open Food Facts has (or "not there yet")
+      let c = state.products[own.code];
+      if (!c && q) { saveProduct(q); c = q; } else if (c && q && q.image && !c.image) c.image = q.image;
+      if (c) { c.offInfo = info; saveProduct(c); }
+      own.offInfo = info;
       const cur = state.current && state.current.p;
-      if (cur && cur.code === own.code) { cur.image = q.image; afterFront(cur); }
+      if (q && q.image && !own.image) { own.image = q.image; if (cur && cur.code === own.code) { cur.image = q.image; afterFront(cur); } }
+      if (cur && cur.code === own.code) { cur.offInfo = info; const o = $('offLine'), n = offLine(cur); if (o && n) o.replaceWith(n); else if (n && $('answer')) $('answer').append(n); }
     }).catch(() => { /* offline: no picture */ });
   }
   // A name you gave a product wins over the name from the databases (kept on the phone and in the backup).
@@ -986,6 +989,7 @@
     const text = p.ingredients_text || p.ingredients_text_de || p.ingredients_text_bg || p.ingredients_text_en || '';
     const brand = String(p.brands || '').split(',')[0].trim();
     const kind = dbKind(kind0, text);   // v2.72: a cream filed as food is checked as a cosmetic
+    const nut = kind === 'food' ? nutOf(p.nutriments, isLiquid(p.quantity, p.categories_tags)) : null;
     return {
       code,
       kind,
@@ -1002,7 +1006,9 @@
       analysis: p.ingredients_analysis_tags || [],
       nutriscore: /^[a-e]$/.test(p.nutriscore_grade || '') ? p.nutriscore_grade : null,
       nova: p.nova_group || null,
-      nut: kind === 'food' ? nutOf(p.nutriments, isLiquid(p.quantity, p.categories_tags)) : null,
+      nut,
+      // v2.91 (user 5 Dec: "I dont really get to understand if what I scanned is known by the OFF or not"): what the database has
+      offInfo: { db: kind0 === 'food' ? 'off' : 'obf', list: !!text, nut: !!nut, pic: !!(p.image_front_small_url || p.image_small_url), listPic: !!p.image_ingredients_small_url, at: Date.now() },
       cats: catsOf(p.categories_tags),
       updated: p.last_modified_t ? p.last_modified_t * 1000 : null,
       fetchedAt: Date.now(),
@@ -1081,7 +1087,7 @@
       read: { photo: true, off: pick.slice(12), list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, readLeft: leftOut([{ read: raw }], text) });
   }
 
-  const isOwn = q => !!q && (q.source === 'label' || q.readOk || q.claude || q.front || (q.accepted && q.accepted.length));
+  const isOwn = q => !!q && (q.source === 'label' || q.readOk || q.claude || q.front || q.capture || (q.accepted && q.accepted.length));
   function saveProduct(p) {
     state.products[p.code] = p;
     verdictCache.delete(p.code);
@@ -1444,6 +1450,30 @@
         } })) : null,
       you ? el('p', { class: 'qyou', text: tn(by === 'claude' ? 'cnt.claude' : 'cnt.you', you) }) : null);
   }
+  // v2.91 (user 5 Dec, mockup 3): one line under the answer: does Open Food Facts / Open Beauty Facts know this barcode, and what
+  // does it have (list, nutrition, photo); the main nutrition values. Missing data: "Quick capture for Claude" + a web search
+  // (shop pages show the list; the app only links to them: shop texts are the shops' own content).
+  const SHOP_SEARCH = c => 'https://duckduckgo.com/?q=' + encodeURIComponent(c + ' Zutaten');
+  function offLine(p) {
+    if (!p || !isBarcode(p.code)) return null;
+    const saved = state.products[p.code] || {}, info = p.offInfo || saved.offInfo;
+    if (!info) return null;
+    const db = info.db === 'obf' ? 'Open Beauty Facts' : 'Open Food Facts', kids = [];
+    const chip = (on, yes, no) => el('span', { class: 'odc ' + (on ? 'yes' : 'no'), text: on ? '✓ ' + t(yes) : t(no) });
+    if (info.none) kids.push(el('p', { class: 'odh' }, icon(ICON.info), el('span', { text: t('odb.none') })));
+    else {
+      kids.push(el('p', { class: 'odh' }, icon(ICON.ok), el('span', { text: t('odb.known', { db }) })));
+      kids.push(el('div', { class: 'odchips' }, chip(info.list, 'odb.list', 'odb.noList'), info.db !== 'obf' ? chip(info.nut, 'odb.nut', 'odb.noNut') : null, chip(info.pic, 'odb.pic', 'odb.noPic')));
+      const n = p.nut || saved.nut, f = x => String(x).replace('.', LANG === 'en' ? '.' : ','), has = x => x !== null && x !== undefined;
+      const parts = n ? [has(n.fat) ? t('odb.fat', { g: f(n.fat) }) : null, has(n.sugar) ? t('odb.sugar', { g: f(n.sugar) }) : null, has(n.salt) ? t('odb.salt', { g: f(n.salt) }) : null].filter(Boolean) : [];
+      if (parts.length) kids.push(el('p', { class: 'odnut', text: parts.join(' · ') + ' ' + t(n.ml ? 'odb.per100ml' : 'odb.per100g') }));
+    }
+    const noList = info.none || !info.list;
+    if (noList || (info.db !== 'obf' && !info.nut)) kids.push(el('div', { class: 'odact' },
+      el('button', { class: 'linkbtn', type: 'button', id: 'odCap', text: t('qc.forClaude'), onclick: () => quickCapture(p) }),
+      noList ? link(SHOP_SEARCH(p.code), t('odb.shop')) : null));
+    return el('div', { class: 'odinfo', id: 'offLine' }, ...kids);
+  }
   const dayMonth = ms => { try { return new Date(ms).toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
   function sourceMark(p) {
     let ic = 'code', txt = 'src.barcode', sub = '', db = true, hint = '';
@@ -1531,6 +1561,8 @@
           el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(acc) }), ' ' + t('legend.acc'))) : null));
     }
     if (v !== 'unknown' && a.rows.length) { card.append(sourceMark(p)); const cb = countryBox(p); if (cb) card.append(cb); }
+    const ol = offLine(p); if (ol) card.append(ol);   // v2.91: what Open Food Facts has
+    if (p.capture && !(p.claude && p.claude.at > p.capture.at)) card.append(el('p', { class: 'qtip capwait', id: 'capWait', text: t('qc.waiting', { n: p.capture.n || 1 }) }));   // v2.91
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'liqInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {
@@ -2247,10 +2279,10 @@
       return !!N.shareFile(String(name || 'file'), blob.type || 'application/octet-stream', b64(new Uint8Array(await blob.arrayBuffer())), String(text || ''));
     } catch (e) { return false; }
   }
-  async function smallPhoto(file) {
+  async function smallPhoto(file, max) {
     try {
       const bmp = await createImageBitmap(file);
-      const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+      const k = Math.min(1, (max || 900) / Math.max(bmp.width, bmp.height));
       const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       return c.toDataURL('image/jpeg', 0.7);
@@ -2805,7 +2837,9 @@
     if (!quiet) readChanged(p, t('toast.taught', { from: cleanSeg(it.r.text), to: cleanSeg(to) }));
   }
   function readUnfix(p, it) {
-    if (it.r.kind !== 'food') { untaught(it.r.text); return; }
+    const un = x => { const n = (p.fxLog || []).length; if (n) { p.fxLog = p.fxLog.filter(d => !(d.how === 'fix' && d.from === cleanSeg(x))); if (p.fxLog.length !== n) saveProduct(p); } };   // v2.91
+    if (it.r.kind !== 'food') { un(it.r.text); untaught(it.r.text); return; }
+    un(it.fixed.from);
     const f = it.fixed, txt = p.ingredientsText || '', i = txt.indexOf(f.to);
     if (i >= 0) setText(p, txt.slice(0, i) + f.from + txt.slice(i + f.to.length));
     p.readFixed = (p.readFixed || []).filter(x => x !== f);
@@ -2836,6 +2870,7 @@
       } else setText(p, insertName(txt0, piece));
       if (p.readDropAt) { delete p.readDropAt[piece]; if (!Object.keys(p.readDropAt).length) delete p.readDropAt; }
       p.readDropped = p.readDropped.filter(x => x !== piece);
+      if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'drop' && d.from === piece));   // v2.91
       readChanged(p, t('read.addedToast', { text: piece.length > 40 ? piece.slice(0, 38) + '…' : piece }));
       return;
     }
@@ -2979,7 +3014,8 @@
       el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: q.length ? String(q.length) : '✓' }), el('b', { text: t('read.title') }),
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
       legend,
-      todo.length ? fxListEl(p, todo) : n('fixed') || (p.readKept || []).length ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null,
+      todo.length || (p.fxLog || []).length ? fxListEl(p, todo) : null,
+      !todo.length && (n('fixed') || (p.readKept || []).length) ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null,
       readAll === p.code ? allPanel(p) : el('div', { class: 'rd-chips', id: 'readChips' }, ...items.map(chip)),
       readAll !== p.code && picked ? fixPanel(p, picked) : null,
       readAll !== p.code ? el('p', { class: 'rd-hint', text: t('read.dropHint') }) : null,
@@ -2993,50 +3029,69 @@
         onclick: () => { p.readOk = Date.now(); readOpen.delete(p.code); readChanged(p, t('read.okToast')); } }) : null);
   }
   // ---------- v2.89 (user 5 Dec, mockup C "All at once" + "give the option to edit it, sometimes the suggestions are wrong"):
-  // "Fix N names": every name the app does not know, each with its closest names (the best one picked), "Keep as read",
-  // "Not an ingredient" and "✎ Edit" (type the whole name, with suggestions). One button applies all picks; one save.
-  const fxPicks = new Map();                                       // code + name -> {to} | {to, typed} | {keep} | {drop} | null (nothing picked)
+  // "Fix N names": every name the app does not know, each with its closest names, "Keep as read", "Not an ingredient" and
+  // "✎ Edit" (type the whole name, with suggestions).
+  // v2.91 (user 5 Dec: "I tried to fix 1 then another but the old name stuck … I need visual confirmation that the name I just
+  // changed stays the way I changed it … when I exit mid change I see 2 names changed and 4 left"; mockup 2): every tap is saved
+  // at once; the changed names stay in the list as "✓ saved" rows; the head says "2 changed · 4 left" (kept on the product).
   let fxEdit = null;                                               // {code, text, q}: the name whose edit box is open
-  const fxKey = (p, it) => p.code + '\u0001' + it.r.text;
   const fxLabel = (it, g) => (it.r.kind === 'food' ? cleanSeg(g) : niceName(g));
-  function fxPickOf(p, it) {
-    const k = fxKey(p, it);
-    if (fxPicks.has(k)) return fxPicks.get(k);
-    return it.guesses && it.guesses.length ? { to: it.guesses[0] } : null;   // the closest name is picked; a name with no guess waits for you
-  }
-  const fxSame = (a, b) => !!a && !!b && !!a.keep === !!b.keep && !!a.drop === !!b.drop && (a.to || '') === (b.to || '');
   function fxGoTo(it) {
     const c = [...document.querySelectorAll('#fxList .fx-item')].find(x => x.dataset.name === it.r.text);
     if (!c) return;
     c.scrollIntoView({ block: 'center', behavior: smooth() });
     c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
   }
-  function fxParts(list) {
-    const n = k => list.filter(([, v]) => v && (k === 'to' ? v.to : v[k])).length, open = list.filter(([, v]) => !v).length;
-    return [n('to') ? t('fx.pFixed', { n: n('to') }) : null, n('drop') ? t('fx.pRemoved', { n: n('drop') }) : null,
-      n('keep') ? t('fx.pKept', { n: n('keep') }) : null, open ? t('fx.pOpen', { n: open }) : null].filter(Boolean).join(', ');
+  function fxDo(p, it, v) {                                        // one change, not saved yet; returns the "done" row
+    const from = cleanSeg(it.r.text);
+    if (v.drop) readDrop(p, it, true);
+    else if (v.keep) readKeep(p, it, true);
+    else if (v.typed) readReplace(p, it, v.to, null, true);        // your own text: a comma makes several names
+    else readFix(p, it, v.to, true);
+    const row = { from, how: v.drop ? 'drop' : v.keep ? 'keep' : 'fix', to: v.drop || v.keep ? '' : v.typed ? String(v.to).trim() : fxLabel(it, v.to) };
+    p.fxLog = (p.fxLog || []).concat(row).slice(-60);
+    return row;
+  }
+  function fxAfter(p, taught, msg) {
+    fxEdit = null; readSel = null; readPick = null; readEdit = false;
+    if (taught) { store.set('taught', state.taught); renderTaught(); }
+    readChanged(p, msg);
+  }
+  function fxSave(p, it, v) {
+    const row = fxDo(p, it, v);
+    fxAfter(p, !v.drop && !v.keep && !v.typed && it.r.kind !== 'food',
+      t(row.how === 'drop' ? 'fx.savedDrop' : row.how === 'keep' ? 'fx.savedKeep' : 'fx.saved', { from: row.from, to: row.to }));
+  }
+  function fxAllBest(p, todo) {
+    const go = todo.filter(it => it.guesses && it.guesses.length);
+    if (!go.length) return;
+    let taught = false;
+    for (const it of go) { fxDo(p, it, { to: it.guesses[0] }); if (it.r.kind !== 'food') taught = true; }
+    fxAfter(p, taught, t('fx.allSaved', { n: go.length }));
   }
   function fxListEl(p, todo) {
-    const plan = todo.map(it => [it, fxPickOf(p, it)]);
+    const log = p.fxLog || [];
+    const doneRow = (d, k) => el('div', { class: 'fx-done', id: 'fxDone' + k },
+      el('span', { class: 'fx-dt' }, d.how === 'keep' ? el('b', { text: d.from }) : el('s', { text: d.from }),
+        d.how === 'fix' ? el('span', { text: ' → ' }) : null, d.how === 'fix' ? el('b', { text: d.to }) : el('small', { text: ' · ' + t(d.how === 'keep' ? 'fx.rowKept' : 'fx.rowDropped') })),
+      el('span', { class: 'fx-ok', text: t('fx.rowSaved') }));
     const item = (it, k) => {
-      const v = fxPickOf(p, it), editing = fxEdit && fxEdit.code === p.code && fxEdit.text === it.r.text;
-      const set = nv => { fxPicks.set(fxKey(p, it), nv); renderResult(p); };
+      const editing = fxEdit && fxEdit.code === p.code && fxEdit.text === it.r.text;
       const opts = (it.guesses || []).map((g, j) => ({ label: fxLabel(it, g), v: { to: g }, best: j === 0 }));
-      if (v && v.typed) opts.push({ label: '✎ ' + v.to, v });
       opts.push({ label: t('fx.keepS'), aria: t('read.keep'), v: { keep: true }, minor: true }, { label: t('fx.dropS'), aria: t('read.notIng'), v: { drop: true }, minor: true });   // v2.90: short words
       const kids = [
         el('p', { class: 'fx-read' }, el('span', { text: t('fx.read') + ' ' }), el('b', { text: cleanSeg(it.r.text) }), el('small', { class: 'fx-n', text: (k + 1) + '/' + todo.length })),
         el('div', { class: 'fx-opts', role: 'group', 'aria-label': t('fx.optsAria', { name: cleanSeg(it.r.text) }) },
           ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (o.best ? ' best' : '') + (o.minor ? ' minor' : ''), id: 'fxOpt' + k + '_' + j,
-            'aria-pressed': String(fxSame(v, o.v)), 'aria-label': o.aria || null, onclick: () => set(fxSame(v, o.v) ? null : o.v), text: o.label })),
+            'aria-label': o.aria || null, onclick: () => fxSave(p, it, o.v), text: o.label })),
           el('button', { type: 'button', class: 'fx-opt minor fx-editbtn', id: 'fxEdit' + k, 'aria-expanded': String(!!editing), 'aria-label': t('fix.edit'), text: t('fx.editS'),
-            onclick: () => { fxEdit = editing ? null : { code: p.code, text: it.r.text, q: v && v.typed ? v.to : cleanSeg(it.r.text) }; renderResult(p);
+            onclick: () => { fxEdit = editing ? null : { code: p.code, text: it.r.text, q: cleanSeg(it.r.text) }; renderResult(p);
               if (!editing) setTimeout(() => { const i = $('fxInput'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); } }))
       ];
       if (editing) {
         const inp = el('input', { class: 'fixinput', id: 'fxInput', type: 'text', value: fxEdit.q, 'aria-label': t('fx.typeLab'), autocomplete: 'off', spellcheck: 'false' });
         const list = el('div', { class: 'fx-sugs', id: 'fxSugs' });
-        const use = val => { const x = String(val || '').trim(); if (!x) return; fxEdit = null; set({ to: x, typed: true }); };
+        const use = val => { const x = String(val || '').trim(); if (!x) return; fxSave(p, it, { to: x, typed: true }); };
         const fill = () => {
           const q = inp.value.trim();
           const sug = q.length >= 2 ? LCDB.suggestNames(q, it.r.kind === 'food' ? 'food' : it.r.kind, 4, LANG) : [];
@@ -3050,28 +3105,15 @@
             el('button', { class: 'btn btn-primary', type: 'button', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
             el('button', { class: 'btn btn-ghost', type: 'button', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { fxEdit = null; renderResult(p); } }))));
       }
-      return el('div', { class: 'fx-item' + (v ? ' set' : ''), 'data-name': it.r.text }, ...kids);
+      return el('div', { class: 'fx-item', 'data-name': it.r.text }, ...kids);
     };
-    return el('div', { class: 'fxlist', id: 'fxList' },
-      el('p', { class: 'fx-head' }, el('b', { text: tn('fx.head', todo.length) }), el('small', { text: t('fx.sub') })),
+    const nBest = todo.filter(it => it.guesses && it.guesses.length).length;
+    const head = !log.length ? tn('fx.head', todo.length) : todo.length ? t('fx.prog', { done: log.length, left: todo.length }) : t('fx.allDone', { n: log.length });
+    return el('div', { class: 'fxlist' + (todo.length ? '' : ' fin'), id: 'fxList' },
+      el('p', { class: 'fx-head' }, el('b', { id: 'fxHead', text: head }), todo.length ? el('small', { text: t('fx.sub') }) : null),
+      ...log.map(doneRow),
       ...todo.map(item),
-      el('button', { class: 'btn btn-primary', type: 'button', id: 'fxApply', text: t('fx.apply', { parts: fxParts(plan) }), onclick: () => fxApply(p, todo) }));
-  }
-  function fxApply(p, todo) {
-    const plan = todo.map(it => [it, fxPickOf(p, it)]).filter(([, v]) => v);
-    if (!plan.length) { toast(t('fx.pickFirst')); return; }
-    const parts = fxParts(plan);
-    let taught = false;
-    for (const [it, v] of plan) {
-      if (v.drop) readDrop(p, it, true);
-      else if (v.keep) readKeep(p, it, true);
-      else if (v.typed) readReplace(p, it, v.to, null, true);       // your own text: a comma makes several names
-      else { readFix(p, it, v.to, true); if (it.r.kind !== 'food') taught = true; }
-    }
-    for (const it of todo) fxPicks.delete(fxKey(p, it));
-    fxEdit = null; readSel = null; readPick = null; readEdit = false;
-    if (taught) { store.set('taught', state.taught); renderTaught(); }
-    readChanged(p, t('fx.done', { parts }));
+      nBest >= 2 ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'fxApply', text: t('fx.allBest', { n: nBest }), onclick: () => fxAllBest(p, todo) }) : null);
   }
   // v2.33: text the app read on the photos but did not take into the list: sentences after the list, pieces dropped as
   // running text. Not: text before the heading (product name), numbers, other-language lists (long pieces).
@@ -3324,6 +3366,7 @@
       return;
     }
     labelFor = p && p.code ? p : null;
+    capMode = false;                                // v2.91
     labelGen++;                                     // v2.76: a read still running from before is dropped
     const keep = keepStatus && !$('status').hidden;
     showPanel('labelPanel');
@@ -3991,22 +4034,26 @@
   function renderParts() {
     const th = $('thumbs'), prev = prevPart && prevPart.text ? LCDB.splitIngredients(prevPart.text).length : 0;
     th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') },
-      el('img', { src: p.url, alt: t('parts.photo', { n: i + 1 }) }),
+      el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 }) }),
       el('s', { text: String(i + 1) }),
       el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))));
     $('partsHead').textContent = partsList.length ? tn('parts.head', partsList.length) : t('parts.none');
-    $('partsSum').textContent = [prev ? t('parts.kept', { n: prev }) : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
+    $('partsSum').textContent = capMode ? t('qc.sum') : [prev ? t('parts.kept', { n: prev }) : '', partsList.some(x => x.box) ? t('parts.boxRead') : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
+    if (capMode) $('ocrRead').textContent = partsList.length ? tn('qc.save', partsList.length) : t('qc.saveNone');   // v2.91 quick capture
+    $('checkBar').classList.toggle('cap', capMode);
     $('checkBar').hidden = !(camUiOn() && partsList.length);
     $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : camMode === 'sweep' ? t('cam.hint.sweepStart') : camStatusText();
   }
-  function addPart(file) {
+  function addPart(file, read, box) {
     if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return false; }
-    partsList.push({ file, url: URL.createObjectURL(file) });
+    const part = { file, read: read || null, box: box || null, url: URL.createObjectURL(file) };
+    partsList.push(part);
+    if (box) partThumb(file, box).then(u => { if (!u) return; if (partsList.includes(part)) { part.thumb = u; renderParts(); } else URL.revokeObjectURL(u); });   // v2.91
     renderParts();
     if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
     return true;
   }
-  function clearParts() { partsList.forEach(p => URL.revokeObjectURL(p.url)); partsList = []; }
+  function clearParts() { partsList.forEach(p => { URL.revokeObjectURL(p.url); if (p.thumb) URL.revokeObjectURL(p.thumb); }); partsList = []; }
 
   async function openCam(keep, files) {
     if (!keep) { clearParts(); }
@@ -4069,6 +4116,7 @@
   }
   function closeCam(noBack) {                                        // leave the camera screen (parts stay if you come back from Check)
     camOpen = false;
+    if (capMode) { capMode = false; $('ocrRead').textContent = t('ocr.read'); $('checkBar').classList.remove('cap'); }   // v2.91
     stopPhotoCam();
     if (!camUiOn()) return;
     clearParts();
@@ -4106,8 +4154,11 @@
           if (!ref || sc >= ref * CAM_OK) break;
           if (i === 0) $('camHint').textContent = t('cam.holdOn');
         }
-        if (best) best.blob = await cropToBox(best.blob);              // v2.88: read only the box (+ 10 %)
-        if (!best || !addPart(new File([best.blob], 'part' + (partsList.length + 1) + '.jpg', { type: 'image/jpeg' }))) return;
+        // v2.88: read only the box. v2.91 (user 5 Dec: "it immediately shortens it … I want to make another picture"): the photo you
+        // took stays whole (the small picture shows it with the box drawn on it); only the reader gets the box + a wide edge
+        const cut = best && !capMode ? await cropToBox(best.blob, true) : null;
+        const nm = 'part' + (partsList.length + 1) + '.jpg';
+        if (!best || !addPart(new File([best.blob], nm, { type: 'image/jpeg' }), cut && cut.blob !== best.blob ? new File([cut.blob], nm, { type: 'image/jpeg' }) : null, cut && cut.box)) return;
         if (n > 1) toast(t('cam.bestN', { n }));
         if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
       } finally { camShooting = false; if (camMeter) setCamStatus(camMeter.st); }
@@ -4312,26 +4363,72 @@
   }
   // v2.88 (user 5 Dec, "Read only the box"): the photo is cut to the focus box + 10 % on each side. The box is drawn on the view
   // (object-fit: cover of the video); a full-size photo has the same middle, maybe another shape (4:3 photo, 16:9 video).
-  async function cropToBox(blob) {
+  // v2.91: a wider edge (15 % left and right, 25 % above and below: lists often go on past the box); withBox: also the box itself
+  // (0..1 of the photo) for the small picture
+  // ---------- v2.91 (user 5 Dec: "I need to be able to quickly capture stuff so we can analyze it"): Quick capture ----------
+  // The camera takes the front, the list and the nutrition table; nothing is read on the phone. The whole photos go to "Claude
+  // check"; Claude reads them, answers the list, and fills Open Food Facts. A barcode (scan, "not found", a result) is kept.
+  let capMode = false;
+  function quickCapture(p) {
+    openLabel(p && p.code ? p : null);
+    if (ocrBusy || partsBusy) return;
+    capMode = true;
+    openCam();
+  }
+  async function saveCapture() {
+    if (!partsList.length) return;
+    const files = partsList.map(x => x.file), lf = labelFor, now = Date.now();
+    const code = lf && lf.code ? lf.code : 'cap-' + now;
+    const had = state.products[code] || (lf && lf.source ? Object.assign({}, lf) : null);
+    const p = had || { code, source: 'capture', kind: (lf && lf.kind) || 'food', name: '', brand: '', ingredientsText: '', texts: [], fetchedAt: now };
+    if (!p.fetchedAt) p.fetchedAt = now;
+    if (!p.name) { p.name = t('qc.name') + ' · ' + new Date(now).toLocaleTimeString(LOCALE[LANG], { hour: '2-digit', minute: '2-digit' }); p.nameFrom = 'capture'; }
+    p.capture = { at: now, n: files.length };
+    delete p.sent;
+    await savePhotos(code, files);
+    saveProduct(p);
+    addHistory(p, analyze(p).verdict);
+    capMode = false;
+    $('ocrRead').textContent = t('ocr.read'); $('checkBar').classList.remove('cap');
+    clearParts(); closeCam(true);
+    toast(tn('qc.saved', files.length));
+    renderToCheckRow();
+    scanNext();
+  }
+  async function cropToBox(blob, withBox) {
+    const out = (b, box) => (withBox ? { blob: b, box: box || null } : b);
     try {
       const v = $('camVideo'), boxEl = $('camBox');
-      if (!blob || !v.videoWidth || getComputedStyle(boxEl).display === 'none') return blob;
+      if (!blob || !v.videoWidth || getComputedStyle(boxEl).display === 'none') return out(blob);
       const view = $('camView').getBoundingClientRect(), box = boxEl.getBoundingClientRect();
       const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(view.width / vw, view.height / vh);
       const nx = x => (x - view.left + (vw * s - view.width) / 2) / (vw * s), ny = y => (y - view.top + (vh * s - view.height) / 2) / (vh * s);
-      const mx = box.width * 0.1, my = box.height * 0.1;
+      const mx = box.width * 0.15, my = box.height * 0.25;
       const bmp = await createImageBitmap(blob), W = bmp.width, H = bmp.height, ap = W / H, av = vw / vh;
-      if ((ap > 1) !== (av > 1)) { if (bmp.close) bmp.close(); return blob; }       // turned photo: keep it whole
+      if ((ap > 1) !== (av > 1)) { if (bmp.close) bmp.close(); return out(blob); }       // turned photo: keep it whole
       const fx = ap > av ? av / ap : 1, fy = ap < av ? ap / av : 1;                    // the part of the photo the video shows
       const px = u => W * (0.5 + (u - 0.5) * fx), py = u => H * (0.5 + (u - 0.5) * fy);
       const x0 = Math.max(0, px(nx(box.left - mx))), x1 = Math.min(W, px(nx(box.right + mx)));
       const y0 = Math.max(0, py(ny(box.top - my))), y1 = Math.min(H, py(ny(box.bottom + my)));
-      if (x1 - x0 < W * 0.25 || y1 - y0 < H * 0.15) { if (bmp.close) bmp.close(); return blob; }
+      const bx = { x0: Math.max(0, px(nx(box.left))) / W, x1: Math.min(W, px(nx(box.right))) / W, y0: Math.max(0, py(ny(box.top))) / H, y1: Math.min(H, py(ny(box.bottom))) / H };
+      if (x1 - x0 < W * 0.25 || y1 - y0 < H * 0.15) { if (bmp.close) bmp.close(); return out(blob); }
       const cv = document.createElement('canvas'); cv.width = Math.round(x1 - x0); cv.height = Math.round(y1 - y0);
       cv.getContext('2d').drawImage(bmp, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
       if (bmp.close) bmp.close();
-      return await new Promise(res => cv.toBlob(b => res(b || blob), 'image/jpeg', 0.92));
-    } catch (e) { return blob; }
+      return out(await new Promise(res => cv.toBlob(b => res(b || blob), 'image/jpeg', 0.92)), bx);
+    } catch (e) { return out(blob); }
+  }
+  // v2.91: the small picture of a part: the whole photo (not cut) with the box drawn on it as a dashed line
+  async function partThumb(file, box) {
+    try {
+      const bmp = await createImageBitmap(file), S = 160, k = Math.min(S / bmp.width, S / bmp.height);
+      const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k), ox = (S - w) / 2, oy = (S - h) / 2;
+      const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+      const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.drawImage(bmp, ox, oy, w, h);
+      if (bmp.close) bmp.close();
+      if (box) { g.setLineDash([7, 5]); g.lineWidth = 3; g.strokeStyle = '#fff'; g.strokeRect(ox + box.x0 * w, oy + box.y0 * h, (box.x1 - box.x0) * w, (box.y1 - box.y0) * h); }
+      return await new Promise(res => cv.toBlob(b => res(b ? URL.createObjectURL(b) : null), 'image/jpeg', 0.8));
+    } catch (e) { return null; }
   }
   function openBlur(part) {
     blurPart = part;
@@ -4471,7 +4568,7 @@
   const nameKnown = n => { try { const r = LCDB.checkCosmetic(n, LANG); if (r.length === 1 && r[0].found) return true; return LCDB.checkFood(n, LANG).additives.length > 0 || LCDB.knownFood(n); } catch (e) { return false; } };
   async function readParts() {
     if (!partsList.length || ocrBusy) return;
-    const files = partsList.map(p => p.file), base = prevPart, gen = labelGen;
+    const files = partsList.map(p => p.read || p.file), wholes = partsList.map(p => p.file), base = prevPart, gen = labelGen;   // v2.91: the reader gets the box, Claude the whole photo
     prevPart = null;
     camOpen = false; stopPhotoCam();
     setCamUi(false, true);
@@ -4497,7 +4594,7 @@
     } finally { partsBusy = false; bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
-    rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(files) };
+    rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(wholes) };
     // frames that are too blurry (a sweep) add only junk: keep reads with confidence 50+ and some text
     const keep = got.filter(x => x.conf >= 50 && x.text.replace(/[^\p{L}]/gu, '').length >= 15);
     const use = oneListLang(keep.length ? keep : got);
@@ -6578,7 +6675,8 @@
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
-    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (partsList.length && camUiOn()) readParts(); else onOcrRead(); });
+    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) readParts(); else onOcrRead(); });
+    $('capBtn').addEventListener('click', () => { if (ocrBusy || partsBusy) return; capMode = true; openCam(); });   // v2.91 quick capture
     $('ocrLang').addEventListener('change', e => store.set('ocrPick', e.target.value));
     $('ocrEngine').value = store.get('ocrEngine', 'paddle') === 'tess' ? 'tess' : 'paddle';
     $('ocrEngine').addEventListener('change', e => { store.set('ocrEngine', e.target.value); if (e.target.value === 'paddle') paddleDead = false; });
@@ -6923,10 +7021,13 @@
     'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits. Reply for EVERY product: with "ingredients" when the list needed a fix, or with "ok": true (no "ingredients") when the list is right - then the app marks it "Checked by Claude". A scan with "changed": true was checked by Claude before ("checked" = that list) and the database list ("text") changed since: always reply for it with the correct list now.\n' +
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
     '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"},{"code":"<code>","ok":true,"note":"<short>"}]}\n' +
-    'If you cannot read a list, use "ingredients": null and say why in "note". A photo read with no usable list (no photo, wrong part of the pack): reply {"code":"<code>","drop":true,"note":"<why>"} - it leaves the list. Keep every "code" exactly as given.\n\n';
+    'If you cannot read a list, use "ingredients": null and say why in "note". A photo read with no usable list (no photo, wrong part of the pack): reply {"code":"<code>","drop":true,"note":"<why>"} - it leaves the list. Keep every "code" exactly as given.\n' +
+    'A quick capture ("capture": true) has only photos of the pack (front, list, nutrition), nothing read by the app: read the list from the photos and reply with "name", "kind" and "ingredients" (a database list in "text": check it against the photos).\n\n';
   // v2.79: a product whose barcode is in our own list (data/products.json) is answered: it leaves "To check"
   const ownHas = code => isBarcode(code) && OWN.some(x => ownCode(x) === code);
-  const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.claudeDrop && !p.shared && !ownHas(p.code))
+  // v2.91: a quick capture waits until Claude answers (a newer capture of the same product waits again)
+  const capWaits = p => !!(p && p.capture && !(p.claude && p.claude.at > p.capture.at) && !(p.claudeDrop && p.claudeDrop.at > p.capture.at));
+  const toCheck = () => Object.values(state.products).filter(p => p && ((p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.claudeDrop && !p.shared && !ownHas(p.code)) || capWaits(p)))
     .sort((x, y) => (y.fetchedAt || 0) - (x.fetchedAt || 0));
   // v2.80 (user 3 Dec: "analyze all products, sometimes there are small things the app doesn't find"): every product you
   // scanned since the last file goes too, without photos. Not again after it was sent; not our list; not one Claude checked.
@@ -6990,7 +7091,7 @@
   }
   async function savePhotos(code, files) {             // small JPEGs (about 100 KB each), at most 6 per product
     try {
-      const list = (await Promise.all(files.slice(0, 6).map(smallPhoto))).filter(Boolean);
+      const list = (await Promise.all(files.slice(0, 6).map(f => smallPhoto(f, 1400)))).filter(Boolean);   // v2.91: whole photos, so a bit bigger
       if (!list.length) return;
       const db = await photoDb(), tx = db.transaction('p', 'readwrite');
       tx.objectStore('p').put({ at: Date.now(), list }, code); await idbDone(tx);
@@ -7180,8 +7281,8 @@
       const products = [];
       for (const p of list) {
         const a = analyze(p);
-        products.push({ code: p.code, name: p.name || '', kind: p.kind, verdict: a.verdict, text: p.ingredientsText || '',
-          rows: a.rows.map(r => ({ text: r.text || '', group: r.group })), photos: await getPhotos(p.code) });
+        products.push(Object.assign({ code: p.code, name: p.nameFrom === 'capture' ? '' : p.name || '', kind: p.kind, verdict: a.verdict, text: p.ingredientsText || '',
+          rows: a.rows.map(r => ({ text: r.text || '', group: r.group })), photos: await getPhotos(p.code) }, capWaits(p) ? { capture: true, brand: p.brand || '', from: p.source || '' } : {}));
       }
       for (const p of scans) {
         if (p.claude && p.claude.changed) {   // v2.83: the database list changed since Claude's check
@@ -7273,7 +7374,7 @@
         continue;
       }
       if (!ingr) {   // Claude could not read it: it waits again (v2.80: a scan with a note only: nothing to change)
-        if (p.source === 'label') { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); }
+        if (p.source === 'label' || p.capture) { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); }
         continue;
       }
       const en = typeof x.en === 'string' ? x.en.trim().slice(0, 4000) : '';
@@ -7281,7 +7382,7 @@
       const base = p.claude && p.claude.changed ? listKey(p.claude.changed.text) : p.claude && p.claude.base ? p.claude.base : dbSource(p) ? listKey(p.ingredientsText) : '';
       p.ingredientsText = ingr;
       p.texts = [ingr].concat(en ? ['EN: ' + en] : []);
-      if (typeof x.name === 'string' && x.name.trim() && (!p.name || p.nameFrom === 'photo')) { p.name = x.name.trim().slice(0, 120); delete p.nameFrom; }
+      if (typeof x.name === 'string' && x.name.trim() && (!p.name || p.nameFrom === 'photo' || p.nameFrom === 'capture')) { p.name = x.name.trim().slice(0, 120); delete p.nameFrom; }
       if (KINDS.includes(x.kind) && !p.kindSet) p.kind = x.kind;
       p.claude = Object.assign({ at: Date.now(), note, seen: Date.now() }, base ? { base } : {});
       ['sent', 'claudeNote', 'readAdded', 'readDropped', 'readKept', 'readLeft', 'readFixed'].forEach(k => { delete p[k]; });
@@ -7395,7 +7496,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();

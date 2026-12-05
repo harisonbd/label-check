@@ -370,6 +370,166 @@
         "at": "2026-12-04",
         "note": "OFF has the same de list"
       }
+    },
+    {
+      "id": "spar-kartoffelpueree-2x115",
+      "code": "9100000087733",
+      "name": "Kartoffelpüree",
+      "brand": "Spar",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Kartoffelflocken (Kartoffeln 99%, Emulgator: Mono- und Diglyceride von Speisefettsäuren, Antioxidationsmittel: Natriummetabisulfit, Kurkuma). Kann Spuren von Milch und Gluten enthalten.",
+      "note": "230 g (2 x 115 g). From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list, 230 g, nutrition as prepared (5 Dec); photos waiting for the user's pick"
+      }
+    },
+    {
+      "id": "tann-toast-genuss-200",
+      "code": "9100200202318",
+      "name": "Toast-Genuss",
+      "brand": "TANN",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "55% Toastschinken (Schweinefleisch (90%); Trinkwasser; Speisesalz unjodiert; Stabilisator: Triphosphate; Dextrose; Gewürze, Gewürzextrakte; Antioxidationsmittel: Natriumascorbat; Konservierungsstoff: Natriumnitrit; Aroma), 45% Käse (halbharter Schnittkäse aus pasteurisierter MILCH, 45% F.i.T. OGT; MILCH, Speisesalz, mikrobieller Labaustauschstoff, Käsereikulturen)",
+      "note": "Ham + cheese slices, 200 g. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list, 200 g (5 Dec); photos waiting for the user's pick"
+      }
+    },
+    {
+      "id": "spar-feine-kueche-spaghetti-carbonara-450",
+      "code": "9100000714523",
+      "name": "Spaghetti Carbonara",
+      "brand": "Spar Feine Küche",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Wasser, 19 % Teigwaren (Hartweizengriess), 10 % Schlagobers, 4 % Schinken (Schweinefleisch, Wasser, Nitritpökelsalz (Salz unjodiert, Konservierungsstoff: Natriumnitrit), Stabilisatoren: Di- und Triphosphate; Maltodextrin, Zucker, Antioxidationsmittel: Natriumascorbat, Gewürze, Gewürzextrakte, natürliches Aroma), 4 % Zwiebel, 2 % Speck (Schweinefleisch, Wasser, Nitritpökelsalz (Salz unjodiert, Konservierungsstoff: Natriumnitrit), Stabilisatoren: Di- und Triphosphate; Zucker, Dextrose, Antioxidationsmittel: Natriumascorbat; Gewürzextrakte, natürliches Aroma), Salz jodiert (Salz, Kaliumjodid), Stärke, 1 % Hartkäse (Milch, Salz unjodiert, Lab, Konservierungsstoff: Lysozym (aus Ei)), Karotten, Sellerie, Vollei, Petersilienwurzel, Lauch, Rapsöl, Pfeffer, Bohnenkraut, Karottenextrakt, Knoblauch, Wacholderbeeren, Lorbeerblätter, Thymian, Piment, Liebstöckel.",
+      "note": "Chilled ready meal, XXL 450 g. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list (5 Dec); photos waiting for the user's pick"
+      }
+    },
+    {
+      "id": "holies-granola-protein-crunch-350",
+      "code": "8721398329604",
+      "name": "Granola Protein Crunch Hazelnuts, Almonds & Seeds",
+      "brand": "Holie's",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Sonnenblumenkerne 23 %, Vollkorn-Haferflocken 13 %, Vollkorn-Gerstenflocken 13 %, Sojaflocken 13 %, Vollkorn-Dinkelflocken 13 %, Zichorienwurzelfasern 10 %, Weizengluten 5 %, Mandeln 5 %, Haselnüsse 5 %. Kann Roggen, Erdnüsse, Cashewnüsse, Pekannüsse, Walnüsse und Pistazien enthalten.",
+      "note": "350 g, vegan. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "created by harisonbd with de + fr lists, 350 g, nutrition (5 Dec); photos waiting for the user's pick"
+      }
+    },
+    {
+      "id": "holies-granola-low-carb-crunch-350",
+      "code": "8721398329581",
+      "name": "Granola Low Carb Crunch Nuts & Seeds",
+      "brand": "Holie's",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Sonnenblumenkerne 34 %, Sojaflocken 19 %, Zichorienwurzelfasern 8 %, Mandeln 7 %, Vollkorn-Dinkelflocken 6 %, Leinsamen 6 %, Vollkorn-Haferflocken 6 %, Vollkorn-Gerstenflocken 6 %, Erdnussbutter (100% Erdnüsse) 5 %, Weizengluten 3 %. Kann Roggen, Haselnüsse, Cashewnüsse, Pekannüsse, Walnüsse und Pistazien enthalten.",
+      "note": "350 g, vegan. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "fr + de lists, brand, 350 g (5 Dec); ingredients photo waiting for the user's pick"
+      }
+    },
+    {
+      "id": "bens-original-langkorn-reis-1kg",
+      "code": "5410673004383",
+      "name": "Langkorn-Reis",
+      "brand": "Ben's Original",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Parboiled Langkornreis.",
+      "note": "1 kg box. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de + fr lists; quantity 0kg -> 1 kg (user OK, 5 Dec)"
+      }
+    },
+    {
+      "id": "solpuro-guacamole-klassisch-150",
+      "code": "4260373050484",
+      "name": "Guacamole Klassisch",
+      "brand": "SOLPURO",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Hass Avocado (86%), Tomate (6%), Zwiebel (4%), Jalapeño, Salz, Limettensaftkonzentrat, Serrano Chili, Koriander, Knoblauch",
+      "note": "150 g, frozen and thawed. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list corrected: '22 g' removed (user OK, 5 Dec)"
+      }
+    },
+    {
+      "id": "zagler-bio-dinkel-crunchy-heidelbeeren-500",
+      "code": "9120009600344",
+      "name": "Bio-Dinkel-Crunchy Müsli mit Heidelbeeren",
+      "brand": "Zagler",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Vollkorndinkelflocken* 41 %, Rohrohrzucker*, Palmfett* ungehärtet, Kokosflocken*, Dinkelpops* 6 % (Dinkel* gepufft, Honig* 30 %), Dinkelvollmehl* 5 %, Heidelbeerstücke* gefriergetrocknet 3 %, Blütenhonig* 3 %, Bourbonvanilleschoten* gemahlen, Wasser, Speisesalz. *Zutaten aus kontrolliert biologischem Anbau.",
+      "note": "500 g, organic (AT-BIO-301). From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list corrected: typos and split words (user OK, 5 Dec)"
+      }
+    },
+    {
+      "id": "lorenz-studentenfutter-original-175",
+      "code": "4018077791314",
+      "name": "Studentenfutter Original",
+      "brand": "Lorenz",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Rosinen, ERDNUSSkerne, MANDELN, HASELNUSSkerne, CASHEWkerne, Sonnenblumenöl, ERDNUSSöl. Kann andere SCHALENFRÜCHTE enthalten.",
+      "note": "175 g. Mix: Rosinen 40 %, Erdnusskerne geröstet 30 %, Mandeln blanchiert 10 %, Haselnusskerne 10 %, Cashewkerne geröstet 10 %. From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list from the current pack + 175 g (user OK, 5 Dec); OFF nutrition is still the older pack"
+      }
+    },
+    {
+      "id": "vanish-oxi-action-leuchtende-farben-550",
+      "code": "4251758406798",
+      "name": "Oxi Action Leuchtende Farben Fleckentferner ohne Chlor",
+      "brand": "Vanish",
+      "kind": "household",
+      "lang": "de",
+      "ingredients": "≥ 30% Bleichmittel auf Sauerstoffbasis, < 5% nichtionische Tenside, anionische Tenside, Zeolithe, Enzyme, Duftstoffe, Tetramethyl Acetyloctahydronaphthalenes",
+      "note": "550 g powder. Contains sodium percarbonate (label: causes serious eye damage). From the user's label photos (5 Dec 2026).",
+      "added": "2026-12-05",
+      "off": {
+        "state": "skip",
+        "at": "2026-12-05",
+        "note": "on Open Beauty Facts as a cosmetic without a list; not sent (household product)"
+      }
     }
   ]
 }
