@@ -1,6 +1,6 @@
 {
-  "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from.",
-  "updated": "2026-12-04",
+  "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from. off = what Open Food Facts got from this entry (state: done = sent, same = OFF already had it, missing = not on OFF yet, skip = not sent, with the reason), so no product is done twice.",
+  "updated": "2026-12-05",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
@@ -11,7 +11,12 @@
       "lang": "bg",
       "ingredients": "Цинков цитрат, магнезиев л-аспартат дихидрат, вит Б6, л-теанин, титаниев диоксид, хипромелоза, магнезиев стеарат, силиконов диоксид.",
       "note": "Food supplement, 90 capsules",
-      "added": "2026-10-20"
+      "added": "2026-10-20",
+      "off": {
+        "state": "missing",
+        "at": "2026-12-04",
+        "note": "not on Open Food Facts: needs photos to create it"
+      }
     },
     {
       "id": "baileys-chocolate-500",
@@ -22,7 +27,12 @@
       "lang": "bg",
       "ingredients": "Сметана, захар, алкохол, разтопен шоколад (какаова маса, какао на прах, захар, какаово масло), глюкозен сироп, млечни протеини, ароматизанти, ирландско уиски, регулатор на киселинността: натриев цитрат, стабилизатор: гума джелан. Съдържа мляко.",
       "note": "Irish cream liqueur, 15.7 % vol, 500 ml. Bulgarian label (Open Food Facts had only \"Likör (Sahne, Schokolade)\")",
-      "added": "2026-11-30"
+      "added": "2026-11-30",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "bg list + names nl/bg (4 Dec)"
+      }
     },
     {
       "id": "coca-cola-330-can-bg",
@@ -33,7 +43,12 @@
       "lang": "bg",
       "ingredients": "Вода, фруктозо-глюкозен сироп, захар, въглероден диоксид, оцветител (E150d), киселина (фосфорна киселина), естествени ароматизанти, ароматизант кофеин.",
       "note": "330 ml can, Bulgarian label (has glucose-fructose syrup; Open Food Facts has the Spanish list with sugar only)",
-      "added": "2026-11-30"
+      "added": "2026-11-30",
+      "off": {
+        "state": "same",
+        "at": "2026-12-04",
+        "note": "OFF has the same bg list"
+      }
     },
     {
       "id": "tuc-cheese-100-bg",
@@ -44,7 +59,12 @@
       "lang": "bg",
       "ingredients": "Пшенично брашно, палмово масло, глюкозен сироп, набухватели (амониеви карбонати, натриеви карбонати), сол, ароматизант, суроватка на прах (от мляко), овкусители (E621, E627, E631), сирене на прах 0,1%, агент за обработка на брашна (натриев метабисулфит), киселини (лимонена киселина, калциев лактат), оцветител (паприка екстракт). Може да съдържа яйца, соя.",
       "note": "Crackers, 100 g, Bulgarian label of the pack for BG/SI/RS/HR/MK/AL (Open Food Facts had a French list with egg and sunflower oil: another recipe)",
-      "added": "2026-11-30"
+      "added": "2026-11-30",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "bg list (4 Dec)"
+      }
     },
     {
       "id": "alesto-pumpkin-seeds-200",
@@ -55,7 +75,12 @@
       "lang": "bg",
       "ingredients": "98% тиквено семе, 2% трапезна сол. Може да съдържа следи от зърнени култури, съдържащи глутен, лактоза, фъстъци, соя, лешници, орехи, кашу, пеканови ядки, бразилски орехи, шамфъстък, орехи макадамия и сусамово семе.",
       "note": "200 g, Lidl Bulgaria label",
-      "added": "2026-11-30"
+      "added": "2026-11-30",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "bg list + bg name (4 Dec)"
+      }
     },
     {
       "id": "sprite-lemon-lime-1500-at",
@@ -66,7 +91,12 @@
       "lang": "de",
       "ingredients": "Wasser, Zucker, Kohlensäure, Säuerungsmittel (Citronensäure, Weinsäure [L+]), natürliche Zitronen- und Limettenaromen, Säureregulator (Natriumcitrate).",
       "note": "1.5 L bottle, Austrian label (Coca-Cola HBC Austria)",
-      "added": "2026-12-02"
+      "added": "2026-12-02",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list (4 Dec), nutrition photo (5 Dec)"
+      }
     },
     {
       "id": "spezi-zero-1500-at",
@@ -77,7 +107,12 @@
       "lang": "de",
       "ingredients": "Wasser, 5% Orangensaft aus Orangensaftkonzentrat, Kohlendioxid, 1,0% Zitronensaft aus Zitronensaftkonzentrat, natürliches Orangen-Aroma mit anderen natürlichen Aromen, Aroma: Koffein, Säureregulator Kaliumcitrate, Säuerungsmittel: Citronensäure, Phosphorsäure; Farbstoff Ammoniumsulfit-Zuckerkulör, Antioxidationsmittel Ascorbinsäure, Süßungsmittel: Acesulfam K, Cyclamat, Aspartam; Stabilisator Polyoxyethylensorbitantristearat. Enthält eine Phenylalaninquelle.",
       "note": "1.5 L bottle, Austrian label (Almdudler); cola-mix orange lemonade with sweeteners",
-      "added": "2026-12-02"
+      "added": "2026-12-02",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "created by harisonbd with list, nutrition and photos (5 Dec)"
+      }
     },
     {
       "id": "milbona-emmentaler-scheiben-400-at",
@@ -88,7 +123,12 @@
       "lang": "de",
       "ingredients": "Milch, Käsereikulturen (enthält Milch), mikrobielles Lab, Speisesalz.",
       "note": "Lidl, 400 g, hard cheese 45% fat in dry matter, lactose under 0.1 g/100 g; Austrian label (user photo 3 Dec 2026)",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de list, 400 g (4 Dec)"
+      }
     },
     {
       "id": "spar-tramezzini-ei-150-at",
@@ -99,7 +139,12 @@
       "lang": "de",
       "ingredients": "EIER gekocht 43%, Wasser, Rapsöl, HÜHNEREIEIWEISS gekocht 9%, Zucker, Weingeistessig, SENFKORN gemahlen, Speisegelatine, EIGELBPULVER, Salz unjodiert, Gewürze, modifizierte Stärke, Kräuter, Säureregulatoren: Natriumacetat, Natriumcarbonat; Säuerungsmittel: Milchsäure, Citronensäure; Konservierungsstoff: Kaliumsorbat; Verdickungsmittel: Xanthan, Guarkernmehl, Johannisbrotkernmehl; Dextrose, Farbstoff: Carotin. Kann Spuren von Fisch, Gluten, Krebstieren, Milch, Schalenfrüchten, Sesam, Soja und Sellerie enthalten.",
       "note": "Feinkostaufstrich mit Ei, 150 g; Austrian label (user photo 3 Dec 2026)",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list, 150 g (4 Dec), photos (5 Dec)"
+      }
     },
     {
       "id": "spar-kichererbsen-380-at",
@@ -110,7 +155,12 @@
       "lang": "de",
       "ingredients": "60% Kichererbsen, Wasser, Salz unjodiert, Antioxidationsmittel: Ascorbinsäure.",
       "note": "Kichererbsen in Lake, sterilisiert, 380 g (Tetra Pak); Austrian label, also HR/SLO (user photo 3 Dec 2026)",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list (4 Dec), nutrition photo (5 Dec)"
+      }
     },
     {
       "id": "vitale-salsa-pronta-ciliegino-330",
@@ -121,7 +171,12 @@
       "lang": "it",
       "ingredients": "POMODORI CILIEGINO (96,4%), OLIO EXTRA VERGINE DI OLIVA, ZUCCHERO, SALE, CAROTE, CIPOLLA, BASILICO, SEDANO.",
       "note": "Tomato sauce, 330 g bottle; Italian/German label (user photo 3 Dec 2026). German: Kirschtomaten (96,4 %), natives Olivenöl extra, Zucker, Salz, Karotte, Zwiebel, Basilikum, Sellerie.",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "it + de lists, 330 g (4 Dec), photos (5 Dec)"
+      }
     },
     {
       "id": "vitale-pomodori-datterini-400",
@@ -132,7 +187,12 @@
       "lang": "it",
       "ingredients": "Pomodori datterini interi non pelati, succo di pomodoro, correttore di acidità: acido citrico (E330).",
       "note": "Whole date tomatoes in tomato juice, 400 g jar; producer Giaguaro S.p.A. (user photo 3 Dec 2026). English: whole unpeeled datterini tomatoes, tomato juice, acidity regulator: citric acid (E330). German: ganze, ungeschälte Datteltomaten, Tomatensaft, Säureregulator: Zitronensäure (E330).",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "it + de + en lists, 400 g, brand (4 Dec), photos (5 Dec)"
+      }
     },
     {
       "id": "balea-med-ultra-sensitive-panthenol-handcreme-100",
@@ -144,7 +204,12 @@
       "lang": "en",
       "ingredients": "AQUA, GLYCERIN, PANTHENOL, CETYL ALCOHOL, GLYCERYL STEARATE, DICAPRYLYL ETHER, ISOPROPYL MYRISTATE, ALLANTOIN, HELIANTHUS ANNUUS HYBRID OIL, SODIUM CETEARYL SULFATE, CAPRYLYL GLYCOL, CAPRYLHYDROXAMIC ACID, CITRIC ACID, SODIUM HYDROXIDE.",
       "note": "Hand cream (dm), 5 % panthenol, without perfume; the label separates the names with dots (user photo 3 Dec 2026)",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "skip",
+        "at": "2026-12-04",
+        "note": "Open Beauty Facts has the INCI list"
+      }
     },
     {
       "id": "now-cats-claw-500-100",
@@ -155,7 +220,12 @@
       "lang": "en",
       "ingredients": "Cat's Claw (Uncaria tomentosa) bark, Hypromellose (cellulose capsule), Stearic Acid (vegetable source).",
       "note": "Food supplement, 100 veg capsules; 1 g Cat's Claw bark per 2 capsules. A shop sticker covers part of the list on the user's photo (3 Dec 2026); the list matches NOW's product data for UPC 733739046185.",
-      "added": "2026-12-03"
+      "added": "2026-12-03",
+      "off": {
+        "state": "skip",
+        "at": "2026-12-04",
+        "note": "list partly from the maker, sticker on the pack"
+      }
     },
     {
       "id": "hofer-saft-apfel-traube-erdbeer-kirsche",
@@ -166,7 +236,12 @@
       "lang": "de",
       "ingredients": "Apfelsaft (64%), Traubensaft (14%), Erdbeermark (11%), Sauerkirschmark (7%), Johannisbeermark rot",
       "note": "Zubereitung aus Fruchtsaft und Fruchtmark (pasteurisiert). Label says \"Johannisbeermark, rot\" (red currant purée). V-Label vegan. Made for TSB Vertriebs GmbH, Neuss. From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list (4 Dec), front + nutrition photos (5 Dec)"
+      }
     },
     {
       "id": "spar-mini-muffins-225",
@@ -177,7 +252,12 @@
       "lang": "de",
       "ingredients": "Zucker, Weizenmehl, Eier, Rapsöl, Kakaomasse, modifizierte Stärke, Feuchthaltemittel: Glycerin; fettarmes Kakaopulver, Süßmolkenpulver, Salz unjodiert, Backtriebmittel: Diphosphate, Calciumphosphate, Natriumcarbonate; Kakaobutter, natürliches Aroma, Emulgatoren: Mono- und Diglyceride von Speisefettsäuren, Natriumstearoyl-2-lactylat, Lecithine; Säureregulator: Natriumacetate. Kann Spuren von Nüssen und anderen Schalenfrüchten enthalten.",
       "note": "Heller und dunkler Rührkuchen mit 11% Zartbitterschokoladestückchen, 225 g. Same list in Slovenian on the pack. From the user's label photos (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de list (4 Dec)"
+      }
     },
     {
       "id": "s-budget-studentenfutter",
@@ -188,7 +268,12 @@
       "lang": "de",
       "ingredients": "60% Sultaninen (Sultaninen, Sonnenblumenöl), 11% Haselnusskerne, 8% Paranusskerne, 8% Mandeln, 8% Mandeln blanchiert, 5% Cashewkerne. Kann Spuren von Erdnüssen und anderen Schalenfrüchten enthalten.",
       "note": "Nuss-Frucht-Mischung (trail mix). The cashew share (5%) is from the Italian list on the same pack (cut off in the German line). From the user's label photos (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de list (4 Dec); OFF had the photos"
+      }
     },
     {
       "id": "red-bull-sea-blue-250",
@@ -199,7 +284,12 @@
       "lang": "de",
       "ingredients": "Wasser, Saccharose, Glucose, Säuerungsmittel (Citronensäure), Kohlensäure, Taurin (0,4%), Säureregulator (Natriumcitrate), Koffein (0,03%), Vitamine (Niacin, Pantothensäure, B6, B12), Aromen, Farbstoffe (Anthocyane, Brillantblau FCF)",
       "note": "Energy drink, Felsenbirne (Juneberry) taste, 250 ml; high caffeine (32 mg/100 ml). From the user's label photos (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de list (4 Dec)"
+      }
     },
     {
       "id": "spar-cornichons-mit-honig",
@@ -210,7 +300,12 @@
       "lang": "de",
       "ingredients": "Gurken, Wasser, Zucker, Essig, 1,5% Honig, Salz unjodiert, gelbe Senfsamen",
       "note": "Pasteurisiert. Senfsamen in bold on the label (allergen: mustard). Made for SPAR Österreich, Salzburg. From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de list with _Senfsamen_ (4 Dec)"
+      }
     },
     {
       "id": "bonduelle-gold-zlata-kukurica",
@@ -221,7 +316,12 @@
       "lang": "sk",
       "ingredients": "cukrová kukurica v zrnách, pitná voda, jedlá soľ",
       "note": "Slovak list; the Czech list on the same can: cukrová kukuřice v zrnech, pitná voda, jedlá sůl (sweet corn, drinking water, salt). No added sugar. Open Food Facts has a French/English list with a GMO sentence. From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "same",
+        "at": "2026-12-04",
+        "note": "OFF has the same sk list"
+      }
     },
     {
       "id": "culinea-mozzarella-sticks-chili-dip",
@@ -232,7 +332,12 @@
       "lang": "de",
       "ingredients": "Mozzarella Sticks. Zutaten: 41% Mozzarella (40% Fett i. Tr.), Mehl (Weizen, Roggen, Reis), Wasser, Rapsöl, Kartoffelflocken, Kartoffelstärke, Speisesalz, Zucker, modifizierte Stärke, Verdickungsmittel: Methylcellulose; Hefe, Gewürze, Kräuter, Gewürzextrakte. Chili-Dip. Zutaten: Zucker, Trinkwasser, 2,5% Paprika, 2,5% Chili, modifizierte Stärke, Branntweinessig, Apfelsaft, Speisesalz, Säuerungsmittel: Citronensäure.",
       "note": "Lidl, frozen (frostkrone Tiefkühlkost, Rietberg). Open Food Facts has a UK recipe under the name Clever Select (cream cheese, no rye). From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "de list (4 Dec, main list stays the UK one), nutrition (5 Dec)"
+      }
     },
     {
       "id": "cirio-polpa-fine",
@@ -243,7 +348,12 @@
       "lang": "de",
       "ingredients": "Tomatenstücke, Salz",
       "note": "French on the same can: pulpe de tomates, sel. Conserve Italia, San Lazzaro di Savena. No list in any database. From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "done",
+        "at": "2026-12-04",
+        "note": "de + fr lists (4 Dec)"
+      }
     },
     {
       "id": "dmbio-karotte-direktsaft",
@@ -254,7 +364,12 @@
       "lang": "de",
       "ingredients": "Karottensaft*¹. *aus biologisch-dynamischer Landwirtschaft, ¹milchsauer vergoren",
       "note": "Lactic fermented carrot juice (no milk). The label photo shows the Czech, Polish and Hungarian lists: mrkvová šťáva*¹ (carrot juice); the German list is the same as on Open Food Facts. From the user's label photo (4 Dec 2026).",
-      "added": "2026-12-04"
+      "added": "2026-12-04",
+      "off": {
+        "state": "same",
+        "at": "2026-12-04",
+        "note": "OFF has the same de list"
+      }
     }
   ]
 }

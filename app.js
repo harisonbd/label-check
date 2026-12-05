@@ -238,7 +238,7 @@
   let DBINFO = null;   // null = loading, false = failed, object = ready
   const META = () => (DBINFO ? LCDB.meta() : null);
   const dbReady = (window.LCDB ? LCDB.load('data/') : Promise.reject(new Error('db.js missing')))
-    .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
+    .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); setTimeout(() => { try { if (LCDB.guessFood) LCDB.guessFood('Warmupx'); } catch (e) { /* ignore */ } }, 4000); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
     .catch(() => { DBINFO = false; return null; });
 
   // ---------- Our product list (data/products.json): products the online databases do not have ----------
@@ -1399,11 +1399,12 @@
   // not know yet in a list Claude checked is "checked by Claude" (grey), not "not recognised"; it gets data with the next build
   const okedBy = p => p && p.readOk ? 'you' : p && p.claude ? 'claude' : '';
   function countLine(items, a, p) {
-    const by = okedBy(p), you = by ? items.filter(unkState).length : 0;
-    const miss = you ? 0 : items.filter(unkState).length, done = items.length - miss - you;
+    const by = okedBy(p), kept = items.filter(x => x.state === 'kept').length;   // v2.89: names you kept as read count as checked by you
+    const you = (by ? items.filter(unkState).length : 0) + kept;
+    const miss = by ? 0 : items.filter(unkState).length, done = items.length - miss - you;
     const bar = el('div', { class: 'qseg', 'aria-hidden': 'true' }, items.map(x => {
-      const unk = unkState(x), g = x.r.accepted ? 'orange' : x.r.group;   // v2.85: an accepted point stays orange in the bar
-      return el('i', { class: unk && g !== 'red' && g !== 'orange' ? (you ? 'you' : 'unk') : g === 'green' ? null : 'g-' + g });
+      const unk = unkState(x) || x.state === 'kept', g = x.r.accepted ? 'orange' : x.r.group;   // v2.85: an accepted point stays orange in the bar
+      return el('i', { class: unk && g !== 'red' && g !== 'orange' ? (by || x.state === 'kept' ? 'you' : 'unk') : g === 'green' ? null : 'g-' + g });
     }));
     return el('div', { class: 'qcount' + (miss || you ? '' : ' all'), id: 'qCount' }, bar,
       el('p', { class: 'qcnt' }, el('b', { text: t('cnt.of', { n: done, of: items.length }) }), miss || you ? null : ' ✓'),
@@ -2740,7 +2741,8 @@
   function foodGuesses(r) {
     if (r.kind !== 'food' || !r.pos || r.additives.length || r.rules.length || r.allergens.length) return null;
     if (LCDB.knownFood(r.text) || LCDB.knownFood(r.label)) return null;
-    const g = LCDB.closestFood(r.label, READ_GUESSES).map(x => (/^\p{Lu}/u.test(r.label) ? cap(x) : x));
+    // v2.89: guessFood (OCR look-alikes, word by word, additive names; the guess keeps "(37 %)" and the label's letters)
+    const g = LCDB.guessFood ? LCDB.guessFood(r.text, READ_GUESSES) : LCDB.closestFood(r.label, READ_GUESSES).map(x => (/^\p{Lu}/u.test(r.label) ? cap(x) : x));
     return g.length || r.garbled ? g : null;
   }
   function readItems(p, a) {
@@ -2748,11 +2750,12 @@
       const fixed = (p.readFixed || []).find(f => f.to === r.text);
       if (r.kind === 'food') {
         const g = fixed || isKept(p, r) ? null : foodGuesses(r);
-        return { r, state: fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) ? 'known' : 'none', guesses: g || [], fixed };
+        const st = fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) ? 'known' : 'none';
+        return { r, state: st === 'none' && isKept(p, r) ? 'kept' : st, guesses: g || [], fixed };   // v2.89: "Keep as read" = checked by you
       }
       if (r.taught && r.taught.to) return { r, state: 'fixed' };
       if (isUnknown(r)) {
-        if (isKept(p, r)) return { r, state: 'none' };
+        if (isKept(p, r)) return { r, state: 'kept' };
         const no = (taughtFor(r.text) || {}).no;
         const g = (r.choices && r.choices.length ? r.choices : LCDB.guessCosmetic(r.text, READ_GUESSES + 1)).filter(n => n !== no).slice(0, READ_GUESSES);
         return { r, state: 'q', guesses: g };
@@ -2766,13 +2769,13 @@
     p.texts = (p.texts || []).map(x => (x === old ? text : x));
   }
   function readChanged(p, msg) { saveProduct(p); settingsChanged(); if (msg) toast(msg); }
-  function readFix(p, it, to) {
-    if (it.r.kind !== 'food') { teach(it.r.text, to); return; }
+  function readFix(p, it, to, quiet) {
+    if (it.r.kind !== 'food') { if (quiet) teachQuiet(it.r.text, to); else teach(it.r.text, to); return; }
     const txt = p.ingredientsText || '', i = txt.indexOf(it.r.text);
     if (i < 0) return;
     setText(p, txt.slice(0, i) + to + txt.slice(i + it.r.text.length));
     p.readFixed = (p.readFixed || []).concat({ from: it.r.text, to });
-    readChanged(p, t('toast.taught', { from: cleanSeg(it.r.text), to }));
+    if (!quiet) readChanged(p, t('toast.taught', { from: cleanSeg(it.r.text), to: cleanSeg(to) }));
   }
   function readUnfix(p, it) {
     if (it.r.kind !== 'food') { untaught(it.r.text); return; }
@@ -2782,10 +2785,10 @@
     readSel = { code: p.code, text: f.from };
     readChanged(p);
   }
-  function readKeep(p, it) {
+  function readKeep(p, it, quiet) {
     p.readKept = (p.readKept || []).concat(keptKey(it.r));
     readSel = null;
-    readChanged(p, t('read.keptToast', { name: cleanSeg(it.r.text) }));
+    if (!quiet) readChanged(p, t('read.keptToast', { name: cleanSeg(it.r.text) }));
   }
   // v2.38: a name goes back in before the "may contain" sentence (after it, it would count as a trace)
   function insertName(txt, piece) {
@@ -2821,7 +2824,7 @@
     readChanged(p, t(on ? 'read.removedToast' : 'read.addedToast', { text: piece.length > 40 ? piece.slice(0, 38) + '…' : piece }));
   }
   // v2.38 (user 27 Nov): "letting it know it's ok, and the other ingredients it thinks are actually food description"
-  function readDrop(p, it) {
+  function readDrop(p, it, quiet) {
     const txt = p.ingredientsText || '', s = it.r.text, i = txt.indexOf(s);
     if (i < 0) return;
     let a0 = i, b0 = i + s.length;
@@ -2833,7 +2836,7 @@
     // v2.47: remember the place. Put back at the end, a "may contain" head came after its own list and the traces looked like ingredients.
     p.readDropAt = Object.assign({}, p.readDropAt, { [cleanSeg(s)]: { at: a0 } });
     readSel = null;
-    readChanged(p, t('read.droppedToast', { text: cleanSeg(s).length > 40 ? cleanSeg(s).slice(0, 38) + '…' : cleanSeg(s) }));
+    if (!quiet) readChanged(p, t('read.droppedToast', { text: cleanSeg(s).length > 40 ? cleanSeg(s).slice(0, 38) + '…' : cleanSeg(s) }));
   }
   const readOpen = new Set();                                      // codes whose checked read you opened again
   // ---------- v2.79 (user 3 Dec: "I can't fix names, the only option is to remove them"): tap a name = fix it ----------
@@ -2858,16 +2861,16 @@
     return out.slice(0, 2);
   }
   // put new text in place of one name of the list (a comma in the new text makes several names)
-  function readReplace(p, it, text, msg) {
+  function readReplace(p, it, text, msg, quiet) {
     const txt = p.ingredientsText || '', s = it.r.text, i = txt.indexOf(s);
     if (i < 0) return;
     const to = String(text || '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
-    if (!to) { readPick = null; readEdit = false; readDrop(p, it); return; }
+    if (!to) { readPick = null; readEdit = false; readDrop(p, it, quiet); return; }
     const dot = /\.\s*$/.test(s) && !/[.!?]$/.test(to) && !/^\s*[,;]/.test(txt.slice(i + s.length)) ? '.' : '';   // the sentence end stays
     setText(p, txt.slice(0, i) + to + dot + txt.slice(i + s.length));
     p.readEdited = (p.readEdited || []).concat({ from: cleanSeg(s), to });
     readPick = null; readEdit = false;
-    readChanged(p, msg);
+    if (!quiet) readChanged(p, msg);
   }
   function fixPanel(p, it) {
     const name = rawSeg(it.r.text).replace(/\.$/, ''), fixes = smartFixes(it.r.text);
@@ -2916,7 +2919,8 @@
     const q = items.filter(x => x.state === 'q');
     const left0 = (p.readLeft || []).slice(0, LEFT_MAX);
     const left = (p.readDropped || []).concat(left0.filter(x => !(p.readDropped || []).includes(x)), (p.readAdded || []).filter(x => !left0.includes(x)));
-    if (p.source !== 'label' && !q.length) return null;
+    const todo = items.filter(unkState);   // v2.89: every name to fix ("Fix N names" list: unclear + not in the data)
+    if (p.source !== 'label' && !todo.length) return null;
     // v2.38: a read you marked as correct is one line (open it again with "Покажи")
     if ((p.readOk || p.claude) && !q.length && !readOpen.has(p.code)) {
       return el('div', { class: 'readB ok', id: 'readCard' },
@@ -2924,41 +2928,31 @@
           el('button', { class: 'linkbtn', type: 'button', id: 'readShow', text: t('read.show'), onclick: () => { readOpen.add(p.code); renderResult(p); } })));
     }
     const n = k => items.filter(x => x.state === k).length;
-    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text && (x.state === 'known' || x.state === 'none' || (x.state === 'q' && readEdit))) || null : null;
-    let sel = readSel && readSel.code === p.code ? q.find(x => x.r.text === readSel.text) : null;
-    if (!sel) sel = q.find(x => x.guesses.length) || q[0] || null;
-    readSel = sel ? { code: p.code, text: sel.r.text } : null;
-    const known = n('known') + n('fixed'), none = n('none');
+    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text && (x.state === 'known' || x.state === 'none' || x.state === 'kept' || (x.state === 'q' && readEdit))) || null : null;
+    const sel = null;   // v2.89: no one-at-a-time panel any more; the "Fix N names" list shows all names to fix at once
+    const known = n('known') + n('fixed'), none = n('none') + n('kept');
     const legend = el('div', { class: 'rd-legend' },
       el('span', { class: 'lg-known', text: t('read.known', { n: known }) }),
       q.length ? el('span', { class: 'lg-q', text: t('read.unclear', { n: q.length }) }) : null,
       none ? el('span', { class: 'lg-none', text: t('read.none', { n: none }) }) : null,
       left.length ? el('span', { class: 'lg-left', text: t('read.left', { n: left.length }) }) : null);
     const chip = it => {
-      const r = it.r, label = it.state === 'q' || it.state === 'none' ? cleanSeg(r.text) : it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : (r.label || cleanSeg(r.text));
-      const cls = 'chip' + (it.state === 'q' ? ' q' : it.state === 'fixed' ? ' fixed' : it.state === 'none' ? ' none' : '') + (it === sel ? ' sel' : '');
+      const r = it.r, label = it.state === 'q' || it.state === 'none' || it.state === 'kept' ? cleanSeg(r.text) : it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : (r.label || cleanSeg(r.text));
+      const cls = 'chip' + (it.state === 'q' ? ' q' : it.state === 'fixed' ? ' fixed' : it.state === 'none' ? ' none' : it.state === 'kept' ? ' none kept' : '') + (it === sel ? ' sel' : '');
       const kids = [label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null];
-      if (it.state === 'q') return el('button', { class: cls, type: 'button', 'aria-pressed': String(it === sel), onclick: () => { readSel = { code: p.code, text: r.text }; renderResult(p); } }, ...kids);
+      // v2.89: an unclear name is in the "Fix N names" list above: the tap goes to its card there
+      if (it.state === 'q') return el('button', { class: cls, type: 'button', onclick: () => fxGoTo(it) }, ...kids);
       if (it.state === 'fixed') return el('button', { class: cls, type: 'button', title: t('read.undoFix'), onclick: () => readUnfix(p, it) }, ...kids);
       // v2.38: tap a name that is not an ingredient: it leaves the list. v2.79: the tap opens "Fix" (split, edit, not an ingredient)
       const on = picked === it;
       return el('button', { class: cls + (on ? ' picked' : ''), type: 'button', 'aria-pressed': String(on), 'aria-label': t('read.fixAria', { name: label }),
         onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } }, ...kids);
     };
-    const panel = sel && sel !== picked ? el('div', { class: 'rd-panel', id: 'readPanel' },
-      el('p', { class: 'rd-lab', text: t(sel.guesses.length ? 'read.didYou' : 'read.noGuess', { read: cleanSeg(sel.r.text) }) }),
-      ...sel.guesses.map((g, k) => el('button', { class: 'btn ' + (k ? 'btn-ghost' : 'btn-primary'), type: 'button', id: 'readGuess' + k, text: sel.r.kind === 'food' ? g : niceName(g), onclick: () => readFix(p, sel, g) })),
-      el('div', { class: 'rd-two' },
-        sel.r.kind !== 'food' ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'readSearch', text: t('read.search'), onclick: () => openPicker(sel.r) }) : null,
-        el('button', { class: 'btn btn-ghost', type: 'button', id: 'readKeep', text: t('read.keep'), onclick: () => readKeep(p, sel) })),
-      el('button', { class: 'btn btn-ghost', type: 'button', id: 'readEditQ', text: t('fix.edit'), onclick: () => { readPick = { code: p.code, text: sel.r.text }; readEdit = true; readAll = null; renderResult(p); } }),   // v2.79
-      el('button', { class: 'linkbtn', type: 'button', id: 'readNotIng', text: t('read.notIng'), onclick: () => readDrop(p, sel) }))
-      : null;
     return el('div', { class: 'readB' + (q.length ? ' flag' : ''), id: 'readCard' },
       el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: q.length ? String(q.length) : '✓' }), el('b', { text: t('read.title') }),
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
       legend,
-      panel || (n('fixed') || (p.readKept || []).length ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null),
+      todo.length ? fxListEl(p, todo) : n('fixed') || (p.readKept || []).length ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null,
       readAll === p.code ? allPanel(p) : el('div', { class: 'rd-chips', id: 'readChips' }, ...items.map(chip)),
       readAll !== p.code && picked ? fixPanel(p, picked) : null,
       readAll !== p.code ? el('p', { class: 'rd-hint', text: t('read.dropHint') }) : null,
@@ -2970,6 +2964,87 @@
         class: 'chip left' + ((p.readAdded || []).includes(piece) ? ' added' : ''), type: 'button', 'aria-pressed': String((p.readAdded || []).includes(piece)), onclick: () => readAdd(p, piece) }, piece))) : null,
       !q.length && p.source === 'label' ? el('button', { class: 'btn btn-primary rd-ok', type: 'button', id: 'readOkBtn', text: '✓ ' + t('read.ok'),
         onclick: () => { p.readOk = Date.now(); readOpen.delete(p.code); readChanged(p, t('read.okToast')); } }) : null);
+  }
+  // ---------- v2.89 (user 5 Dec, mockup C "All at once" + "give the option to edit it, sometimes the suggestions are wrong"):
+  // "Fix N names": every name the app does not know, each with its closest names (the best one picked), "Keep as read",
+  // "Not an ingredient" and "✎ Edit" (type the whole name, with suggestions). One button applies all picks; one save.
+  const fxPicks = new Map();                                       // code + name -> {to} | {to, typed} | {keep} | {drop} | null (nothing picked)
+  let fxEdit = null;                                               // {code, text, q}: the name whose edit box is open
+  const fxKey = (p, it) => p.code + '\u0001' + it.r.text;
+  const fxLabel = (it, g) => (it.r.kind === 'food' ? cleanSeg(g) : niceName(g));
+  function fxPickOf(p, it) {
+    const k = fxKey(p, it);
+    if (fxPicks.has(k)) return fxPicks.get(k);
+    return it.guesses && it.guesses.length ? { to: it.guesses[0] } : null;   // the closest name is picked; a name with no guess waits for you
+  }
+  const fxSame = (a, b) => !!a && !!b && !!a.keep === !!b.keep && !!a.drop === !!b.drop && (a.to || '') === (b.to || '');
+  function fxGoTo(it) {
+    const c = [...document.querySelectorAll('#fxList .fx-item')].find(x => x.dataset.name === it.r.text);
+    if (!c) return;
+    c.scrollIntoView({ block: 'center', behavior: smooth() });
+    c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
+  }
+  function fxParts(list) {
+    const n = k => list.filter(([, v]) => v && (k === 'to' ? v.to : v[k])).length, open = list.filter(([, v]) => !v).length;
+    return [n('to') ? t('fx.pFixed', { n: n('to') }) : null, n('drop') ? t('fx.pRemoved', { n: n('drop') }) : null,
+      n('keep') ? t('fx.pKept', { n: n('keep') }) : null, open ? t('fx.pOpen', { n: open }) : null].filter(Boolean).join(', ');
+  }
+  function fxListEl(p, todo) {
+    const plan = todo.map(it => [it, fxPickOf(p, it)]);
+    const item = (it, k) => {
+      const v = fxPickOf(p, it), editing = fxEdit && fxEdit.code === p.code && fxEdit.text === it.r.text;
+      const set = nv => { fxPicks.set(fxKey(p, it), nv); renderResult(p); };
+      const opts = (it.guesses || []).map((g, j) => ({ label: fxLabel(it, g), v: { to: g }, best: j === 0 }));
+      if (v && v.typed) opts.push({ label: '✎ ' + v.to, v });
+      opts.push({ label: t('read.keep'), v: { keep: true } }, { label: t('read.notIng'), v: { drop: true } });
+      const kids = [
+        el('p', { class: 'fx-read' }, el('span', { text: t('fx.read') + ' ' }), el('b', { text: cleanSeg(it.r.text) }), el('small', { class: 'fx-n', text: (k + 1) + '/' + todo.length })),
+        el('div', { class: 'fx-opts', role: 'group', 'aria-label': t('fx.optsAria', { name: cleanSeg(it.r.text) }) },
+          ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (o.best ? ' best' : '') + (o.v.drop ? ' drop' : ''), id: 'fxOpt' + k + '_' + j,
+            'aria-pressed': String(fxSame(v, o.v)), onclick: () => set(fxSame(v, o.v) ? null : o.v), text: o.label })),
+          el('button', { type: 'button', class: 'fx-opt fx-editbtn', id: 'fxEdit' + k, 'aria-expanded': String(!!editing), text: t('fix.edit'),
+            onclick: () => { fxEdit = editing ? null : { code: p.code, text: it.r.text, q: v && v.typed ? v.to : cleanSeg(it.r.text) }; renderResult(p);
+              if (!editing) setTimeout(() => { const i = $('fxInput'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); } }))
+      ];
+      if (editing) {
+        const inp = el('input', { class: 'fixinput', id: 'fxInput', type: 'text', value: fxEdit.q, 'aria-label': t('fx.typeLab'), autocomplete: 'off', spellcheck: 'false' });
+        const list = el('div', { class: 'fx-sugs', id: 'fxSugs' });
+        const use = val => { const x = String(val || '').trim(); if (!x) return; fxEdit = null; set({ to: x, typed: true }); };
+        const fill = () => {
+          const q = inp.value.trim();
+          const sug = q.length >= 2 ? LCDB.suggestNames(q, it.r.kind === 'food' ? 'food' : it.r.kind, 4, LANG) : [];
+          list.replaceChildren(...sug.map((x, j) => el('button', { type: 'button', class: 'fx-sug', id: 'fxSug' + j, text: x.name, onclick: () => use(x.name) })));
+        };
+        inp.addEventListener('input', () => { fxEdit.q = inp.value; fill(); });
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(inp.value); } });
+        fill();
+        kids.push(el('div', { class: 'fx-edit' }, el('label', { class: 'fx-lab', for: 'fxInput', text: t('fx.typeLab') }), inp, list,
+          el('div', { class: 'rd-two' },
+            el('button', { class: 'btn btn-primary', type: 'button', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
+            el('button', { class: 'btn btn-ghost', type: 'button', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { fxEdit = null; renderResult(p); } }))));
+      }
+      return el('div', { class: 'fx-item' + (v ? ' set' : ''), 'data-name': it.r.text }, ...kids);
+    };
+    return el('div', { class: 'fxlist', id: 'fxList' },
+      el('p', { class: 'fx-head' }, el('b', { text: tn('fx.head', todo.length) }), el('small', { text: t('fx.sub') })),
+      ...todo.map(item),
+      el('button', { class: 'btn btn-primary', type: 'button', id: 'fxApply', text: t('fx.apply', { parts: fxParts(plan) }), onclick: () => fxApply(p, todo) }));
+  }
+  function fxApply(p, todo) {
+    const plan = todo.map(it => [it, fxPickOf(p, it)]).filter(([, v]) => v);
+    if (!plan.length) { toast(t('fx.pickFirst')); return; }
+    const parts = fxParts(plan);
+    let taught = false;
+    for (const [it, v] of plan) {
+      if (v.drop) readDrop(p, it, true);
+      else if (v.keep) readKeep(p, it, true);
+      else if (v.typed) readReplace(p, it, v.to, null, true);       // your own text: a comma makes several names
+      else { readFix(p, it, v.to, true); if (it.r.kind !== 'food') taught = true; }
+    }
+    for (const it of todo) fxPicks.delete(fxKey(p, it));
+    fxEdit = null; readSel = null; readPick = null; readEdit = false;
+    if (taught) { store.set('taught', state.taught); renderTaught(); }
+    readChanged(p, t('fx.done', { parts }));
   }
   // v2.33: text the app read on the photos but did not take into the list: sentences after the list, pieces dropped as
   // running text. Not: text before the heading (product name), numbers, other-language lists (long pieces).
@@ -3041,6 +3116,12 @@
     return el('div', { class: 'd-card teach', id: 'taughtCard' },
       el('p', {}, ...tNodes('d.taught', { from: el('em', { text: r.taught.from }), to: el('b', { text: niceName(r.src.name) }) })),
       el('button', { class: 'btn btn-ghost', type: 'button', id: 'undoTeach', text: t('d.undo'), onclick: () => { untaught(r.text); closeDetail(); } }));
+  }
+  // v2.89: the same without saving and redrawing (the "Fix N names" list saves once for all names)
+  function teachQuiet(text, inci) {
+    const k = teachKey(text);
+    if (!k || !inci) return;
+    state.taught[k] = { from: teachName(text), to: inci };
   }
   function teach(text, inci) {
     const k = teachKey(text);

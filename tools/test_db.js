@@ -513,6 +513,23 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(['cukrová kukurica v zrnách', 'cukrová kukuřice v zrnech', 'kukurica', 'sladká kukurica'].every(x => LCDB.knownFood(x)), 'Slovak and Czech corn names are known');
   }
 
+  {
+    console.log('\n35 v2.89: guesses for misread food names (Fix N names list)');
+    const g1 = x => (LCDB.guessFood(x, 3)[0] || '');
+    const want = { Weizenmehi: 'Weizenmehl', Zuckcr: 'Zucker', Saiz: 'Salz', 'Sonnenbiumenöl': 'Sonnenblumenöl', Magermiichpulver: 'Magermilchpulver',
+      Kakaobuttcr: 'Kakaobutter', 'Rapsöi': 'Rapsöl', 'Salz unjodierl': 'Salz unjodiert', 'Weizenmehi Type 550': 'Weizenmehl Type 550', Sojalecithln: 'Sojalecithin',
+      'Glukose-Fruklosesirup': 'Glukose-Fruktosesirup', 'захap': 'захар', 'пшенично брашио': 'пшенично брашно', 'слънчогледово олно': 'слънчогледово олио',
+      Emuigator: 'Emulgator', 'Kartoffelslärke': 'Kartoffelstärke', 'WEIZENMEHI (37 %)': 'WEIZENMEHL (37 %)', 'Emuigator: Sojalecithln': 'Emulgator: Sojalecithin', 'Kakaomase': 'Kakaomasse' };
+    const bad = Object.keys(want).filter(k => g1(k) !== want[k]);
+    ok(!bad.length, 'the best guess is right for ' + (Object.keys(want).length - bad.length) + ' of ' + Object.keys(want).length + (bad.length ? ': ' + bad.map(k => k + ' -> ' + g1(k)).join(', ') : ''));
+    ok(LCDB.guessFood('Weizenmehl', 3).length === 0 && LCDB.guessFood('Haselnüsse 9 %', 3).length === 0 && LCDB.guessFood('ab', 3).length === 0, 'no guesses for a known name or a very short piece');
+    ok(LCDB.guessFood('Kakaomase', 3).every(x => !/ /.test(x)), 'one word stays one word ("Kakao masa" is not offered): ' + LCDB.guessFood('Kakaomase', 3).join(' | '));
+    ok(LCDB.guessFood('Glukosesirnp', 3).every(x => x !== 'Glukossirap'), 'only guesses about as close as the best one: ' + LCDB.guessFood('Glukosesirnp', 3).join(' | '));
+    ok(LCDB.closestFood('WEZENGLUTEN', 4).includes('weizengluten'), 'closestFood (used by the reading rules) is unchanged: ' + LCDB.closestFood('WEZENGLUTEN', 4).join(' | '));
+    const t0 = Date.now(); for (const x of ['Zuckcr', 'Natriumhydrogencarbonal', 'Butterreinfelt', 'Salz unjodierl']) LCDB.guessFood(x, 2);
+    ok(Date.now() - t0 < 1500, 'fast enough on a PC: 4 guesses in ' + (Date.now() - t0) + ' ms');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

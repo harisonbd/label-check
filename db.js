@@ -1141,6 +1141,129 @@
     return best.sort((a, b) => a[1] - b[1] || a[0].length - b[0].length).slice(0, n || 3).map(x => x[0]);
   }
 
+  // v2.89 (user 5 Dec: "quick suggestions popping out so you can choose the one … make it 100%"): better guesses for a misread
+  // food name, for the "Fix N names" list. Not used by the reading rules (capsNear keeps closestFood).
+  // - Letters the photo reader mixes up cost 0.4, other changes 1: l/i/1, o/0, c/e, s/5, b/8, h/b, n/u, t/l, f/t, a/o, e/o, r/n, k/x,
+  //   rn/m, and Cyrillic letters that look like Latin ones (захap -> захар).
+  // - Names: Open Food Facts food names, additive names in all label languages, additive classes (Emulgator, Säuerungsmittel …).
+  // - A name of several words is also fixed word by word ("Salz unjodierl" -> "Salz unjodiert"); that guess must be a known name.
+  // - The guess keeps the label's own letters where they match (umlauts, capitals) and the text around the name ("(37 %)").
+  const OCR_LOOK = new Set();
+  ['li', 'l1', 'i1', 'o0', 'ce', 's5', 'b8', 'hb', 'nu', 'tl', 'ft', 'ao', 'eo', 'rn', 'kx', 'аa', 'еe', 'оo', 'рp', 'сc', 'хx', 'уy', 'иn', 'пn', 'шщ', 'ьъ', 'б6', 'з3', 'лп', 'ин', 'пн']
+    .forEach(x => { OCR_LOOK.add(x); OCR_LOOK.add(x[1] + x[0]); });
+  const ocrCost = (a, b) => (a === b ? 0 : OCR_LOOK.has(a + b) ? 0.4 : 1);
+  function ocrDist(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i], pr = rows[i - 1];
+      let mn = i;
+      for (let j = 1; j <= b.length; j++) {
+        let v = Math.min(pr[j] + 1, cur[j - 1] + 1, pr[j - 1] + ocrCost(a[i - 1], b[j - 1]));
+        if (i > 1 && a[i - 2] === 'r' && a[i - 1] === 'n' && b[j - 1] === 'm') v = Math.min(v, rows[i - 2][j - 1] + 0.4);
+        if (j > 1 && b[j - 2] === 'r' && b[j - 1] === 'n' && a[i - 1] === 'm') v = Math.min(v, pr[j - 2] + 0.4);
+        cur[j] = v;
+        if (v < mn) mn = v;
+      }
+      if (mn > max) return max + 1;
+      rows.push(cur);
+    }
+    return rows[a.length][b.length];
+  }
+  let guessIdx = null;
+  function ensureGuessIdx() {
+    if (guessIdx) return guessIdx;
+    const names = new Set(), words = new Set();
+    const add = n => { const k = norm(n); if (k.length < 3 || k.length > 50 || /^\d+$/.test(k)) return; names.add(k); for (const w of k.split(' ')) if (w.length >= 3 && !/\d/.test(w)) words.add(w); };
+    if (FOODNAMES) for (const f of FOODNAMES) add(f);
+    if (FOOD) for (const a of FOOD.additives) for (const l of Object.keys(a.n || {})) for (const nm of a.n[l]) add(nm);
+    if (META && META.foodClasses) for (const c of META.foodClasses) for (const l of Object.keys(c)) add(c[l]);
+    const byLen = set => { const m = new Map(); for (const k of set) { if (!m.has(k.length)) m.set(k.length, []); m.get(k.length).push(k); } return m; };
+    guessIdx = { names, words, nameLen: byLen(names), wordLen: byLen(words) };
+    return guessIdx;
+  }
+  const guessMax = n => (n <= 4 ? 0.8 : n <= 7 ? 1.4 : Math.max(2, n * 0.22));
+  function nearKeys(q, byLen, max, lim) {
+    const out = [];
+    for (let len = q.length - Math.ceil(max); len <= q.length + Math.ceil(max); len++) {
+      for (const k of byLen.get(len) || []) {
+        if (ocrCost(q[0], k[0]) >= 1 && !(q.length > 1 && ocrCost(q[1], k[0]) === 0)) continue;   // the first letter is right or a look-alike (or lost)
+        const d = ocrDist(q, k, max);
+        if (d <= max) out.push([d, k]);
+      }
+    }
+    return out.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, lim);
+  }
+  // the label's word with the guess's letters: matching letters stay as on the label ("Sonnenbiumenöl" -> "Sonnenblumenöl")
+  function keepLetters(orig, k) {
+    const src = [];
+    for (const ch of orig) {
+      if (ch === 'ß') { src.push(['s', 'ß'], ['s', '']); continue; }
+      const m = ch.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ё/g, 'е');
+      if (/^[a-z0-9а-я]$/.test(m)) src.push([m, ch]);
+    }
+    const A = src.map(x => x[0]), B = [...k], D = [Array.from({ length: B.length + 1 }, (_, j) => j)];
+    for (let i = 1; i <= A.length; i++) { D.push([i]); for (let j = 1; j <= B.length; j++) D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1)); }
+    const caps = (orig.match(/\p{Lu}/gu) || []).length > (orig.match(/\p{Ll}/gu) || []).length;
+    const out = [];
+    let i = A.length, j = B.length;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && D[i][j] === D[i - 1][j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1)) {
+        out.push(A[i - 1] === B[j - 1] ? src[i - 1][1] : caps ? B[j - 1].toUpperCase() : B[j - 1]); i--; j--;
+      } else if (j > 0 && (i === 0 || D[i][j] === D[i][j - 1] + 1)) { out.push(caps ? B[j - 1].toUpperCase() : B[j - 1]); j--; }
+      else i--;
+    }
+    let w = out.reverse().join('');
+    if (!caps && /^\p{Lu}/u.test(orig)) w = w.charAt(0).toUpperCase() + w.slice(1);
+    return w;
+  }
+  // put the guessed words in place of the label's words; brackets, percentages and marks around them stay
+  function rebuildGuess(seg, from, to) {
+    const toks = [], rx = /[\p{L}\p{N}]+/gu;
+    let m;
+    while ((m = rx.exec(seg))) toks.push({ s: m.index, e: m.index + m[0].length, w: m[0], k: norm(m[0]) });
+    const fw = from.split(' '), tw = to.split(' ');
+    for (let i = 0; i + fw.length <= toks.length; i++) {
+      if (!fw.every((w, j) => toks[i + j].k === w)) continue;
+      const span = toks.slice(i, i + fw.length);
+      let mid;
+      if (fw.length === tw.length) mid = span.map((t0, j) => keepLetters(t0.w, tw[j])).reduce((acc, w, j) => acc + (j ? seg.slice(span[j - 1].e, span[j].s) : '') + w, '');
+      else mid = keepLetters(seg.slice(span[0].s, span[span.length - 1].e), to);
+      return seg.slice(0, span[0].s) + mid + seg.slice(span[span.length - 1].e);
+    }
+    return /^\p{Lu}/u.test(String(seg).trim()) ? to.charAt(0).toUpperCase() + to.slice(1) : to;
+  }
+  function guessFood(seg, n) {
+    n = n || 3;
+    if (!FOODNAMES || !FOOD) return [];
+    const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
+    if (base.replace(/[\s\d]/g, '').length < 3) return [];
+    const ix = ensureGuessIdx(), knownName = s => knownFood(s) || checkFood(s, 'en').additives.length > 0;
+    if (ix.names.has(base) || knownName(base)) return [];
+    let c = /\d/.test(base) ? [] : nearKeys(base, ix.nameLen, guessMax(base.length), 6).map(([d, k]) => ({ d, k }));
+    const ws = base.split(' ');
+    if (ws.length > 1 && ws.length <= 6) {
+      const alts = ws.map(w => (ix.words.has(w) || w.length < 3 || /\d/.test(w) ? [[0, w]] : nearKeys(w, ix.wordLen, guessMax(w.length), 3)));
+      if (alts.every(a => a.length)) {
+        let cur = [[0, []]];
+        for (const a of alts) { const nx = []; for (const [d, p] of cur) for (const [d2, w] of a) nx.push([d + d2, p.concat(w)]); cur = nx.sort((x, y) => x[0] - y[0]).slice(0, 12); }
+        for (const [d, p] of cur) { const k = p.join(' '); if (d > 0 && knownName(k)) c.push({ d, k }); }
+      }
+    }
+    const seen = new Set(), out = [];
+    c.sort((a, b) => a.d - b.d || a.k.length - b.k.length);
+    const sameWords = c.length && c[0].k.split(' ').length === ws.length;
+    for (const x of c) {
+      const flat = x.k.replace(/ /g, '');
+      if (seen.has(flat) || x.d > c[0].d + 1) continue;   // only guesses about as close as the best one ("Glukossirap" is not)
+      if (sameWords && x.k.split(' ').length !== ws.length) continue;   // "Kakaomase": "Kakaomasse", not "Kakao masa"
+      seen.add(flat);
+      out.push(rebuildGuess(String(seg), base, x.k));
+      if (out.length === n) break;
+    }
+    return out;
+  }
+
   // v2.25: known names that stand inside running text ("... Gefahr. SODIUM C14-16 OLEFIN SULFONATE. Enthält MENTHA ARVENSIS LEAF OIL. ..."),
   // exact matches only. Long names (12+ letters) count alone; a regulated allergen (Menthol, Limonene) counts from 6 letters.
   function findNames(seg) {
@@ -1306,7 +1429,7 @@
 
   const api = { load, norm, splitIngredients, labelSegments, isHead, unHead, headCount, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
-    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, splitGlued, findInside,
+    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only
     findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
