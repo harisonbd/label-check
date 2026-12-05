@@ -2828,11 +2828,14 @@
     p.texts = (p.texts || []).map(x => (x === old ? text : x));
   }
   function readChanged(p, msg) { saveProduct(p); settingsChanged(); if (msg) toast(msg); }
+  // v2.93 (user's tea: "Brombeerblätter* Rotbusch*. Kamille" typed as "Rotbusch, Kamille" became "Brombeerblätter* Rotbusch"):
+  // a name the app read as its own name stays its own name after a change: a comma before it when the text had none
+  const sepBefore = (txt, i) => { const b = txt.slice(0, i).replace(/\s+$/, ''); return /[*%)\]]$/.test(b) && /\s$/.test(txt.slice(0, i)) ? b + ', ' : txt.slice(0, i); };   // "Brombeerblätter* Rotbusch" -> "…*, Rotbusch"
   function readFix(p, it, to, quiet) {
     if (it.r.kind !== 'food') { if (quiet) teachQuiet(it.r.text, to); else teach(it.r.text, to); return; }
     const txt = p.ingredientsText || '', i = txt.indexOf(it.r.text);
     if (i < 0) return;
-    setText(p, txt.slice(0, i) + to + txt.slice(i + it.r.text.length));
+    setText(p, sepBefore(txt, i) + to + txt.slice(i + it.r.text.length));
     p.readFixed = (p.readFixed || []).concat({ from: it.r.text, to });
     if (!quiet) readChanged(p, t('toast.taught', { from: cleanSeg(it.r.text), to: cleanSeg(to) }));
   }
@@ -2929,7 +2932,7 @@
     const to = String(text || '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
     if (!to) { readPick = null; readEdit = false; readDrop(p, it, quiet); return; }
     const dot = /\.\s*$/.test(s) && !/[.!?]$/.test(to) && !/^\s*[,;]/.test(txt.slice(i + s.length)) ? '.' : '';   // the sentence end stays
-    setText(p, txt.slice(0, i) + to + dot + txt.slice(i + s.length));
+    setText(p, sepBefore(txt, i) + to + dot + txt.slice(i + s.length));
     p.readEdited = (p.readEdited || []).concat({ from: cleanSeg(s), to });
     readPick = null; readEdit = false;
     if (!quiet) readChanged(p, msg);
@@ -3061,7 +3064,7 @@
       if (!rec || !rec.list || !rec.boxes) return false;
       const photos = photoFrames(p, items, rec);
       if (!photos.length) return false;
-      const todo = items.filter(unkState), kids = [];
+      const kids = [];
       const lang = p.read && p.read.lang, head = fwN(p.read && p.read.head);
       if (lang && LANG_NATIVE[lang]) {   // the language the reader used; the select is the "Change"
         const sel = el('select', { class: 'phsel', id: 'phLangSel', 'aria-label': t('ph.langAria') },
@@ -3088,13 +3091,12 @@
         const at = (e, r, pad) => { e.style.left = pc((r.x - pad - x0) / bw); e.style.top = pc((r.y - pad - y0) / bh); e.style.width = pc((r.w + 2 * pad) / bw); e.style.height = pc((r.h + 2 * pad) / bh); };
         if (hw) { const u = el('span', { class: 'phh', 'aria-hidden': 'true' }); at(u, { x: hw[1], y: hw[2], w: hw[3], h: hw[4] }, 0.004); wrap.append(u); }
         for (const f of ph.frames) {
-          const st = f.it.state, cls = unkState(f.it) ? 'q' : st === 'kept' ? 'kept' : 'ok', name = cleanSeg(f.it.fixed ? f.it.fixed.to : f.it.r.text), n = todo.indexOf(f.it) + 1;
+          const st = f.it.state, cls = unkState(f.it) ? 'q' : st === 'kept' ? 'kept' : 'ok', name = cleanSeg(f.it.fixed ? f.it.fixed.to : f.it.r.text);
           f.rects.forEach((r, j) => {
             const fr = el(cls === 'q' ? 'button' : 'span', { class: 'phf ' + cls, type: cls === 'q' ? 'button' : null, 'aria-label': cls === 'q' ? t('ph.checkAria', { name }) : null, 'aria-hidden': cls === 'q' ? null : 'true',
-              onclick: cls === 'q' ? () => fxGoTo(f.it) : null });
+              onclick: cls === 'q' ? () => { readPick = { code: p.code, text: f.it.r.text }; readEdit = false; renderResult(p); setTimeout(() => { const x = $('rdX'); if (x) x.scrollIntoView({ block: 'nearest', behavior: smooth() }); }, 0); } : null });
             at(fr, r, 0.006);
             if (j) fr.classList.add('more');
-            else if (cls === 'q' && n) fr.dataset.n = n;   // the same number as its row in "Fix N names"
             wrap.append(fr);
           });
         }
@@ -3144,53 +3146,132 @@
           el('button', { class: 'linkbtn', type: 'button', id: 'readShow', text: t('read.show'), onclick: () => { readOpen.add(p.code); renderResult(p); } })));
     }
     const n = k => items.filter(x => x.state === k).length;
-    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text && (x.state === 'known' || x.state === 'none' || x.state === 'kept' || (x.state === 'q' && readEdit))) || null : null;
-    const sel = null;   // v2.89: no one-at-a-time panel any more; the "Fix N names" list shows all names to fix at once
-    const known = n('known') + n('fixed'), none = n('none') + n('kept');
-    const legend = el('div', { class: 'rd-legend' },
-      el('span', { class: 'lg-known', text: t('read.known', { n: known }) }),
-      q.length ? el('span', { class: 'lg-q', text: t('read.unclear', { n: q.length }) }) : null,
-      none ? el('span', { class: 'lg-none', text: t('read.none', { n: none }) }) : null,
-      left.length ? el('span', { class: 'lg-left', text: t('read.left', { n: left.length }) }) : null);
-    const chip = it => {
-      const r = it.r, label = it.state === 'q' || it.state === 'none' || it.state === 'kept' ? cleanSeg(r.text) : it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : (r.label || cleanSeg(r.text));
-      const cls = 'chip' + (it.state === 'q' ? ' q' : it.state === 'fixed' ? ' fixed' : it.state === 'none' ? ' none' : it.state === 'kept' ? ' none kept' : '') + (it === sel ? ' sel' : '');
-      const kids = [label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null];
-      // v2.89: an unclear name is in the "Fix N names" list above: the tap goes to its card there
-      if (it.state === 'q') return el('button', { class: cls, type: 'button', onclick: () => fxGoTo(it) }, ...kids);
-      if (it.state === 'fixed') return el('button', { class: cls, type: 'button', title: t('read.undoFix'), onclick: () => readUnfix(p, it) }, ...kids);
-      // v2.38: tap a name that is not an ingredient: it leaves the list. v2.79: the tap opens "Fix" (split, edit, not an ingredient)
-      const on = picked === it;
-      return el('button', { class: cls + (on ? ' picked' : ''), type: 'button', 'aria-pressed': String(on), 'aria-label': t('read.fixAria', { name: label }),
-        onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } }, ...kids);
-    };
+    // v2.93 (user 5 Dec: "it bundled 2 names in 1 … I could only edit one, not add another"; "remove everything unnecessary, I want
+    // the input and the end clear result"; "I dont know what I edited, what is right now"; picked mockup A "one list, fix it in
+    // place", photo on): the photo = what was read; the chips = the list the app uses, in label order. Orange = to check: a tap
+    // opens what was read + the choices right there ("Split: Rotbusch · Kamille" first). ✎ = changed by you: a tap shows
+    // "was → now" + Undo. "+ Add a name" at the end. No legend, no second list.
+    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text) || null : null;
     const phBox = p.source === 'label' && p.read && p.read.photo ? photoPanel(p, items) : null;   // v2.92: frames on the photo
-    // v2.92 (mockup A3): with the photo, the name tiles fold under "All 7 names" (the photo shows them); one line with "Edit the whole list"
-    const tilesOn = tilesOpen.has(p.code);
-    const foot = phBox && readAll !== p.code ? el('div', { class: 'rd-foot' },
-      el('button', { type: 'button', class: 'linkbtn', id: 'tilesBtn', 'aria-expanded': String(tilesOn), 'aria-controls': 'readChips', text: (tilesOn ? '▾ ' : '▸ ') + t('read.allNames', { n: items.length }),
-        onclick: e => { const c = $('readCard'), on = !tilesOpen.has(p.code); if (on) tilesOpen.add(p.code); else tilesOpen.delete(p.code); if (c) c.classList.toggle('tilesopen', on);
-          e.currentTarget.setAttribute('aria-expanded', String(on)); e.currentTarget.textContent = (on ? '▾ ' : '▸ ') + t('read.allNames', { n: items.length }); } }),
-      p.ingredientsText ? el('button', { type: 'button', class: 'linkbtn', id: 'fixAllLink', text: t('fix.editAll'), onclick: () => { readAll = p.code; readPick = null; readEdit = false; renderResult(p); } }) : null) : null;
-    return el('div', { class: 'readB' + (q.length ? ' flag' : '') + (phBox && phBox.dataset.on ? ' hasph' : '') + (tilesOn ? ' tilesopen' : ''), id: 'readCard' },
-      el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: q.length ? String(q.length) : '✓' }), el('b', { text: t('read.title') }),
+    const chip = it => {
+      const r = it.r, ch = rdChange(p, it), q = unkState(it);
+      const label = it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : q || it.state === 'kept' ? cleanSeg(r.text) : (r.label || cleanSeg(r.text));
+      const on = picked === it;
+      const cls = 'chip' + (q ? ' q' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
+      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t('rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
+        onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },
+        label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null);
+    };
+    const kids = [];
+    items.forEach(it => { kids.push(chip(it)); if (it === picked) kids.push(rdChoices(p, it)); });
+    kids.push(el('button', { class: 'rd-addchip', type: 'button', id: 'rdAdd', 'aria-expanded': String(readAddOpen === p.code), text: '+ ' + t('rd.add'),
+      onclick: () => { readAddOpen = readAddOpen === p.code ? null : p.code; readPick = null; renderResult(p); } }));
+    if (readAddOpen === p.code) kids.push(rdAddBox(p));
+    const leftOn = readLeftOpen.has(p.code);
+    if (items.length) rdLast.set(p.code, items[items.length - 1].r.text);
+    return el('div', { class: 'readB' + (todo.length ? ' flag' : '') + (phBox && phBox.dataset.on ? ' hasph' : ''), id: 'readCard' },
+      el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: todo.length ? String(todo.length) : '✓' }), el('b', { text: t('read.title') }),
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
-      legend,
       phBox,
-      todo.length || (p.fxLog || []).length ? fxListEl(p, todo, items) : null,
-      !todo.length && (n('fixed') || (p.readKept || []).length) ? el('p', { class: 'rd-note', text: t('read.allDone') }) : null,
-      foot,
-      readAll === p.code ? allPanel(p) : el('div', { class: 'rd-chips', id: 'readChips' }, ...items.map(chip)),
-      readAll !== p.code && picked ? fixPanel(p, picked) : null,
-      readAll !== p.code ? el('p', { class: 'rd-hint', text: t('read.dropHint') }) : null,
-      // v2.79 (user: "make edit the whole list easier to see, like a button")
-      readAll !== p.code && p.ingredientsText ? el('button', { class: 'btn btn-ghost rd-editall', type: 'button', id: 'fixAllBtn', text: t('fix.editAll'),
-        onclick: () => { readAll = p.code; readPick = null; readEdit = false; renderResult(p); } }) : null,
-      left.length ? el('p', { class: 'rd-lab', text: t('read.leftLab') }) : null,
-      left.length ? el('div', { class: 'rd-chips', id: 'readLeft' }, ...left.map(piece => el('button', {
+      readAll === p.code ? allPanel(p) : el('div', { class: 'rd-res' }, el('b', { text: t('rd.list', { n: items.length }) }),
+        todo.length ? el('small', { text: '· ' + tn('rd.toCheck', todo.length) }) : null),
+      readAll === p.code ? null : el('div', { class: 'rd-chips', id: 'readChips' }, ...kids),
+      readAll !== p.code && !todo.length ? el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') }) : null,
+      readAll !== p.code ? el('div', { class: 'rd-foot' },
+        p.ingredientsText ? el('button', { type: 'button', class: 'linkbtn', id: 'fixAllLink', text: t('fix.editAll'), onclick: () => { readAll = p.code; readPick = null; readEdit = false; renderResult(p); } }) : el('span'),
+        left.length ? el('button', { type: 'button', class: 'linkbtn mut', id: 'leftBtn', 'aria-expanded': String(leftOn), text: (leftOn ? '▾ ' : '+ ') + tn('rd.left', left.length),
+          onclick: () => { if (leftOn) readLeftOpen.delete(p.code); else readLeftOpen.add(p.code); renderResult(p); } }) : null) : null,
+      left.length && leftOn ? el('p', { class: 'rd-lab', text: t('read.leftLab') }) : null,
+      left.length && leftOn ? el('div', { class: 'rd-chips', id: 'readLeft' }, ...left.map(piece => el('button', {
         class: 'chip left' + ((p.readAdded || []).includes(piece) ? ' added' : ''), type: 'button', 'aria-pressed': String((p.readAdded || []).includes(piece)), onclick: () => readAdd(p, piece) }, piece))) : null,
       !q.length && p.source === 'label' ? el('button', { class: 'btn btn-primary rd-ok', type: 'button', id: 'readOkBtn', text: '✓ ' + t('read.ok'),
         onclick: () => { p.readOk = Date.now(); readOpen.delete(p.code); readChanged(p, t('read.okToast')); } }) : null);
+  }
+  let readAddOpen = null;                                   // v2.93: the code whose "+ Add a name" box is open
+  const rdLast = new Map();                                 // v2.93: code -> the text of the last name of the list (a new name goes after it)
+  const readLeftOpen = new Set();                           // v2.93: codes whose "bits not taken" are open
+  // v2.93: what you changed on this name: { from, to, undo }
+  function rdChange(p, it) {
+    const r = it.r, name = cleanSeg(r.text);
+    if (it.state === 'fixed' && it.fixed) return { from: cleanSeg(it.fixed.from), to: cleanSeg(it.fixed.to), undo: () => readUnfix(p, it) };
+    if (it.state === 'fixed' && r.taught) return { from: name, to: r.taught.to, undo: () => readUnfix(p, it) };
+    if (it.state === 'kept') return { from: name, to: t('rd.keptAs'), undo: () => { p.readKept = (p.readKept || []).filter(k => k !== keptKey(r)); if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'keep' && d.from === name)); readChanged(p, t('fx.undone', { name })); } };
+    const e = (p.readEdited || []).find(x => String(x.to).split(/\s*,\s*/).map(cleanSeg).includes(name));
+    if (e) return { from: e.from, to: e.to, undo: () => {
+      const txt = p.ingredientsText || '', i = txt.indexOf(e.to);
+      if (i >= 0) setText(p, txt.slice(0, i) + e.from + txt.slice(i + e.to.length));
+      p.readEdited = p.readEdited.filter(x => x !== e);
+      if (p.fxLog) p.fxLog = p.fxLog.filter(d => d.from !== e.from);
+      readChanged(p, t('fx.undone', { name: e.from }));
+    } };
+    const add = (p.readAdded || []).find(x => cleanSeg(x) === name);
+    if (add) return { from: '', to: add, added: true, undo: () => readAdd(p, add) };
+    return null;
+  }
+  // v2.93: the choices under a name you tapped: what was read, then split / guesses, then type it · not an ingredient · keep
+  function rdChoices(p, it) {
+    const r = it.r, name = rawSeg(r.text).replace(/\.$/, ''), ch = rdChange(p, it), close = () => { readPick = null; readEdit = false; renderResult(p); };
+    const read = el('p', { class: 'rx-read' }, t('rd.read') + ' ', el('b', { text: '“' + (ch && !ch.added ? ch.from : name) + '”' }));
+    if (ch) {
+      if (ch.added) read.replaceChildren(t('rd.addedBy') + ' ', el('b', { text: ch.to }));
+      else read.append(' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
+      return el('div', { class: 'rx', id: 'rdX' }, read, el('div', { class: 'rx-row' },
+        el('button', { type: 'button', class: 'fx-opt', id: 'rdUndo', text: '↶ ' + t('fx.undo'), onclick: () => { readPick = null; ch.undo(); } }),
+        el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdClose', text: t('rd.close'), onclick: close })));
+    }
+    if (readEdit) {
+      const inp = el('input', { class: 'fixinput', id: 'fxInput', type: 'text', value: name.replace(/\*+/g, '').trim(), 'aria-label': t('fx.typeLab'), autocomplete: 'off', spellcheck: 'false' });
+      const list = el('div', { class: 'fx-sugs', id: 'fxSugs' });
+      const use = val => { const x = String(val || '').trim(); if (!x) return; fxSave(p, it, { to: x, typed: true }); };
+      const fill = () => {
+        const v = inp.value.split(',').pop().trim();
+        const sug = v.length >= 2 && !inp.value.includes(',') ? LCDB.suggestNames(v, r.kind === 'food' ? 'food' : r.kind, 4, LANG) : [];
+        list.replaceChildren(...sug.map((x, j) => el('button', { type: 'button', class: 'fx-sug', id: 'fxSug' + j, text: x.name, onclick: () => use(x.name) })));
+      };
+      inp.addEventListener('input', fill);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(inp.value); } });
+      fill();
+      setTimeout(() => { try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* ignore */ } }, 0);
+      return el('div', { class: 'rx', id: 'rdX' }, el('p', { class: 'rx-read' }, t('rd.read') + ' ', el('b', { text: '“' + name + '”' }), ' · ' + t('rd.typeHint')), inp, list,
+        el('div', { class: 'rx-row' }, el('button', { type: 'button', class: 'fx-opt best', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
+          el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { readEdit = false; renderResult(p); } })));
+    }
+    const opts = [];
+    for (const f of smartFixes(r.text)) {   // two names in one ("Rotbusch*. Kamille"): split first
+      if (f.parts) { const parts = f.parts.map(x => x.replace(/[\s.]+$/, '')); opts.push({ label: t('rd.split', { a: parts.map(x => x.replace(/\*+$/, '')).join(' · ') }), go: () => { readPick = null; readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })); } }); }
+      else opts.push({ label: t('rd.only', { a: String(f.keep).replace(/[*.]+$/, '') }), go: () => { readPick = null; p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.'); readReplace(p, it, f.keep, t('fix.kept', { a: f.keep })); } });
+    }
+    (it.guesses || []).forEach(g => opts.push({ label: fxLabel(it, g), go: () => { readPick = null; fxSave(p, it, { to: g }); } }));
+    const q = unkState(it);
+    return el('div', { class: 'rx', id: 'rdX' }, read,
+      opts.length ? el('div', { class: 'rx-row', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (j === 0 ? ' best' : ''), id: 'rdOpt' + j, text: o.label, onclick: o.go }))) : null,
+      el('div', { class: 'rx-row' },
+        el('button', { type: 'button', class: 'rx-lnk', id: 'rdType', text: '✎ ' + t('rd.type'), onclick: () => { readEdit = true; renderResult(p); } }),
+        el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdDrop', text: t('read.notIng'), onclick: () => { readPick = null; fxSave(p, it, { drop: true }); } }),
+        q ? el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdKeep', text: t('read.keep'), onclick: () => { readPick = null; fxSave(p, it, { keep: true }); } }) : null));
+  }
+  function rdAddBox(p) {
+    const inp = el('input', { class: 'fixinput', id: 'rdAddInput', type: 'text', placeholder: t('rd.addPh'), 'aria-label': t('rd.add'), autocomplete: 'off', spellcheck: 'false' });
+    const go = () => {
+      const v = inp.value.split(',').map(x => x.trim()).filter(Boolean);
+      if (!v.length) return;
+      readAddOpen = null;
+      let txt = p.ingredientsText || '';
+      const last = (rdLast.get(p.code) || '').trim(), i = last ? txt.lastIndexOf(last) : -1;
+      let end = i >= 0 ? i + last.length : txt.length;
+      while (end > 0 && /[\s.]/.test(txt[end - 1])) end--;                     // "Anis." -> "Anis, Kamille."
+      const add = v.filter(x => !(p.readAdded || []).includes(x));
+      if (!add.length) { renderResult(p); return; }
+      txt = txt.slice(0, end) + ', ' + add.join(', ') + txt.slice(end);
+      setText(p, txt);
+      p.readAdded = (p.readAdded || []).concat(add);
+      readChanged(p, t('read.addedToast', { text: add.join(', ') }));
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 0);
+    return el('div', { class: 'rx', id: 'rdAddBox' }, el('p', { class: 'rx-read', text: t('rd.addHint') }), inp,
+      el('div', { class: 'rx-row' }, el('button', { type: 'button', class: 'fx-opt best', id: 'rdAddGo', text: t('rd.addBtn'), onclick: go }),
+        el('button', { type: 'button', class: 'rx-lnk mut', text: t('fix.cancel'), onclick: () => { readAddOpen = null; renderResult(p); } })));
   }
   // ---------- v2.89 (user 5 Dec, mockup C "All at once" + "give the option to edit it, sometimes the suggestions are wrong"):
   // "Fix N names": every name the app does not know, each with its closest names, "Keep as read", "Not an ingredient" and
@@ -3198,15 +3279,7 @@
   // v2.91 (user 5 Dec: "I tried to fix 1 then another but the old name stuck … I need visual confirmation that the name I just
   // changed stays the way I changed it … when I exit mid change I see 2 names changed and 4 left"; mockup 2): every tap is saved
   // at once; the changed names stay in the list as "✓ saved" rows; the head says "2 changed · 4 left" (kept on the product).
-  let fxEdit = null;                                               // {code, text, q}: the name whose edit box is open
-  const tilesOpen = new Set();                                      // v2.92: codes whose name tiles you opened under the photo
   const fxLabel = (it, g) => (it.r.kind === 'food' ? cleanSeg(g) : niceName(g));
-  function fxGoTo(it) {
-    const c = [...document.querySelectorAll('#fxList .fx-item')].find(x => x.dataset.name === it.r.text);
-    if (!c) return;
-    c.scrollIntoView({ block: 'center', behavior: smooth() });
-    c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash');
-  }
   function fxDo(p, it, v) {                                        // one change, not saved yet; returns the "done" row
     const from = cleanSeg(it.r.text);
     if (v.drop) readDrop(p, it, true);
@@ -3218,7 +3291,7 @@
     return row;
   }
   function fxAfter(p, taught, msg) {
-    fxEdit = null; readSel = null; readPick = null; readEdit = false;
+    readSel = null; readPick = null; readEdit = false;
     if (taught) { store.set('taught', state.taught); renderTaught(); }
     readChanged(p, msg);
   }
@@ -3227,79 +3300,7 @@
     fxAfter(p, !v.drop && !v.keep && !v.typed && it.r.kind !== 'food',
       t(row.how === 'drop' ? 'fx.savedDrop' : row.how === 'keep' ? 'fx.savedKeep' : 'fx.saved', { from: row.from, to: row.to }));
   }
-  function fxAllBest(p, todo) {
-    const go = todo.filter(it => it.guesses && it.guesses.length);
-    if (!go.length) return;
-    let taught = false;
-    for (const it of go) { fxDo(p, it, { to: it.guesses[0] }); if (it.r.kind !== 'food') taught = true; }
-    fxAfter(p, taught, t('fx.allSaved', { n: go.length }));
-  }
-  // v2.92 (user 5 Dec: "make these menus shorter … the information still relevant and seen but less space"; picked mockup A3
-  // "numbers link photo and list", buttons 36 px, gap 6 px): one row per name: number (the same number is on its orange frame
-  // on the photo) · the name as read → the guesses · = keep · ✕ not an ingredient · ✎ type it. Saved rows: "Zuckcr → Zucker ↶".
-  function fxUndo(p, d, items) {
-    const drop = () => { if (p.fxLog) p.fxLog = p.fxLog.filter(x => x !== d); };
-    if (d.how === 'drop') { if ((p.readDropped || []).includes(d.from)) readAdd(p, d.from); else { drop(); readChanged(p); } return; }
-    if (d.how === 'keep') {
-      const it = items.find(x => x.state === 'kept' && cleanSeg(x.r.text) === d.from);
-      if (it) p.readKept = (p.readKept || []).filter(k => k !== keptKey(it.r));
-      drop(); readChanged(p, t('fx.undone', { name: d.from })); return;
-    }
-    const it = items.find(x => x.state === 'fixed' && ((x.fixed && cleanSeg(x.fixed.from) === d.from) || (x.r.taught && cleanSeg(x.r.text) === d.from)));
-    if (it) { readUnfix(p, it); return; }
-    const e = (p.readEdited || []).find(x => x.from === d.from && x.to === d.to), txt = p.ingredientsText || '', i = e ? txt.indexOf(e.to) : -1;   // your own text
-    if (e && i >= 0) { setText(p, txt.slice(0, i) + e.from + txt.slice(i + e.to.length)); p.readEdited = p.readEdited.filter(x => x !== e); }
-    drop(); readChanged(p, t('fx.undone', { name: d.from }));
-  }
-  function fxListEl(p, todo, items) {
-    const log = p.fxLog || [];
-    const doneRow = (d, k) => el('div', { class: 'fx-done', id: 'fxDone' + k },
-      el('span', { class: 'fx-dt' }, d.how === 'keep' ? el('b', { text: d.from }) : el('s', { text: d.from }),
-        d.how === 'fix' ? el('span', { text: ' → ' }) : null, d.how === 'fix' ? el('b', { text: d.to }) : el('small', { text: ' · ' + t(d.how === 'keep' ? 'fx.rowKept' : 'fx.rowDropped') })),
-      el('button', { type: 'button', class: 'fx-undo', id: 'fxUndo' + k, 'aria-label': t('fx.undoAria', { name: d.from }), title: t('fx.undo'), text: '↶', onclick: () => fxUndo(p, d, items || []) }));
-    const item = (it, k) => {
-      const editing = fxEdit && fxEdit.code === p.code && fxEdit.text === it.r.text, name = cleanSeg(it.r.text);
-      const g = it.guesses || [];
-      const btn = (j, cls, label, aria, v) => el('button', { type: 'button', class: 'fx-opt' + cls, id: 'fxOpt' + k + '_' + j, 'aria-label': aria, title: aria, onclick: () => fxSave(p, it, v), text: label });
-      const kids = [
-        el('span', { class: 'fx-num', 'aria-hidden': 'true', text: String(k + 1) }),
-        el('b', { class: 'fx-rn', text: name }),
-        el('span', { class: 'fx-arr', 'aria-hidden': 'true', text: g.length ? '→' : '' }),
-        el('div', { class: 'fx-opts', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...g.map((x, j) => btn(j, j === 0 ? ' best' : '', fxLabel(it, x), null, { to: x }))),
-        el('div', { class: 'fx-ic' },
-          btn(g.length, ' minor', '=', t('read.keep'), { keep: true }),
-          btn(g.length + 1, ' minor', '✕', t('read.notIng'), { drop: true }),
-          el('button', { type: 'button', class: 'fx-opt minor fx-editbtn', id: 'fxEdit' + k, 'aria-expanded': String(!!editing), 'aria-label': t('fix.edit'), title: t('fix.edit'), text: '✎',
-            onclick: () => { fxEdit = editing ? null : { code: p.code, text: it.r.text, q: name }; renderResult(p);
-              if (!editing) setTimeout(() => { const i = $('fxInput'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); } }))
-      ];
-      if (editing) {
-        const inp = el('input', { class: 'fixinput', id: 'fxInput', type: 'text', value: fxEdit.q, 'aria-label': t('fx.typeLab'), autocomplete: 'off', spellcheck: 'false' });
-        const list = el('div', { class: 'fx-sugs', id: 'fxSugs' });
-        const use = val => { const x = String(val || '').trim(); if (!x) return; fxSave(p, it, { to: x, typed: true }); };
-        const fill = () => {
-          const q = inp.value.trim();
-          const sug = q.length >= 2 ? LCDB.suggestNames(q, it.r.kind === 'food' ? 'food' : it.r.kind, 4, LANG) : [];
-          list.replaceChildren(...sug.map((x, j) => el('button', { type: 'button', class: 'fx-sug', id: 'fxSug' + j, text: x.name, onclick: () => use(x.name) })));
-        };
-        inp.addEventListener('input', () => { fxEdit.q = inp.value; fill(); });
-        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(inp.value); } });
-        fill();
-        kids.push(el('div', { class: 'fx-edit' }, el('label', { class: 'fx-lab', for: 'fxInput', text: t('fx.typeLab') }), inp, list,
-          el('div', { class: 'rd-two' },
-            el('button', { class: 'btn btn-primary', type: 'button', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
-            el('button', { class: 'btn btn-ghost', type: 'button', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { fxEdit = null; renderResult(p); } }))));
-      }
-      return el('div', { class: 'fx-item', 'data-name': it.r.text }, ...kids);
-    };
-    const nBest = todo.filter(it => it.guesses && it.guesses.length).length;
-    const head = !log.length ? tn('fx.head', todo.length) : todo.length ? t('fx.prog', { done: log.length, left: todo.length }) : t('fx.allDone', { n: log.length });
-    return el('div', { class: 'fxlist' + (todo.length ? '' : ' fin'), id: 'fxList' },
-      el('div', { class: 'fx-head' }, el('b', { id: 'fxHead', text: head }),
-        nBest >= 2 ? el('button', { class: 'fx-all', type: 'button', id: 'fxApply', text: t('fx.allBest', { n: nBest }), onclick: () => fxAllBest(p, todo) }) : null),
-      el('div', { class: 'fx-rows' }, ...log.map(doneRow), ...todo.map(item)),
-      todo.length ? el('p', { class: 'fx-hint', text: t('fx.hint') }) : null);
-  }
+
   // v2.33: text the app read on the photos but did not take into the list: sentences after the list, pieces dropped as
   // running text. Not: text before the heading (product name), numbers, other-language lists (long pieces).
   function leftOut(frames, main) {
@@ -3552,6 +3553,7 @@
     }
     labelFor = p && p.code ? p : null;
     capMode = false;                                // v2.91
+    edgeStop();                                     // v2.93
     labelGen++;                                     // v2.76: a read still running from before is dropped
     const keep = keepStatus && !$('status').hidden;
     showPanel('labelPanel');
@@ -4158,6 +4160,7 @@
     const b = $('cropBox').style;
     b.left = crop.x * 100 + '%'; b.top = crop.y * 100 + '%';
     b.width = crop.w * 100 + '%'; b.height = crop.h * 100 + '%';
+    if (edgeStep) $('edgeAuto').hidden = cropTouched;          // v2.93: "Auto" until you move the box
   }
   let partTag = '';     // v2.17: " · photo 2 of 3" while several photos are read
   function ocrStatus(text, cls) {
@@ -4303,6 +4306,7 @@
   }
   function closeCam(noBack) {                                        // leave the camera screen (parts stay if you come back from Check)
     camOpen = false;
+    edgeStop();                                                      // v2.93
     if (capMode) { capMode = false; $('ocrRead').textContent = t('ocr.read'); $('checkBar').classList.remove('cap'); }   // v2.91
     stopPhotoCam();
     if (!camUiOn()) return;
@@ -4771,7 +4775,9 @@
         readingIdx = files.length > 1 ? i : -1; if (files.length > 1) { renderParts(); setProg(i / files.length); }
         readPart = { base: i / files.length, span: 1 / files.length };   // v2.85
         partTag = files.length > 1 ? ' · ' + t('parts.of', { i: i + 1, n: files.length }) : '';
-        loadPhoto(files[i]); ocrCut = cuts[i]; partIdx = i;   // v2.92: word boxes go back onto the whole photo
+        const mine = !!(partsList[i] && partsList[i].mine);
+        loadPhoto(files[i], mine); ocrCut = cuts[i]; partIdx = i;   // v2.92: word boxes go back onto the whole photo
+        if (mine) { Object.assign(crop, { x: 0, y: 0, w: 1, h: 1 }); cropTouched = true; }   // v2.93: the edges you set
         if (findTask) await findTask;
         if (files.length > 1) setProg((i + 0.45) / files.length);
         if (readLeft(gen)) break;                     // v2.76: you left: stop reading the other photos
@@ -4821,7 +4827,7 @@
     const out = reads.filter((x, i) => langs[i] === pick || (!langs[i] && cyr(x) === pickCyr));
     return out.length ? out : reads;
   }
-  function loadPhoto(file) {
+  function loadPhoto(file, noFind) {
     ocrFile = file; ocrCut = null; partIdx = -1;   // v2.92
     lastRead = null;
     if (collect) { /* several photos: readParts joins them */ } else if (joinNext && prevPart && prevPart.text) joinNext = false; else { joinNext = false; prevPart = null; }
@@ -4839,8 +4845,61 @@
     ocrStatus('');
     $('ocrArea').hidden = false;
     if (!collect) $('ocrArea').scrollIntoView({ behavior: 'smooth', block: 'start' });   // v2.19: not while several photos are read (the screen must not move)
-    findTask = findList(file).catch(() => null);
+    findTask = noFind ? null : findList(file).catch(() => null);   // v2.93: edges you set yourself: no finder
   }
+
+  // ---------- v2.93 (user 5 Dec: "before you start working give the user time and prompt him to adjust the edges … or add an
+  // option AUTO"; picked mockup "edges A"): "Check" on the camera photos first shows each photo with the box the app found
+  // (Auto: the camera box, then the list finder). Drag the edges, or tap Auto, then Next. "Auto for all · read now" skips it.
+  // Your edges are read exactly (no finder); Auto photos are read as before.
+  let edgeStep = null;                                   // { i, base, join, auto } while you set the edges
+  function edgeUi(on) {
+    $('edgeTop').hidden = !on; $('edgeBtns').hidden = !on; $('ocrMark').hidden = on;
+    if (on) { $('checkBar').hidden = true; $('oneNote').hidden = true; $('againRow').hidden = true; }
+  }
+  function edgeStart() {
+    if (!partsList.length) return;
+    edgeStep = { i: 0, base: prevPart, join: joinNext };
+    camOpen = false; stopPhotoCam(); setCamUi(false, false);
+    edgeShow();
+  }
+  function edgeShow() {
+    const st = edgeStep, part = partsList[st.i], n = partsList.length;
+    loadPhoto(part.file);
+    prevPart = st.base; joinNext = st.join;                      // a list read before stays (it is joined after)
+    if (part.cut) Object.assign(crop, { x: part.cut.x0, y: part.cut.y0, w: part.cut.x1 - part.cut.x0, h: part.cut.y1 - part.cut.y0 });
+    cropTouched = false; drawCrop();
+    st.auto = Object.assign({}, crop);
+    const f = part.file;
+    if (findTask) findTask.then(() => { if (edgeStep === st && ocrFile === f && !cropTouched) st.auto = Object.assign({}, crop); });
+    $('edgeTitle').textContent = n > 1 ? t('edge.title', { i: st.i + 1, n }) : t('edge.title1');
+    $('edgeNext').textContent = st.i === n - 1 ? tn('edge.check', n) : t('edge.next');
+    edgeUi(true);
+    $('edgeAuto').hidden = false;
+    $('ocrArea').scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+  function edgeKeep() {                                          // the box of this photo: yours, or Auto
+    const part = partsList[edgeStep.i];
+    part.edge = cropTouched ? { x0: crop.x, y0: crop.y, x1: crop.x + crop.w, y1: crop.y + crop.h } : null;
+  }
+  async function cutTo(file, r) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), W = bmp.width, H = bmp.height;
+    const x0 = Math.round(r.x0 * W), y0 = Math.round(r.y0 * H), w = Math.max(1, Math.round((r.x1 - r.x0) * W)), h = Math.max(1, Math.round((r.y1 - r.y0) * H));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, x0, y0, w, h, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    return new Promise(res => cv.toBlob(b => res(b || file), 'image/jpeg', 0.92));
+  }
+  async function edgeFinish(allAuto) {
+    const st = edgeStep;
+    if (!st) return;
+    if (allAuto) partsList.forEach(p => { p.edge = null; }); else edgeKeep();
+    edgeStep = null; edgeUi(false);
+    for (const p of partsList) if (p.edge) { try { p.read = await cutTo(p.file, p.edge); p.cut = p.edge; p.mine = true; } catch (e) { p.edge = null; } }
+    prevPart = st.base; joinNext = st.join; ocrFile = null; findTask = null;
+    readParts();
+  }
+  function edgeStop() { if (edgeStep) { edgeStep = null; edgeUi(false); } }
 
   // ---------- v2.10: find the ingredient list (and the product name) on the photo ----------
   // A fast read of the whole photo (1200 px wide) gives the text blocks with their positions. The block with the
@@ -6880,7 +6939,10 @@
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
-    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) readParts(); else onOcrRead(); });
+    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) edgeStart(); else onOcrRead(); });   // v2.93: set the edges first
+    $('edgeNext').addEventListener('click', () => { if (!edgeStep) return; edgeKeep(); if (edgeStep.i < partsList.length - 1) { edgeStep.i++; edgeShow(); } else edgeFinish(false); });
+    $('edgeAll').addEventListener('click', () => edgeFinish(true));
+    $('edgeAutoBtn').addEventListener('click', () => { if (!edgeStep) return; Object.assign(crop, edgeStep.auto); cropTouched = false; drawCrop(); });
     $('capBtn').addEventListener('click', () => { if (ocrBusy || partsBusy) return; capMode = true; openCam(); });   // v2.91 quick capture
     $('ocrLang').addEventListener('change', e => store.set('ocrPick', e.target.value));
     $('ocrEngine').value = store.get('ocrEngine', 'paddle') === 'tess' ? 'tess' : 'paddle';

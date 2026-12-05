@@ -974,28 +974,8 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .rd-panel .btn { min-height: 48px; width: 100%; margin: 0; }
 .rd-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 /* v2.89: "Fix N names" list (mockup C + edit); v2.90 (user 5 Dec: "make it smaller … takes too much space"): compact */
-/* v2.92 (mockup A3): one row per name: number · name as read → guesses · = ✕ ✎ ; lines between rows */
-.fxlist { display: grid; gap: 4px; min-width: 0; }
-.fx-head { margin: 0; display: flex; align-items: baseline; gap: 8px; }
-.fx-head b { font-size: .98rem; flex: 1; }
-.fx-all { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; font-size: .86rem; min-height: 36px; padding: 0 0 0 6px; cursor: pointer; white-space: nowrap; }
-.fx-rows { display: grid; border-top: 1px solid var(--line); }
-/* a wrapping row: short names stay on one line; long names / guesses (cosmetics) go on to the next line, never squeezed */
-.fx-item { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--line); border-radius: 6px; }
-.fx-item.flash { animation: fxflash 1.2s ease-out; }
-@keyframes fxflash { 0%, 40% { box-shadow: 0 0 0 3px var(--mk); } 100% { box-shadow: 0 0 0 0 transparent; } }
-.fx-num { width: 20px; height: 20px; border-radius: 50%; background: var(--orange); color: #3b2a00; font-size: .75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
-.fx-num { flex: none; }
-.fx-rn { color: var(--orange-ink); font-size: .92rem; max-width: 9em; overflow-wrap: break-word; line-height: 1.2; }
-.fx-arr { color: var(--muted); font-size: .85rem; }
-.fx-opts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
-.fx-opts .fx-opt { max-width: 100%; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; text-align: left; }   /* only a name longer than the row breaks */
-.fx-opts:empty { display: none; }
-.fx-ic { display: flex; flex: none; margin-left: auto; }
-.fx-ic .fx-opt.minor { width: 30px; padding: 0; border-color: transparent; color: var(--muted); font-size: 1rem; font-weight: 500; }
-.fx-ic .fx-opt.minor.fx-editbtn { color: var(--accent); }
-.fx-hint { margin: 2px 0 0; font-size: .76rem; color: var(--muted); line-height: 1.35; }
-.fx-item .fx-edit { flex: 1 1 100%; }
+/* v2.93: the choices under a tapped name use these buttons */
+.fx-opts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .fx-opt { min-height: 36px; padding: 0 11px; border-radius: 17px; border: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--line)); background: transparent; color: var(--ink); font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.1; cursor: pointer; }
 .fx-opt.best { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
 .fx-opt.minor { font-size: .8rem; font-weight: 500; color: var(--muted); padding: 0 9px; border-color: color-mix(in srgb, var(--muted) 30%, var(--line)); }
@@ -1006,7 +986,6 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .fx-sugs { display: grid; gap: 5px; }
 .fx-sugs:empty { display: none; }
 .fx-sug { min-height: 40px; text-align: left; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .fx-item.flash { animation: none; } }
 
 /* ======================================================================
    v2.34 – new look (from the "Label Check mockups" artifact):
@@ -1764,13 +1743,6 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 
 /* ---------- v2.91 (user 5 Dec feedback round, mockups 1-3) ---------- */
 /* 2: the "Fix N names" list: changed names stay as "✓ saved" rows */
-.fx-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 2px 2px; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
-.fx-undo { flex: none; border: 0; background: none; color: var(--muted); font-size: 1.05rem; min-width: 40px; min-height: 40px; cursor: pointer; }
-.fx-done .fx-dt { min-width: 0; overflow-wrap: anywhere; }
-.fx-done s { color: var(--muted); }
-.fx-done small { color: var(--muted); font-size: 0.85rem; }
-.fx-ok { flex: none; color: var(--green-ink); font-weight: 650; font-size: 0.85rem; white-space: nowrap; }
-.fxlist.fin .fx-head b { color: var(--green-ink); }
 #fxApply { min-height: 44px; margin-top: 8px; }
 /* 3: what Open Food Facts has */
 .odinfo { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); text-align: left; }
@@ -1802,13 +1774,37 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .phf { position: absolute; border: 2px solid var(--green); border-radius: 3px; background: color-mix(in srgb, var(--green) 12%, transparent); padding: 0; margin: 0; box-sizing: border-box; pointer-events: none; }
 .phf.q { border-color: var(--orange); border-width: 3px; background: color-mix(in srgb, var(--orange) 22%, transparent); pointer-events: auto; cursor: pointer; min-height: 0; }
 .phf.q:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.phf.q[data-n]::after { content: attr(data-n); position: absolute; right: -8px; top: -8px; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); color: #3b2a00; font: 800 9px/14px var(--font); text-align: center; box-shadow: 0 0 0 1.5px #fff; }
 .phf.kept { border-color: var(--grey); border-style: dashed; background: transparent; }
 .phh { position: absolute; border-bottom: 3px solid var(--accent); border-radius: 2px; pointer-events: none; }
 .phcap { display: flex; align-items: center; gap: 5px; padding: 4px 8px; color: var(--muted); font-size: .74rem; border-top: 1px solid var(--line); }
 .phcap i { display: inline-block; width: 12px; height: 9px; border: 1px dashed var(--muted); border-radius: 2px; }
-/* the name tiles fold under "All 7 names" when the photo shows them; "Edit the whole list" is a link in the same line */
-.rd-foot { display: none; justify-content: space-between; gap: 8px; }
+/* v2.93 (mockup A "one list, fix it in place"): the chips are the list the app uses; a tap opens the choices right after it */
+.rd-res { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 -2px; }
+.rd-res b { font-size: .98rem; }
+.rd-res small { color: var(--muted); font-size: .82rem; }
+.readB #readChips { align-items: center; }
+.readB .chip.chg::after { content: " ✎"; color: var(--muted); font-size: .85em; white-space: pre; }
+.readB .chip.open { outline: 3px solid var(--mk); outline-offset: 1px; }
+.rd-addchip { border: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--line)); background: transparent; color: var(--accent); font: inherit; font-size: .95rem; font-weight: 600; border-radius: 12px; padding: 0 11px; min-height: 40px; cursor: pointer; }
+.rx { flex: 1 1 100%; display: grid; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--mk) 60%, var(--line)); background: color-mix(in srgb, var(--mk) 7%, var(--card)); }
+.rx-read { margin: 0; font-size: .86rem; color: var(--muted); overflow-wrap: anywhere; }
+.rx-read b { color: var(--ink); }
+.rx-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rx-row .fx-opt { max-width: 100%; overflow-wrap: anywhere; text-align: left; padding-top: 3px; padding-bottom: 3px; }
+.rx-lnk { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; font-size: .88rem; min-height: 40px; padding: 0 4px; cursor: pointer; }
+.rx-lnk.mut { color: var(--muted); font-weight: 500; }
+.rx .fixinput { width: 100%; box-sizing: border-box; }
+.rd-done { margin: 0; color: var(--green-ink); font-weight: 600; font-size: .9rem; }
+.rd-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rd-foot .linkbtn { min-height: 40px; padding: 0; font-weight: 600; text-decoration: none; color: var(--accent); }
-.readB.hasph .rd-foot { display: flex; }
-.readB.hasph .rd-editall, .readB.hasph:not(.tilesopen) #readChips, .readB.hasph:not(.tilesopen) .rd-hint { display: none; }
+.rd-foot .linkbtn.mut { color: var(--muted); font-weight: 500; }
+
+/* v2.93: set the edges of each camera photo before reading (mockup "edges A") */
+.edgetop p { margin: 0; }
+.edgetop b { font-size: 1rem; }
+.autotag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: .74rem; font-weight: 700; vertical-align: 1px; background: color-mix(in srgb, var(--green) 18%, var(--card)); color: var(--green-ink); }
+.autotag[hidden] { display: none; }
+.edgebtns { display: grid; gap: 4px; margin-bottom: 8px; }
+.edgerow { display: flex; gap: 8px; }
+.edgerow .btn { flex: 1; min-height: 46px; }
+.edgebtns .linkbtn { justify-self: start; min-height: 40px; padding: 0; font-weight: 600; text-decoration: none; color: var(--accent); }

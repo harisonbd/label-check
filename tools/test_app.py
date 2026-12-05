@@ -209,6 +209,11 @@ def read_open(pg, timeout=20000):
         pg.wait_for_selector('#fixBtn', timeout=timeout); pg.click('#fixBtn')
     pg.wait_for_selector('#readCard', timeout=timeout)
 
+def check_parts(pg):
+    # v2.93: "Check" on several photos first asks for the edges of each photo; "Auto for all · read now" reads at once
+    pg.click('#ocrRead'); pg.wait_for_timeout(300)
+    if pg.is_visible('#edgeAll'): pg.click('#edgeAll')
+
 def open_card(pg, cid):
     # v2.36: My list topics are cards; open one as the user does (tap its title)
     if not pg.eval_on_selector('#' + cid, 'd => d.open'): pg.click('#%s > summary' % cid); pg.wait_for_timeout(100)
@@ -539,7 +544,7 @@ with sync_playwright() as p:
         drag(pg, '#cropBox i[data-h="nw"]', r['x'] + box[0] * r['width'], r['y'] + box[1] * r['height'])
         drag(pg, '#cropBox i[data-h="se"]', r['x'] + box[2] * r['width'], r['y'] + box[3] * r['height'])
         if lang: pg.select_option('#ocrLang', lang)
-        pg.click('#ocrRead')
+        check_parts(pg)
         pg.wait_for_function("() => { const s = document.getElementById('ocrStatus'); return !s.hidden && !s.classList.contains('busy'); }", timeout=90000)
 
     b = force_tess(p.chromium.launch())
@@ -606,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.92' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.93' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -786,7 +791,7 @@ with sync_playwright() as p:
     ok(pg.inner_text('#ocrStatus') == 'Рамката е върху съставките. Премести я, ако трябва.' and 30 < box[0] < 36 and box[1] < 25,
        'box moved onto the ingredient list by itself (top %.0f %%, height %.0f %%)' % tuple(box))
     pg.evaluate("document.getElementById('cropWrap').scrollIntoView({block:'center'})"); pg.screenshot(path=os.path.join(SHOTS, 'v210-autobox-bg.png'))
-    pg.click('#ocrRead')
+    check_parts(pg)
     pg.wait_for_function("() => { const s = document.getElementById('ocrStatus'); return !s.hidden && !s.classList.contains('busy'); }", timeout=90000)
     txt = pg.input_value('#labelText')
     rows = pg.evaluate("t => LCDB.checkCosmetic(t, 'en').map(r => r.found)", txt)
@@ -1098,7 +1103,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v111')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v112')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1241,40 +1246,42 @@ with sync_playwright() as p:
     # v2.33: "What the app read" card (option B) replaces the v2.26 tick card
     ok(pg.locator('#readChips .chip').count() == 5 and pg.locator('#readChips .chip.q').count() == 2 and pg.inner_text('#readCard .rd-badge') == '2',
        'v2.33: all 5 names as tiles, 2 orange unclear tiles, badge 2 (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:160])
-    # v2.89: the one-at-a-time panel became the "Fix N names" list (mockup C + edit): all names at once, the best guess picked
-    ok(pg.inner_text('#readCard .rd-top b') == 'What the app read' and pg.locator('#fxList .fx-item').count() == 2 and pg.inner_text('#fxOpt0_0') == 'Glycerin'
-       and 'best' in pg.get_attribute('#fxOpt0_0', 'class') and pg.inner_text('#fxOpt1_0') == 'Lanolin' and 'best' in pg.get_attribute('#fxOpt1_0', 'class') and pg.inner_text('#fxHead') == 'Fix 2 names',
-       'v2.33/v2.89/v2.91: title "What the app read"; "Fix 2 names" list with the best guesses "Glycerin" and "Lanolin" first (%s)' % pg.inner_text('#fxList').replace('\n', ' | ')[:200])
-    ok(pg.evaluate("() => [...document.querySelectorAll('#fxList .fx-opt')].every(b => b.getBoundingClientRect().height >= 32) && document.getElementById('fxApply').getBoundingClientRect().height >= 44 && [...document.querySelectorAll('#readChips button')].every(b => b.getBoundingClientRect().height >= 40)"),
-       'v2.33/v2.89/v2.90: options at least 32 px high (compact), the apply button 44 px, tiles 40 px')
+    # v2.93 (mockup A "one list, fix it in place"): a tap on an orange name opens what was read + its choices right there
+    pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#readCard .rd-top b') == 'What the app read' and pg.inner_text('#rdOpt0') == 'Glycerin' and 'best' in pg.get_attribute('#rdOpt0', 'class') and 'Read: “Glyxerxn”' in pg.inner_text('#rdX'),
+       'v2.33/v2.93: title "What the app read"; a tap on "Glyxerxn" shows what was read and "Glycerin" first (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    ok(pg.evaluate("() => [...document.querySelectorAll('#rdX .fx-opt')].every(b => b.getBoundingClientRect().height >= 32) && [...document.querySelectorAll('#readChips .chip')].every(b => b.getBoundingClientRect().height >= 40)"),
+       'v2.33/v2.93: choices at least 32 px high, tiles 40 px')
     ok(pg.evaluate("() => !!(document.getElementById('readCard').compareDocumentPosition(document.getElementById('againBtn')) & Node.DOCUMENT_POSITION_FOLLOWING) && document.getElementById('answer').nextElementSibling.id === 'qSteps' && document.getElementById('qSteps').nextElementSibling.id === 'readCard'"),
        'v2.33 / v2.65: the card opens under the answer and its step buttons, before the bottom buttons')
-    ok(pg.inner_text('#fxApply') == 'All first guesses · 2', 'v2.91/v2.92: the link for all first guesses says what it does (%s)' % pg.inner_text('#fxApply'))
-    pg.click('#fxApply'); pg.wait_for_timeout(600)
-    ok(pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#readChips .chip.fixed').count() == 2 and pg.locator('#fxList .fx-item').count() == 0 and pg.inner_text('#readCard .rd-badge') == '✓'
-       and 'Glycerin' in pg.inner_text('#readChips') and pg.inner_text('#fxHead') == 'Done · 2 changed ✓' and pg.locator('#fxList .fx-done').count() == 2 and 'Glyxerxn → Glycerin' in pg.inner_text('#fxDone0'),
-       'v2.33/v2.89/v2.91: one tap teaches both names (tiles green with a tick); the list keeps them as "✓ saved" rows, "Done · 2 changed ✓" (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:200])
-    pg.click('#readChips .chip.fixed >> nth=0'); pg.wait_for_timeout(600)
-    ok(pg.locator('#readChips .chip.q').count() == 1 and pg.locator('#fxList .fx-item').count() == 1 and pg.inner_text('#fxOpt0_0') == 'Glycerin' and pg.inner_text('#fxHead') == '1 changed · 1 left',
-       'v2.33/v2.91: tapping a fixed tile undoes it (the name is unclear again, back in the list; "1 changed · 1 left") (%s)' % pg.inner_text('#fxHead'))
-    pg.click('#fxList .fx-opt[aria-label="Keep as read"]'); pg.wait_for_timeout(600)
-    ok(pg.inner_text('#fxHead') == 'Done · 2 changed ✓' and 'kept as read' in pg.inner_text('#fxList') and pg.locator('#fxApply').count() == 0,
-       'v2.91: "Keep as read" is saved at once (no extra button), the row says "kept as read" (%s)' % pg.inner_text('#fxList').replace('\n', ' | '))
-    ok(pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#fxList .fx-item').count() == 0 and pg.locator('#readChips .chip.none.kept').count() == 1 and pg.inner_text('#readCard .rd-badge') == '✓'
-       and 'All unclear names checked' in pg.inner_text('#readCard') and pg.evaluate("LC.state.current.p.readKept.length") == 1 and 'checked by you' in pg.inner_text('#qCount'),
+    pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#rdOpt0') == 'Lanolin', 'v2.33/v2.93: "Lanolxxn" -> "Lanolin" first (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    ok(pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#readChips .chip.chg').count() == 2 and pg.inner_text('#readCard .rd-badge') == '✓'
+       and 'Glycerin' in pg.inner_text('#readChips') and pg.is_visible('#rdDone'),
+       'v2.33/v2.93: both names fixed (the app learns them); the tiles are green with ✎; "✓ All names checked" (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:200])
+    pg.click('#readChips .chip.chg >> nth=0'); pg.wait_for_timeout(300)
+    ok('Glyxerxn' in pg.inner_text('#rdX') and 'now:' in pg.inner_text('#rdX') and pg.is_visible('#rdUndo'), 'v2.93: a tap on a changed tile: "Read: … → now: …" + Undo (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(600)
+    ok(pg.locator('#readChips .chip.q').count() == 1 and pg.inner_text('#readCard .rd-badge') == '1', 'v2.33/v2.93: Undo: the name is unclear again (badge 1)')
+    pg.click('#readChips .chip.q'); pg.wait_for_timeout(300); pg.click('#rdKeep'); pg.wait_for_timeout(600)
+    ok(pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#readChips .chip.none.kept').count() == 1 and pg.inner_text('#readCard .rd-badge') == '✓'
+       and pg.evaluate("LC.state.current.p.readKept.length") == 1 and 'checked by you' in pg.inner_text('#qCount'),
        'v2.33/v2.89: "Keep as read": the tile turns grey, no more unclear names, badge ✓, saved on the product only, counted as "checked by you" (%s)' % pg.inner_text('#qCount').replace('\n', ' '))
     ok(pg.evaluate("() => [LCDB.guessCosmetic('Helianthu us sed oil', 2)[0], LCDB.guessCosmetic('Caprylic/Capri erde', 2)[0], LCDB.guessCosmetic('Glycery ate', 2)[0], LCDB.guessCosmetic('Benzyl alchl', 2)[0], LCDB.guessCosmetic('Aqua', 2).length]")
        == ['HELIANTHUS ANNUUS SEED OIL', 'CAPRYLIC/CAPRIC TRIGLYCERIDE', 'GLYCERYL STEARATE', 'BENZYL ALCOHOL', 0], 'v2.33: better guesses for broken names (words cut short or lost), the common name first')
     ctx.close(); ctx, pg = new_page(b, base, 'de-DE')
     read_label(pg, 'Zutaten: Zuker, Kakaomase, Salz, Weizenmeh', 'food')
     read_open(pg)
-    ok(pg.locator('#readChips .chip.q').count() == 2 and pg.inner_text('#fxOpt0_0') == 'Zucker' and pg.inner_text('#fxOpt1_0') == 'Kakaomasse' and pg.locator('#readChips .chip:not(.q):not(.none)').count() == 2,
-       'v2.33/v2.89: food: 2 misread names are in the list with "Zucker" / "Kakaomasse" picked; "Weizenmeh" (gluten found) is not unclear (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:200])
-    pg.click('#fxApply'); pg.wait_for_timeout(600)
-    ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Zutaten: Zucker, Kakaomasse, Salz, Weizenmeh' and pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#readChips .chip.fixed').count() == 2,
-       'v2.33/v2.89: food: one tap changes the text of this product; both tiles green (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
-    pg.click('#readChips .chip.fixed >> nth=0'); pg.wait_for_timeout(600)
-    ok(pg.evaluate("LC.state.current.p.ingredientsText").startswith('Zutaten: Zuker,') and pg.locator('#readChips .chip.q').count() == 1, 'v2.33: food: tapping a fixed tile puts the read text back')
+    ok(pg.locator('#readChips .chip.q').count() == 2 and pg.locator('#readChips .chip:not(.q):not(.none)').count() == 2,
+       'v2.33/v2.89: food: 2 misread names are orange; "Weizenmeh" (gluten found) is not unclear (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:200])
+    pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_timeout(300); g1 = pg.inner_text('#rdOpt0'); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_timeout(300); g2 = pg.inner_text('#rdOpt0'); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    ok(g1 == 'Zucker' and g2 == 'Kakaomasse' and pg.evaluate("LC.state.current.p.ingredientsText") == 'Zutaten: Zucker, Kakaomasse, Salz, Weizenmeh' and pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#readChips .chip.chg').count() == 2,
+       'v2.33/v2.93: food: "Zucker" / "Kakaomasse" first; a tap changes the text of this product; both tiles green with ✎ (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
+    pg.click('#readChips .chip.chg >> nth=0'); pg.wait_for_timeout(300); pg.click('#rdUndo'); pg.wait_for_timeout(600)
+    ok(pg.evaluate("LC.state.current.p.ingredientsText").startswith('Zutaten: Zuker,') and pg.locator('#readChips .chip.q').count() == 1, 'v2.33/v2.93: food: Undo puts the read text back')
     ctx.close(); ctx, pg = new_page(b, base, 'bg-BG')
     READ = 'Калиум фосфорикум D6\nСъстав:\nВсяка таблетка съдържа:\nKalium phosphoricum (Калиум\nфосфорикум) D6 250 mg\nПомощни вещества:\nлактоза монохидрат,\nпшенично нишесте и др.\nРегистрационен No.: 20100164\nБез лекарско предписание.\nЗа перорална употреба.'
     main = pg.evaluate("(t) => LC.repairNames(LC.cleanOcr(t))", READ)
@@ -1285,7 +1292,8 @@ with sync_playwright() as p:
     read_label(pg, main, 'food')
     read_open(pg)
     pg.evaluate("(l) => { const p = LC.state.current.p; p.readLeft = l; LC.showProduct(p); }", left); pg.wait_for_timeout(500)
-    ok(pg.locator('#readLeft .chip.left').count() == 2 and 'пропуснати: 2' in pg.inner_text('#readCard .rd-legend') and 'Какво прочете приложението' in pg.inner_text('#readCard'),
+    pg.click('#leftBtn'); pg.wait_for_timeout(300)   # v2.93: the bits not taken are folded under "+ 2 …"
+    ok(pg.locator('#readLeft .chip.left').count() == 2 and '2 парчета текст не са взети' in pg.inner_text('#leftBtn') and 'Какво прочете приложението' in pg.inner_text('#readCard'),
        'v2.33: left-out text as grey dashed tiles with +, in Bulgarian (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:200])
     pg.click('#readLeft .chip.left >> nth=1'); pg.wait_for_timeout(600)
     ok(pg.evaluate("LC.state.current.p.ingredientsText").endswith(', За перорална употреба.') and pg.locator('#readLeft .chip.added').count() == 1, 'v2.33: + adds the text to the list; the tile turns green')
@@ -1368,7 +1376,7 @@ with sync_playwright() as p:
     ok(pg.is_hidden('#photoCam') and pg.is_visible('#photoStart'), 'v2.17: "Close camera" goes back to the two photo cards')
     pg.set_input_files('#photoPick', [photo, photo]); pg.wait_for_timeout(500)
     ok(pg.locator('#thumbs .tn').count() == 2 and pg.is_hidden('#camVideo') and pg.is_visible('#checkBar'), 'v2.17: two photos chosen from the phone go to "Your photos" (no live view)')
-    pg.click('#ocrRead'); pg.wait_for_function("document.getElementById('labelPanel').classList.contains('reading')", timeout=60000)
+    check_parts(pg); pg.wait_for_function("document.getElementById('labelPanel').classList.contains('reading')", timeout=60000)
     rd = pg.evaluate("() => { const r = id => document.getElementById(id).getBoundingClientRect(); return { thumbs: document.querySelectorAll('#thumbs .tn').length, now: document.querySelectorAll('#thumbs .tn.now').length, cam: !document.getElementById('photoCam').hidden, x: document.querySelectorAll('#thumbs .tx').length && getComputedStyle(document.querySelector('#thumbs .tx')).display, checkBottom: r('checkBar').bottom, chk: getComputedStyle(document.getElementById('checkBar')).display, vh: innerHeight, again: getComputedStyle(document.getElementById('againRow')).display, bar: !document.getElementById('readBar').hidden, crop: getComputedStyle(document.getElementById('cropWrap')).display } }""")
     ok(rd['thumbs'] == 2 and rd['now'] == 1 and rd['cam'] and rd['x'] == 'none' and rd['again'] == 'none' and rd['chk'] == 'flex' and rd['checkBottom'] <= rd['vh'] and rd['bar'] and rd['crop'] == 'none', 'v2.19: progress bar shows, the big picture is hidden, no jumping; v2.18.3: while several photos are read, the small pictures stay on the same screen (the one being read is marked, no ✕) (%s)' % rd)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
@@ -1675,16 +1683,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v111'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v112'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v111' not in keys: break
+        if 'label-check-v112' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v111' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v112' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1986,16 +1994,16 @@ with sync_playwright() as p:
     ok(got == [w for _, w in cases], 'list end: DE nutrition table, EN storage line, BG producer (the "may contain" line stays), an amount inside ( ) stays, a short list without a table is unchanged (%s)' % [g for g, (_, w) in zip(got, cases) if g != w])
     read_label(pg, 'Съставки: свинско месо, трапезна сол, захар, Изхвърляй правилно. Може да съдържа следи от соя.', 'food')
     read_open(pg)
-    ok(pg.is_visible('#readCard .rd-hint') and pg.inner_text('#readCard .rd-hint') == 'Тапни име, за да го поправиш или да го махнеш.' and pg.is_visible('#readOkBtn') and pg.inner_text('#readOkBtn') == '✓ Всичко е вярно',
-       'the card says "Тапни име, за да го поправиш или да го махнеш." (v2.79) and has "✓ Всичко е вярно"')
-    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(500)   # v2.79: tap -> Fix -> Not an ingredient
+    ok(pg.is_visible('#readOkBtn') and pg.inner_text('#readOkBtn') == '✓ Всичко е вярно', 'the card has "✓ Всичко е вярно"')
+    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#rdDrop'); pg.wait_for_timeout(500)   # v2.79/v2.93: tap -> Not an ingredient
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    if pg.locator('#readLeft').count() == 0: pg.click('#leftBtn'); pg.wait_for_timeout(200)
     ok('Изхвърляй' not in txt and 'захар. Може да съдържа' in txt and pg.locator('#readChips .chip:has-text("Изхвърляй")').count() == 0 and pg.locator('#readLeft .chip.left:has-text("Изхвърляй правилно")').count() == 1,
        'a tap takes the name out of the list; it waits under "left out" with + (%s)' % txt)
     pg.click('#readLeft .chip.left:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(500)
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
     ok(txt.index('Изхвърляй правилно') < txt.index('Може да съдържа') and pg.locator('#readChips .chip:has-text("Изхвърляй")').count() == 1, '+ brings it back, before the "may contain" sentence (not as a trace) (%s)' % txt)
-    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(400)
+    pg.click('#readChips .chip:has-text("Изхвърляй правилно")'); pg.wait_for_timeout(300); pg.click('#rdDrop'); pg.wait_for_timeout(400)
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(pg.evaluate("!!LC.state.current.p.readOk") and pg.locator('#readChips').count() == 0 and 'Проверено от теб' in pg.inner_text('#readCard') and pg.is_visible('#readShow'),
        '"Всичко е вярно": saved on the product; the card is one line "Проверено от теб" + "Покажи"')
@@ -2154,7 +2162,7 @@ with sync_playwright() as p:
            '%s %d px: v2.61: the result has the top bar of the other screens: round 44 px ‹ (label "%s") + "%s"' % (lang, w, rb[0], rb[3]))
         if lang != 'en-GB': ctx.close(); continue
         read_open(pg)
-        pg.click('#readChips .chip:has-text("packed in a protective atmosphere")'); pg.wait_for_timeout(300); pg.click('#fixDrop'); pg.wait_for_timeout(400)
+        pg.click('#readChips .chip:has-text("packed in a protective atmosphere")'); pg.wait_for_timeout(300); pg.click('#rdDrop'); pg.wait_for_timeout(400)
         pg.click('#resBack'); pg.wait_for_timeout(400)
         ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result') and pg.is_hidden('#labelPanel'), '"‹ Back" after "Read a label" = the start screen (not the label screen)')
         pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
@@ -2857,9 +2865,10 @@ with sync_playwright() as p:
        'v2.65 tidy C: steps "Fix 1 name" (orange) · "+ Barcode" · "Ingredients"; the read card and the barcode box are closed (%s)' % steps)
     pg.click('#fixBtn'); pg.wait_for_selector('#readCard')
     # v2.89: "lattoo" now gets the guess "Latte" (was "not in the data"); keep it as read, then "All correct" as before
-    ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and '1 unclear' in pg.inner_text('#readCard') and pg.inner_text('#fxOpt0_0') == 'Latte',
-       'v2.65/v2.89: "Fix 1 name" opens "What the app read"; "lattoo" has the guess "Latte" (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:160])
-    pg.click('#fxList .fx-opt[aria-label="Keep as read"]'); pg.wait_for_timeout(600)
+    pg.click('#readChips .chip.q'); pg.wait_for_selector('#rdX')
+    ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and pg.inner_text('#readCard .rd-badge') == '1' and pg.inner_text('#rdOpt0') == 'Latte',
+       'v2.65/v2.89/v2.93: "Fix 1 name" opens "What the app read"; "lattoo" has the guess "Latte" (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:160])
+    pg.click('#rdKeep'); pg.wait_for_timeout(600)
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(word(pg) == 'Clear' and pg.inner_text('#qSrc .qsrc-chip') == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % pg.inner_text('#qSrc'))
     ok(pg.inner_text('#qCount .qcnt') == '8 of 9 checked' and pg.inner_text('#qCount .qyou') == '1 checked by you' and pg.locator('#qCount .qmiss').count() == 0
@@ -3383,7 +3392,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB')
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: the photo screen has the Back button (user: "no button" while the label is read)')
-    pg.click('#ocrRead'); busy76(pg)
+    check_parts(pg); busy76(pg)
     ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: Back is there while the label is read')
     pg.click('#labelPanel > .appbar .panel-back'); pg.wait_for_timeout(400)
     ok(pg.is_visible('#cardLabel') and pg.is_hidden('#labelPanel'), 'v2.76: Back while reading goes to the start screen')
@@ -3398,7 +3407,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
-    pg.click('#ocrRead'); busy76(pg); pg.go_back(); pg.wait_for_timeout(400)
+    check_parts(pg); busy76(pg); pg.go_back(); pg.wait_for_timeout(400)
     ok(pg.is_visible('#cardLabel'), 'v2.76: phone Back while reading goes to the start screen')
     busy76(pg, False); pg.wait_for_timeout(300)
     ok(pg.is_hidden('#result') and pg.is_visible('#cardLabel') and pg.is_visible('#readRow'), 'v2.76/v2.85: phone Back: no result opens by itself; the row has it')
@@ -3406,7 +3415,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
-    pg.click('#ocrRead'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
+    check_parts(pg); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     ok(pg.is_visible('#answer'), 'v2.76: the next read works as before')
     # reading fixes (texts of the user's Sprite / Spezi Zero / orange juice photos)
     c1 = pg.evaluate("LC.cleanOcr('Zutaten: Wasser, Süßungs-\\nmittel: Acesulfam K, Mono- und Diglyceride, natürliche Zitronen- und Limettenaromen, Antioxidations- mittel Ascorbinsäure, Säureregulator (Natriumcitrate) 4.')")
@@ -3458,7 +3467,7 @@ with sync_playwright() as p:
         pg.goto(base); pg.evaluate('LC.dbReady')
         pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
         pg.click('#shutter'); pg.wait_for_timeout(700); pg.click('#shutter'); pg.wait_for_timeout(700)
-        pg.click('#ocrRead'); busy76(pg)
+        check_parts(pg); busy76(pg)
         if how == 'Back': pg.click('#labelPanel > .appbar .panel-back')
         else: pg.go_back()
         pg.wait_for_timeout(500)
@@ -3474,7 +3483,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB')
     pg.evaluate("window.__nat = []; window.LCNative = { readStart: t => { window.__nat.push(['start', t]); return true; }, readStop: d => { window.__nat.push(['stop', d]); return true; }, shareText: t => { window.__nat.push(['share', t]); return true; } }")
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
-    pg.click('#ocrRead')
+    check_parts(pg)
     seen = None
     for _ in range(300):
         st = pg.evaluate("(() => { const b = document.getElementById('ocrRead'), c = document.getElementById('ocrChip'), s = document.getElementById('ocrStatus'); return { busy: b.classList.contains('busy'), btn: b.textContent, chip: !c.hidden && getComputedStyle(c).display !== 'none' ? c.textContent : '', line: getComputedStyle(s).display !== 'none' && !s.hidden, bottom: b.getBoundingClientRect().bottom, vh: innerHeight, chipTop: c.getBoundingClientRect().top, imgTop: document.getElementById('cropWrap').getBoundingClientRect().top, ring: document.getElementById('readRing').hidden ? '' : document.getElementById('readRingPct').textContent } })()")
@@ -3491,7 +3500,7 @@ with sync_playwright() as p:
     # leaving during a read: "stop" without the "label is read" notice
     pg.evaluate("window.__nat.length = 0"); pg.go_back(); pg.wait_for_timeout(300)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
-    pg.click('#ocrRead')
+    check_parts(pg)
     for _ in range(300):
         if pg.evaluate("LC.readBusy()"): break
         pg.wait_for_timeout(50)
@@ -3600,30 +3609,31 @@ with sync_playwright() as p:
     read_label(pg, 'Ingredienti: zucchero, sale carote, cipolla, sedano. Confezionato in bottiglia', 'food')
     read_open(pg)
     chips = lambda: pg.eval_on_selector_all('#readChips .chip', 'e => e.map(x => x.textContent)')
-    ok(pg.inner_text('#readCard .rd-hint') == 'Tap a name to fix it or take it out.' and pg.is_visible('#fixAllBtn') and pg.inner_text('#fixAllBtn') == '✎ Edit the whole list'
-       and pg.evaluate("document.getElementById('fixAllBtn').getBoundingClientRect().height") >= 44,
-       'v2.79: the hint says "Tap a name to fix it or take it out."; "✎ Edit the whole list" is a full button')
-    pg.click('#readChips .chip:has-text("sale carote")'); pg.wait_for_selector('#fixPanel')
-    ok(pg.inner_text('#fixSmart0') == 'Split: sale · carote' and pg.is_visible('#fixEdit') and pg.is_visible('#fixDrop') and 'sale carote' in pg.inner_text('#readChips').lower(),
-       'v2.79: a tap opens "Fix": "Split: sale · carote", "✎ Edit the name", "Not an ingredient"; the name stays until you choose')
-    pg.click('#fixSmart0'); pg.wait_for_timeout(500)
-    ok('zucchero, sale, carote, cipolla' in pg.evaluate("LC.state.current.p.ingredientsText") and pg.locator('#fixPanel').count() == 0, 'v2.79: "Split" makes 2 names (%s)' % chips())
-    pg.click('#readChips .chip:has-text("sedano")'); pg.wait_for_selector('#fixPanel')
-    ok(pg.inner_text('#fixSmart0') == 'Keep only: sedano', 'v2.79: a name + a sentence: "Keep only: sedano" (%s)' % pg.inner_text('#fixPanel'))
-    pg.click('#fixSmart0'); pg.wait_for_timeout(500)
-    txt = pg.evaluate("LC.state.current.p.ingredientsText")
-    ok(txt.endswith('cipolla, sedano') and 'Confezionato in bottiglia' in pg.inner_text('#readLeft'), 'v2.79: "Keep only": the sentence goes to "left out" (+ brings it back) (%s)' % txt)
-    pg.click('#readChips .chip:has-text("cipolla")'); pg.wait_for_selector('#fixPanel'); pg.click('#fixEdit'); pg.wait_for_selector('#fixInput')
-    try: pg.wait_for_function("document.activeElement && document.activeElement.id === 'fixInput'", timeout=3000)
+    openLeft = lambda: (pg.click('#leftBtn'), pg.wait_for_timeout(200)) if pg.locator('#leftBtn').count() and pg.locator('#readLeft').count() == 0 else None
+    ok(pg.is_visible('#fixAllLink') and pg.inner_text('#fixAllLink') == '✎ Edit the whole list' and pg.evaluate("document.getElementById('fixAllLink').getBoundingClientRect().height") >= 40,
+       'v2.79/v2.93: "✎ Edit the whole list" is a link at the end of the card')
+    pg.click('#readChips .chip:has-text("sale carote")'); pg.wait_for_selector('#rdX')
+    ok(pg.inner_text('#rdOpt0') == 'Split: sale · carote' and pg.is_visible('#rdType') and pg.is_visible('#rdDrop') and 'sale carote' in pg.inner_text('#readChips').lower(),
+       'v2.79/v2.93: a tap opens the choices: "Split: sale · carote", "✎ Type it", "Not an ingredient"; the name stays until you choose')
+    pg.click('#rdOpt0'); pg.wait_for_timeout(500)
+    ok('zucchero, sale, carote, cipolla' in pg.evaluate("LC.state.current.p.ingredientsText") and pg.locator('#rdX').count() == 0, 'v2.79: "Split" makes 2 names (%s)' % chips())
+    pg.click('#readChips .chip:has-text("sedano")'); pg.wait_for_selector('#rdX')
+    ok(pg.inner_text('#rdOpt0') == 'Only sedano', 'v2.79/v2.93: a name + a sentence: "Only sedano" (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdOpt0'); pg.wait_for_timeout(500)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText"); openLeft()
+    ok(txt.endswith('cipolla, sedano') and 'Confezionato in bottiglia' in pg.inner_text('#readLeft'), 'v2.79: "Only …": the sentence goes to "bits not taken" (+ brings it back) (%s)' % txt)
+    pg.click('#readChips .chip:has-text("cipolla")'); pg.wait_for_selector('#rdX'); pg.click('#rdType'); pg.wait_for_selector('#fxInput')
+    try: pg.wait_for_function("document.activeElement && document.activeElement.id === 'fxInput'", timeout=3000)
     except Exception: pass
-    ok(pg.input_value('#fixInput') == 'cipolla' and pg.evaluate("document.activeElement.id") == 'fixInput', 'v2.79: "✎ Edit the name" opens a box with the name, ready to type')
-    pg.fill('#fixInput', 'cipolla, aglio'); pg.click('#fixSave'); pg.wait_for_timeout(500)
+    ok(pg.input_value('#fxInput') == 'cipolla' and pg.evaluate("document.activeElement.id") == 'fxInput', 'v2.79/v2.93: "✎ Type it" opens a box with the name, ready to type')
+    pg.fill('#fxInput', 'cipolla, aglio'); pg.click('#fxUse'); pg.wait_for_timeout(500)
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
-    ok('carote, cipolla, aglio, sedano' in txt and 'Saved as 2 names' in pg.inner_text('#toast'), 'v2.79: an edit with a comma makes 2 names (%s)' % txt)
-    pg.click('#readChips .chip:has-text("aglio")'); pg.wait_for_selector('#fixPanel'); pg.click('#fixDrop'); pg.wait_for_timeout(500)
-    ok('aglio' not in pg.evaluate("LC.state.current.p.ingredientsText") and 'aglio' in pg.inner_text('#readLeft').lower(), 'v2.79: "Not an ingredient" still takes it out (+ under "left out")')
-    pg.click('#fixAllBtn'); pg.wait_for_selector('#fixAllText')
-    ok(pg.input_value('#fixAllText') == 'Ingredienti: zucchero,\nsale,\ncarote,\ncipolla,\nsedano' and pg.locator('#readChips').count() == 0,
+    ok('carote, cipolla, aglio, sedano' in txt and {'cipolla', 'aglio'} <= set(pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent.toLowerCase())")), 'v2.79/v2.93: a comma makes 2 names (%s)' % txt)
+    pg.click('#readChips .chip:has-text("zucchero")'); pg.wait_for_selector('#rdX'); pg.click('#rdDrop'); pg.wait_for_timeout(500); openLeft()
+    ok('zucchero' not in pg.evaluate("LC.state.current.p.ingredientsText") and 'zucchero' in pg.inner_text('#readLeft').lower(), 'v2.79/v2.93: "Not an ingredient" takes it out (+ under "bits not taken")')
+    pg.click('#readLeft .chip.left:has-text("zucchero")'); pg.wait_for_timeout(500)
+    pg.click('#fixAllLink'); pg.wait_for_selector('#fixAllText')
+    ok(pg.input_value('#fixAllText').lower() == 'ingredienti: zucchero,\nsale,\ncarote,\ncipolla,\naglio,\nsedano' and pg.locator('#readChips').count() == 0,
        'v2.79: "Edit the whole list": one name per line (%r)' % pg.input_value('#fixAllText'))
     pg.fill('#fixAllText', 'Ingredienti: zucchero,\nsale,\ncarote,\ncipolla\nbasilico,\nsedano'); pg.click('#fixAllSave'); pg.wait_for_timeout(500)
     txt = pg.evaluate("LC.state.current.p.ingredientsText")
@@ -4220,7 +4230,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(bp85, base, 'en-GB')
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     ok(pg.is_hidden('#readRing'), 'v2.85: no ring before "Check"')
-    pg.click('#ocrRead'); busy76(pg)
+    check_parts(pg); busy76(pg)
     seen = []
     for _ in range(200):
         if not pg.evaluate("LC.readBusy()"): break
@@ -4387,64 +4397,68 @@ with sync_playwright() as p:
     read_label(pg, 'Zutaten: Weizenmehl (37 %), Zuckcr, Palmfetl, Vor Wärme schützen, Kakaomase, Salz', 'food')
     ok(pg.inner_text('#fixBtn') == '4 Namen korrigieren' and word(pg) == 'Unvollständig', 'v2.89: step "4 Namen korrigieren", the answer is "Unvollständig" (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
     read_open(pg)
-    best = pg.evaluate("() => [...document.querySelectorAll('#fxList .fx-opt.best')].map(b => b.textContent)")
-    ok(pg.locator('#fxList .fx-item').count() == 4 and best == ['Zucker', 'Palmfett', 'Kakaomasse'] and pg.inner_text('#fxApply') == 'Alle ersten · 3' and pg.inner_text('#fxHead') == '4 Namen korrigieren',
-       'v2.89/v2.91: 4 names in the list, the 3 best guesses first, "Vor Wärme schützen" (no guess) has none; "Alle ersten Treffer nehmen · 3" (%s / %s)' % (best, pg.inner_text('#fxApply')))
-    ok(pg.locator('#fxList .fx-item').nth(2).locator('.fx-opt.best').count() == 0 and 'Vor Wärme schützen' in pg.inner_text('#fxList .fx-item >> nth=2') and pg.evaluate("LC.state.current.p.ingredientsText").startswith('Zutaten: Weizenmehl (37 %), Zuckcr'),
-       'v2.89/v2.91: a name with no close guess has nothing first; nothing changes before a tap')
-    pg.click('#fxOpt0_0'); pg.wait_for_timeout(600)
-    ok(pg.inner_text('#fxHead') == '1 geändert · 3 offen' and 'Zuckcr → Zucker' in pg.inner_text('#fxDone0') and pg.locator('#fxUndo0').count() == 1 and 'Zucker' in pg.evaluate("LC.state.current.p.ingredientsText")
+    def first_guess(i):   # v2.93: tap the i-th orange name, read its first choice
+        pg.click('#readChips .chip.q >> nth=%d' % i); pg.wait_for_selector('#rdX')
+        return pg.inner_text('#rdOpt0') if pg.locator('#rdOpt0').count() else ''
+    best = [first_guess(i) for i in range(4)]
+    pg.click('#readChips .chip.open'); pg.wait_for_timeout(200)
+    ok(pg.locator('#readChips .chip.q').count() == 4 and best == ['Zucker', 'Palmfett', '', 'Kakaomasse'] and ' '.join(pg.inner_text('#readCard .rd-res').split()) == 'Zutaten (6) · 4 orange zu prüfen, einen antippen',
+       'v2.89/v2.93: 4 orange names, the best guesses first; "Vor Wärme schützen" (no guess) has none (%s)' % best)
+    ok(pg.evaluate("LC.state.current.p.ingredientsText").startswith('Zutaten: Weizenmehl (37 %), Zuckcr'), 'v2.89: nothing changes before a tap')
+    first_guess(0); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    ok(pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent)") == ['Zucker'] and 'Zucker' in pg.evaluate("LC.state.current.p.ingredientsText")
        and pg.evaluate("LC.productBy(LC.state.current.p.code).ingredientsText").startswith('Zutaten: Weizenmehl (37 %), Zucker,'),
-       'v2.91 (user: "no visual confirmation"): one tap saves at once: "1 geändert · 3 offen", the row "Zuckcr → Zucker ↶", saved on the phone (%s)' % pg.inner_text('#fxList').replace('\n', ' | ')[:160])
-    pg.click('#fxList .fx-item >> nth=1 >> [aria-label="Keine Zutat"]'); pg.wait_for_timeout(600)
-    ok(pg.inner_text('#fxHead') == '2 geändert · 2 offen' and 'keine Zutat' in pg.inner_text('#fxDone1'), 'v2.91: "Keine Zutat" is saved at once (%s)' % pg.inner_text('#fxHead'))
-    pg.click('#fxEdit1'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#fxInput') and pg.input_value('#fxInput') == 'Kakaomase', 'v2.89: "✎ Namen ändern" opens a box with the read name to change')
+       'v2.91/v2.93 (user: "no visual confirmation"): one tap saves at once: the tile turns green with ✎, saved on the phone')
+    pg.click('#readChips .chip.q:has-text("Vor Wärme")'); pg.wait_for_selector('#rdX'); pg.click('#rdDrop'); pg.wait_for_timeout(600)
+    ok('Vor Wärme' not in pg.evaluate("LC.state.current.p.ingredientsText") and pg.locator('#readChips .chip.q').count() == 2, 'v2.91/v2.93: "Keine Zutat" is saved at once')
+    pg.click('#readChips .chip.q:has-text("Kakaomase")'); pg.wait_for_selector('#rdX'); pg.click('#rdType'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#fxInput') and pg.input_value('#fxInput') == 'Kakaomase', 'v2.89/v2.93: "✎ Selbst tippen" opens a box with the read name to change')
     pg.fill('#fxInput', 'Kakaobut'); pg.wait_for_timeout(300)
     sugs = pg.evaluate("() => [...document.querySelectorAll('#fxSugs button')].map(b => b.textContent)")
     ok('Kakaobutter' in sugs, 'v2.89: suggestions while typing ("Kakaobut" -> %s)' % sugs)
     pg.click('#fxSugs button:has-text("Kakaobutter") >> nth=0'); pg.wait_for_timeout(600)
-    ok(pg.locator('#fxInput').count() == 0 and pg.inner_text('#fxHead') == '3 geändert · 1 offen' and 'Kakaomase → Kakaobutter' in pg.inner_text('#fxDone2'),
-       'v2.89/v2.91: the typed name is saved at once and the box closes (%s)' % pg.inner_text('#fxList').replace('\n', ' | ')[:200])
-    # you leave in the middle and come back: the count is still there
+    ok(pg.locator('#fxInput').count() == 0 and 'Kakaobutter' in pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent)"),
+       'v2.89/v2.93: the typed name is saved at once and the box closes')
+    # you leave in the middle and come back: what you changed is still marked
     code = pg.evaluate("LC.state.current.p.code")
     pg.evaluate("(c) => LC.openSaved(c)", code); pg.wait_for_timeout(600)
     if pg.locator('#readCard').count() == 0: read_open(pg)
-    ok(pg.inner_text('#fxHead') == '3 geändert · 1 offen' and pg.locator('#fxList .fx-done').count() == 3, 'v2.91 (user: "when I exit mid change I see 2 names changed and 4 left"): back on the product: "3 geändert · 1 offen" (%s)' % pg.inner_text('#fxHead'))
-    pg.click('#fxOpt0_0'); pg.wait_for_timeout(800)
+    ok(pg.locator('#readChips .chip.chg').count() == 2 and pg.locator('#readChips .chip.q').count() == 1, 'v2.91/v2.93 (user: "when I exit mid change …"): back on the product the changes are still marked ✎, 1 orange left')
+    first_guess(0); pg.click('#rdOpt0'); pg.wait_for_timeout(800)
     ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Zutaten: Weizenmehl (37 %), Zucker, Palmfett, Kakaobutter, Salz', 'v2.89: 3 names fixed, 1 taken out, "(37 %%)" kept (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
-    ok('5 von 5 geprüft' in pg.inner_text('#qCount') and word(pg) != 'Unvollständig' and pg.locator('#fxList .fx-item').count() == 0 and pg.inner_text('#fxHead') == 'Fertig · 4 geändert ✓' and pg.locator('#fixBtn').count() == 1 and 'korrigieren' not in pg.inner_text('#fixBtn'),
-       'v2.89/v2.91: the list is 100 %% known ("5 von 5 geprüft"), the answer is a real verdict (%s), "Fertig · 4 geändert ✓"' % word(pg))
+    ok('5 von 5 geprüft' in pg.inner_text('#qCount') and word(pg) != 'Unvollständig' and pg.locator('#readChips .chip.q').count() == 0 and pg.is_visible('#rdDone') and pg.locator('#fixBtn').count() == 1 and 'korrigieren' not in pg.inner_text('#fixBtn'),
+       'v2.89/v2.93: the list is 100 %% known ("5 von 5 geprüft"), the answer is a real verdict (%s), "✓ Alle Namen geprüft"' % word(pg))
     ok(pg.evaluate("(() => { const p = LC.state.current.p; return (p.readFixed || []).length === 2 && (p.readEdited || []).length === 1 && (p.readDropped || []).length === 1 && p.fxLog.length === 4; })()"),
        'v2.89: the fixes are saved on the product (they go with "Send to Claude")')
     ctx.close()
     ctx, pg = new_page(b, base, 'en-GB')
     read_label(pg, 'Ingredients: Saiz, Zuckcr, Sugar', 'food')
     read_open(pg)
-    ok(pg.locator('#fxList .fx-item').count() == 2 and pg.evaluate("LC.state.current.p.ingredientsText") == 'Ingredients: Saiz, Zuckcr, Sugar', 'v2.91: no tap: nothing changes')
-    pg.click('#readChips .chip.q >> nth=1'); pg.wait_for_timeout(700)
-    ok(pg.evaluate("document.querySelectorAll('#fxList .fx-item')[1].classList.contains('flash')"), 'v2.89: tapping an orange tile goes to its card in the list')
+    ok(pg.locator('#readChips .chip.q').count() == 2 and pg.evaluate("LC.state.current.p.ingredientsText") == 'Ingredients: Saiz, Zuckcr, Sugar', 'v2.91: no tap: nothing changes')
+    pg.click('#readChips .chip.q >> nth=1'); pg.wait_for_timeout(500)
+    ok(pg.locator('#rdX').count() == 1 and 'Read: “Zuckcr”' in pg.inner_text('#rdX') and pg.evaluate("document.getElementById('rdX').previousElementSibling.textContent") == 'Zuckcr',
+       'v2.89/v2.93: tapping an orange tile opens its choices right after it')
     ctx.close()
     ctx, pg = new_page(b, base, 'bg-BG')
     read_label(pg, 'Съставки: захap, сол, слънчогледово олно', 'food')
     read_open(pg)
-    best = pg.evaluate("() => [...document.querySelectorAll('#fxList .fx-opt.best')].map(b => b.textContent)")
-    ok(best == ['Захар', 'Слънчогледово олио'] and pg.inner_text('#fxApply') == 'Всички първи · 2' and no_side_scroll(pg),
-       'v2.89: Bulgarian: "захap" (Latin a, p) -> "Захар", "олно" -> "олио" (%s / %s)' % (best, pg.inner_text('#fxApply')))
-    pg.click('#fxApply'); pg.wait_for_timeout(600)
-    ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Съставки: захар, сол, слънчогледово олио' and pg.inner_text('#fxHead') == 'Готово · променени: 2 ✓', 'v2.89/v2.91: BG text fixed, small letters as on the label (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
+    best = []
+    for i in range(2):
+        pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_selector('#rdX'); best.append(pg.inner_text('#rdOpt0')); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    ok(best == ['Захар', 'Слънчогледово олио'] and no_side_scroll(pg), 'v2.89: Bulgarian: "захap" (Latin a, p) -> "Захар", "олно" -> "олио" (%s)' % best)
+    ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Съставки: захар, сол, слънчогледово олио' and pg.is_visible('#rdDone'), 'v2.89/v2.93: BG text fixed, small letters as on the label (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
     ctx.close()
 
     print('v2.90: compact "Fix N names" list, "OFF text first"')
     ctx, pg = new_page(b, base, 'en-GB', dark=True)
     read_label(pg, 'Ingredients: Zuckcr, Palmfetl, Salt, Kakaomase', 'food')
     read_open(pg)
-    h = pg.evaluate("""() => { const it = document.querySelector('#fxList .fx-item'), o = it.querySelector('.fx-opt'), r = it.getBoundingClientRect();
-      return [Math.round(o.getBoundingClientRect().height), Math.round(r.height), [...it.querySelectorAll('.fx-opt')].map(b => b.textContent), [...it.querySelectorAll('.fx-opt')].map(b => Math.round(b.getBoundingClientRect().top))]; }""")
-    ok(h[0] <= 36 and h[1] <= 50 and h[2] == ['Zucker', '=', '✕', '✎'] and len(set(h[3])) == 1,
-       'v2.90/v2.92 (user: "too much space"; mockup A3): one row per name: buttons %s px high, row %s px, %s on ONE line' % (h[0], h[1], h[2]))
-    ok(pg.get_attribute('#fxList .fx-item >> nth=0 >> .fx-opt >> nth=1', 'aria-label') == 'Keep as read' and pg.get_attribute('#fxEdit0', 'aria-label') == '✎ Edit the name',
-       'v2.90/v2.92: the icons keep their full meaning for screen readers ("Keep as read", "✎ Edit the name")')
+    pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_selector('#rdX')
+    h = pg.evaluate("""() => { const x = document.getElementById('rdX'), o = x.querySelector('.fx-opt'), r = x.getBoundingClientRect();
+      return [Math.round(o.getBoundingClientRect().height), Math.round(r.height), [...x.querySelectorAll('button')].map(b => b.textContent)]; }""")
+    ok(h[0] <= 40 and h[1] <= 150 and h[2] == ['Zucker', '✎ Type it', 'Not an ingredient', 'Keep as read'],
+       'v2.90/v2.93 (user: "too much space"; mockup A): the choices of one name: buttons %s px high, box %s px, %s' % (h[0], h[1], h[2]))
+    ok(pg.get_attribute('#readChips .chip.q >> nth=0', 'aria-expanded') == 'true', 'v2.93: the tapped tile says it is open (screen readers)')
     ok(no_side_scroll(pg), 'v2.90: no sideways scroll')
     pg.screenshot(path=os.path.join(SHOTS, 'v290-compact.png'))
     ctx.close()
@@ -4472,8 +4486,9 @@ with sync_playwright() as p:
     ok('Read from the Open Food Facts photo' in src and 'Photo and text © Open Food Facts contributors' in src, 'v2.90: the source says "Read from the Open Food Facts photo" with the credit line (%s)' % src.replace('\n', ' | '))
     ok(pg.inner_text('#fixBtn') == 'Fix 1 name' and word(pg) == 'Incomplete result', 'v2.90: a misread name in that text: "Fix 1 name", "Incomplete result" until fixed (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
     read_open(pg)
-    ok(pg.inner_text('#fxOpt0_0') == 'Palmfett' and pg.locator('#fxApply').count() == 0, 'v2.90/v2.91: the fix list offers "Palmfett" for "Palmfetl" (1 name: no "all first guesses" button)')
-    pg.click('#fxOpt0_0'); pg.wait_for_timeout(700)
+    pg.click('#readChips .chip.q'); pg.wait_for_selector('#rdX')
+    ok(pg.inner_text('#rdOpt0') == 'Palmfett', 'v2.90/v2.93: "Palmfett" is offered first for "Palmfetl"')
+    pg.click('#rdOpt0'); pg.wait_for_timeout(700)
     ok('of' in pg.inner_text('#qCount') and 'not recognised' not in pg.inner_text('#qCount') and word(pg) != 'Incomplete result', 'v2.90: after the fix all names are known and the answer is a real verdict (%s / %s)' % (pg.inner_text('#qCount').replace('\n', ' '), word(pg)))
     n0 = len(OCR_CALLS)
     pg.evaluate("LC.lookup('9001111111116')"); pg.wait_for_timeout(800)
@@ -4531,7 +4546,7 @@ with sync_playwright() as p:
     ok(pg.inner_text('#ocrRead') == 'Save 2 photos for Claude' and not pg.is_visible('.ocrlang') and pg.evaluate("LC.capOn()") and 'Nothing is read now' in pg.inner_text('#partsSum'),
        'v2.91: quick capture: "Save 2 photos for Claude", no language box, nothing is read (%s)' % pg.inner_text('#partsSum'))
     n_ocr = pg.evaluate("(window.LC_OCR_RUNS || 0)")
-    pg.click('#ocrRead'); pg.wait_for_timeout(1500)
+    check_parts(pg); pg.wait_for_timeout(1500)
     info = pg.evaluate("(() => { const p = LC.state.products['4001234567892']; return p && { n: p.capture && p.capture.n, name: p.name, src: p.source, text: p.ingredientsText }; })()")
     ok(info and info['n'] == 2 and info['src'] == 'capture' and info['text'] == '' and info['name'].startswith('Quick capture') and pg.is_visible('#scanner') and not pg.evaluate("LC.capOn()"),
        'v2.91: saved with its barcode, 2 photos, no reading; back to the scanner for the next product (%s)' % info)
@@ -4549,7 +4564,7 @@ with sync_playwright() as p:
     ph92 = os.path.join(SHOTS, 'v292-label.jpg'); im92.save(ph92, quality=90)
     ctx, pg = new_page(b, base, 'de-DE')
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', ph92)
-    pg.wait_for_selector('#ocrArea:not([hidden])'); pg.wait_for_timeout(1500); pg.click('#ocrRead')
+    pg.wait_for_selector('#ocrArea:not([hidden])'); pg.wait_for_timeout(1500); check_parts(pg)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=90000)
     c92 = pg.evaluate("LC.state.current.p.code")
     rd = pg.evaluate("LC.state.current.p.read")
@@ -4557,37 +4572,101 @@ with sync_playwright() as p:
     bx = pg.evaluate("(async () => { const r = await LC.getPhotoRec(LC.state.current.p.code); return r && r.boxes && r.boxes[0] && r.boxes[0].find(w => w[0].startsWith('Zutaten')); })()")
     ok(bx and abs(bx[1] - 70 / 1200) < 0.02 and abs(bx[2] - 740 / 1600) < 0.02, 'v2.92: the word boxes are saved with the photo, on the whole photo ("Zutaten" at %s)' % (bx and bx[1:3]))
     read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden])', timeout=8000)
-    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#rdPhoto .phf.ok').count() >= 4 and pg.evaluate("[...document.querySelectorAll('#rdPhoto .phf.q')].map(f => f.dataset.n).join()") == '1,2,3',
-       'v2.92 (A3): every name has a frame on the photo; the 3 to check are orange with the numbers 1 2 3')
+    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#rdPhoto .phf.ok').count() >= 4, 'v2.92: every name has a frame on the photo; the 3 to check are orange')
     ok(pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ') .startswith('Sprache') and 'aus „Zutaten“' in pg.inner_text('#rdPhoto .phstrip') and pg.input_value('#phLangSel') == 'deu' and pg.locator('#rdPhoto .phh').count() == 1,
        'v2.92: strip "Sprache [Deutsch] aus „Zutaten“"; a blue line under "Zutaten" on the photo (%s)' % pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ')[:60])
     ok(pg.evaluate("(() => { const a = document.querySelector('#rdPhoto .phwrap').getBoundingClientRect(), f = [...document.querySelectorAll('#rdPhoto .phf')].map(x => x.getBoundingClientRect()); return f.every(r => r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1); })()") and no_side_scroll(pg)
        and pg.evaluate("document.querySelector('#rdPhoto .phbox').getBoundingClientRect().height") <= 241,
        'v2.92: the frames sit inside the photo; the photo is at most 240 px high; no side scroll')
-    rows = pg.evaluate("[...document.querySelectorAll('#fxList .fx-item')].map(r => r.querySelector('.fx-num').textContent + ' ' + r.querySelector('.fx-rn').textContent + ' ' + r.querySelector('.fx-opt.best').textContent)")
-    ok(rows == ['1 Zuckcr Zucker', '2 Palmfetl Palmfett', '3 Kakaomase Kakaomasse'] and pg.inner_text('#fxApply') == 'Alle ersten · 3' and 'jeder Tipp wird gespeichert' in pg.inner_text('#fxList'),
-       'v2.92 (A3): one row per name with the same number as its frame: %s; "Alle ersten · 3"' % rows)
-    ok(not pg.is_visible('#readChips') and pg.inner_text('#tilesBtn') == '▸ Alle 7 Namen' and pg.is_visible('#fixAllLink') and not pg.is_visible('#fixAllBtn'),
-       'v2.92: with the photo the name tiles fold under "▸ Alle 7 Namen"; "Ganze Liste ändern" is a link in the same line')
-    h1 = pg.evaluate("document.getElementById('readCard').getBoundingClientRect().height")
-    pg.click('#tilesBtn'); pg.wait_for_timeout(200)
-    ok(pg.is_visible('#readChips') and pg.get_attribute('#tilesBtn', 'aria-expanded') == 'true', 'v2.92: "Alle 7 Namen" opens the tiles (card %d px with them folded)' % h1)
-    pg.click('#tilesBtn')
-    pg.locator('#rdPhoto').scroll_into_view_if_needed(); pg.locator('#readCard').screenshot(path=os.path.join(SHOTS, 'v292-frames.png'))
-    pg.locator('#rdPhoto .phf.q').first.click(); pg.wait_for_timeout(700)
-    ok(pg.locator('#fxList .fx-item.flash').count() == 1 and 'Zuckcr' in pg.inner_text('#fxList .fx-item.flash'), 'v2.92: a tap on frame 1 goes to row 1 in "Namen korrigieren"')
-    pg.click('#fxOpt0_0'); pg.wait_for_timeout(700)
-    ok(pg.locator('#rdPhoto .phf.q').count() == 2 and pg.evaluate("[...document.querySelectorAll('#rdPhoto .phf.q')].map(f => f.dataset.n).join()") == '1,2' and pg.inner_text('#fxDone0').replace('\n', ' ').startswith('Zuckcr → Zucker'),
-       'v2.92: a fixed name turns green on the photo, the rest count 1 2 again; the row says "Zuckcr → Zucker ↶" (%s)' % pg.inner_text('#fxDone0').replace('\n', ' '))
-    pg.click('#fxUndo0'); pg.wait_for_timeout(700)
-    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#fxDone0').count() == 0 and 'Zuckcr' in pg.evaluate("LC.state.current.p.ingredientsText"),
-       'v2.92: "↶" undoes it (the name is back as read, orange again)')
-    pg.click('#fxOpt0_0'); pg.wait_for_timeout(700)
+    chips = pg.evaluate("[...document.querySelectorAll('#readChips .chip')].map(c => c.textContent + (c.classList.contains('q') ? '?' : ''))")
+    ok(chips == ['Weizenmehl', 'Zuckcr?', 'Palmfetl?', 'Kakaomase?', 'Haselnüsse', 'Salz', 'Emulgator: Sojalecithin'] and pg.inner_text('#rdAdd') == '+ Namen hinzufügen'
+       and ' '.join(pg.inner_text('#readCard .rd-res').split()) == 'Zutaten (7) · 3 orange zu prüfen, einen antippen'
+       and pg.locator('#fxList').count() == 0 and pg.locator('#readCard .rd-legend').count() == 0,
+       'v2.93 (mockup A): one list = the end result, in label order, orange = to check, "+ Namen hinzufügen"; no legend, no second list (%s / %s)' % (chips, pg.inner_text('#readCard .rd-res').replace('\n', ' ')))
+    pg.locator('#readCard').screenshot(path=os.path.join(SHOTS, 'v293-card.png'))
+    pg.locator('#rdPhoto .phf.q').first.click(); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#rdX') and 'Gelesen: “Zuckcr”' in pg.inner_text('#rdX') and pg.inner_text('#rdOpt0') == 'Zucker' and pg.get_attribute('#readChips .chip.open', 'aria-expanded') == 'true',
+       'v2.93: a tap on an orange frame opens that name in the list: what was read + the choices (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdOpt0'); pg.wait_for_timeout(700)
+    ok(pg.locator('#rdPhoto .phf.q').count() == 2 and pg.locator('#readChips .chip.chg').count() == 1 and pg.inner_text('#readChips .chip.chg') == 'Zucker' and pg.locator('#rdX').count() == 0,
+       'v2.93: the fixed name turns green on the photo and in the list, with ✎ (changed by you)')
+    pg.click('#readChips .chip.chg'); pg.wait_for_timeout(400)
+    ok('„Zuckcr“' in pg.inner_text('#rdX').replace('“', '„').replace('”', '“') or ('Zuckcr' in pg.inner_text('#rdX') and 'jetzt: Zucker' in pg.inner_text('#rdX')), 'v2.93: a tap on a changed name shows "was → now" (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(700)
+    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#readChips .chip.chg').count() == 0 and 'Zuckcr' in pg.evaluate("LC.state.current.p.ingredientsText"),
+       'v2.93: "↶ Rückgängig" puts the name back as read (orange again)')
     pg.select_option('#phLangSel', 'eng'); pg.wait_for_timeout(1000)
     pg.wait_for_function("LC.state.current && LC.state.current.p.read && LC.state.current.p.read.lang === 'eng'", timeout=90000)
     ok(pg.evaluate("LC.state.current.p.code") == c92 and pg.evaluate("localStorage.getItem('lc.ocrPick')") in (None, '"auto"'),
        'v2.92: "Ändern" reads the saved photo again in that language, same product; the menu choice stays "auto"')
     ctx.close()
+
+    print('\nv2.93: two names in one -> split, + add a name, set the edges before reading')
+    ctx, pg = new_page(b, base, 'en-GB', dark=True)
+    read_label(pg, 'Zutaten: Melisse, Pfefferminze*, Hagebutfe*, Brombeerblätter* Rotbusch*. Kamille, Erdbeerblätter, Ringelblumenblüten, Anis. *aus kontrolliert biologischem Anbau', 'food')
+    read_open(pg)
+    pg.click('#readChips .chip.q:has-text("Rotbusch")'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#rdOpt0') == 'Split: Rotbusch · Kamille' and pg.is_visible('#rdType') and pg.is_visible('#rdDrop') and pg.is_visible('#rdKeep'),
+       'v2.93 (user: "it bundled 2 names in 1"): "Rotbusch*. Kamille" offers "Split: Rotbusch · Kamille" first (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok('Rotbusch*, Kamille' in txt and pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent)") == ['Rotbusch', 'Kamille'],
+       'v2.93: split into 2 names, both marked ✎ (%s)' % txt[:110])
+    pg.click('#readChips .chip.chg:has-text("Kamille")'); pg.wait_for_timeout(300)
+    ok('now: Rotbusch, Kamille' in pg.inner_text('#rdX'), 'v2.93: "Read: “Rotbusch*. Kamille” → now: Rotbusch, Kamille" (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(600)
+    ok('Rotbusch*. Kamille' in pg.evaluate("LC.state.current.p.ingredientsText"), 'v2.93: Undo joins them back as read')
+    pg.click('#readChips .chip.q:has-text("Rotbusch")'); pg.click('#rdType'); pg.wait_for_timeout(200)
+    ok('Two names? Put a comma between them.' in pg.inner_text('#rdX'), 'v2.93: "Type it" says how to type two names')
+    pg.fill('#fxInput', 'Rotbusch, Kamille'); pg.click('#fxUse'); pg.wait_for_timeout(600)
+    ok(pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent)") == ['Rotbusch', 'Kamille'], 'v2.93: a comma makes two names')
+    pg.click('#rdAdd'); pg.fill('#rdAddInput', 'Zitronengras'); pg.click('#rdAddGo'); pg.wait_for_timeout(600)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok('Anis, Zitronengras. *aus' in txt and 'Zitronengras' in pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent)"),
+       'v2.93 (user: "not add another"): "+ Add a name" goes into the list, before the note after it (%s)' % txt[-70:])
+    pg.click('#readChips .chip.q'); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
+    ok(pg.is_visible('#rdDone') and pg.inner_text('#rdDone') == '✓ All names checked. The app uses this list.' and pg.inner_text('#readCard .rd-badge') == '✓',
+       'v2.93: when nothing is orange: "✓ All names checked. The app uses this list."')
+    ok(no_side_scroll(pg), 'v2.93: no side scroll')
+    pg.locator('#readCard').screenshot(path=os.path.join(SHOTS, 'v293-split.png'))
+    ctx.close()
+    # set the edges before reading (fake camera)
+    lab93 = os.path.join(_tf.mkdtemp(), 'label93.mjpeg')
+    im93 = Image.new('RGB', (640, 480), (70, 52, 38)); d93 = ImageDraw.Draw(im93); d93.rectangle((40, 100, 600, 400), fill=(243, 234, 215))
+    for k, line in enumerate(['Zutaten: Melisse, Pfefferminze,', 'Hagebutte, Rotbusch, Kamille,', 'Anis. Nährwerte 100 ml: 1 kcal']): d93.text((60, 190 + k * 40), line, fill=(30, 25, 20), font=font(24))
+    buf = b''
+    for i in range(20):
+        bb = io.BytesIO(); im93.save(bb, 'JPEG', quality=90); buf += bb.getvalue()
+    open(lab93, 'wb').write(buf)
+    bc93 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab93]))
+    ctx = bc93.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera'])
+    ctx.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); localStorage.setItem('lc.ocrEngine', '\"tess\"'); localStorage.setItem('lc.camTips', '3'); } catch (e) {}")
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(base); pg.evaluate('LC.dbReady'); pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
+    pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(2000)
+    pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#shutter'); pg.wait_for_timeout(1500)
+    pg.click('#ocrRead'); pg.wait_for_timeout(1500)
+    ok(pg.is_visible('#edgeTop') and pg.inner_text('#edgeTitle') == 'Photo 1 of 2: the ingredient list' and pg.is_visible('#edgeAuto') and pg.inner_text('#edgeNext') == 'Next ›' and pg.is_hidden('#checkBar') and pg.is_visible('#cropBox'),
+       'v2.93 (user: "give the user time … to adjust the edges … or an option AUTO"): "Check" first shows photo 1 with the box marked "Auto"')
+    bb = pg.locator('#cropBox i[data-h="se"]').bounding_box()
+    pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 4, bb['y'] - 4, steps=4); pg.mouse.up()
+    ok(pg.is_hidden('#edgeAuto'), 'v2.93: moving an edge takes "Auto" away')
+    pg.click('#edgeAutoBtn'); pg.wait_for_timeout(200)
+    ok(pg.is_visible('#edgeAuto'), 'v2.93: "Auto" puts the app box back')
+    pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 4, bb['y'] - 4, steps=4); pg.mouse.up()
+    pg.click('#edgeNext'); pg.wait_for_timeout(1500)
+    ok(pg.inner_text('#edgeTitle') == 'Photo 2 of 2: the ingredient list' and pg.inner_text('#edgeNext') == 'Check 2 photos', 'v2.93: "Next ›" goes to photo 2; the last button says "Check 2 photos"')
+    pg.click('#edgeNext'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText").lower()
+    ok(all(w in txt for w in ('melisse', 'rotbusch', 'kamille', 'anis')) and pg.is_hidden('#edgeTop'), 'v2.93: both photos are read with their edges (%s)' % txt[:90])
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    if pg.is_visible('#cardLabel'): pg.click('#cardLabel')
+    pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+    pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#ocrRead'); pg.wait_for_timeout(800)
+    ok(pg.inner_text('#edgeTitle') == 'The ingredient list' and pg.inner_text('#edgeNext') == 'Check 1 photo', 'v2.93: one photo: "The ingredient list" / "Check 1 photo"')
+    pg.click('#edgeAll'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
+    ok(pg.is_hidden('#edgeTop'), 'v2.93: "Auto for all · read now" reads at once')
+    ctx.close(); bc93.close()
     b.close()
 srv.shutdown()
 
