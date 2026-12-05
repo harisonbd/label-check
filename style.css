@@ -887,7 +887,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 #photoCam[data-st="ok"] .cambox { border: 3px solid var(--green); }
 #photoCam[data-st]:not(.sweepmode) .camhint::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #C9D1DE; }
 #photoCam[data-st="ok"]:not(.sweepmode) .camhint::before { background: var(--green); }
-#photoCam[data-st="hold"]:not(.sweepmode) .camhint::before, #photoCam[data-st="far"]:not(.sweepmode) .camhint::before, #photoCam[data-st="dark"]:not(.sweepmode) .camhint::before { background: var(--orange); }
+#photoCam[data-st="hold"]:not(.sweepmode) .camhint::before, #photoCam[data-st="far"]:not(.sweepmode) .camhint::before, #photoCam[data-st="dark"]:not(.sweepmode) .camhint::before, #photoCam[data-st="glare"]:not(.sweepmode) .camhint::before { background: var(--orange); }
 .shutter.ok { border-color: var(--green); }
 .shutter.wait { border-color: var(--orange); }
 #photoCam.sweepmode .shutter { border-color: #fff; }
@@ -1290,12 +1290,31 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 .chklist .tag.new { background: var(--accent); color: var(--accent-ink); }
 .chksent .chklist .tag.sent { opacity: .75; }
 details.fold.chksent { margin: 4px 0 12px; }
-.chkdone { margin: 6px 0 14px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--green); }
+.chkdone { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--green) 9%, var(--bg)); border: 2px solid var(--green); }
 .chkdone b { display: block; font-size: 1.05rem; margin-bottom: 4px; }
 .chkdone small { display: block; color: var(--muted); font-size: .9rem; line-height: 1.4; }
 #chkPasteFold .filebtn { margin: 6px 0 10px; }
 .chkdone small b { display: inline; font-size: inherit; margin: 0; color: var(--ink); }
 .chkbar .btn:disabled { opacity: .45; cursor: default; }
+/* v2.88 Claude check (mockup A · Steps): pill in the start/History row, headline, 3-step tracker, "Your turn" box, list heads */
+.cpill { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: #121417; vertical-align: 1px; }
+.cpill.p-new { background: var(--accent); } .cpill.p-turn { background: var(--orange); } .cpill.p-done { background: var(--green); }
+.chkh { margin: 6px 2px 12px; font-size: 1.35rem; font-weight: 700; line-height: 1.25; color: var(--ink); }
+.chktrack { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.chktrack li { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: .8rem; line-height: 1.3; color: var(--muted); }
+.chktrack i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: .9rem; background: var(--card2, var(--card)); color: var(--muted); border: 2px solid var(--line); }
+.chktrack li.done i { background: var(--green); border-color: var(--green); color: #121417; }
+.chktrack li.now i { background: var(--orange); border-color: var(--orange); color: #121417; }
+.chktrack li.now.go i { background: var(--accent); border-color: var(--accent); }
+.chktrack li.now, .chktrack li.done { color: var(--ink); } .chktrack li.now { font-weight: 700; }
+.chkturn { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; border: 2px solid var(--orange); background: color-mix(in srgb, var(--orange) 9%, var(--bg)); }
+.chkturn p { margin: 0 0 6px; line-height: 1.45; } .chkturn p b:first-child { color: var(--orange-ink, var(--orange)); }
+.chkturn p b.kw { padding: 1px 7px; border-radius: 6px; background: var(--card2, var(--card)); }
+.chkturn small { display: block; color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.chklh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.chklh small { color: var(--muted); font-size: .85rem; flex: none; }
+.chklist .tag.done { background: color-mix(in srgb, var(--green) 22%, var(--bg)); color: var(--green-ink, var(--green)); }
+.chklist .tag.sent { background: color-mix(in srgb, var(--orange) 22%, var(--bg)); color: var(--orange-ink, var(--orange)); }
 .steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
 .steps li { display: flex; gap: 10px; align-items: center; font-size: 0.88rem; color: var(--muted); }
 .steps i { width: 26px; height: 26px; border-radius: 50%; background: var(--card2, var(--card)); color: var(--ink); font-style: normal; font-weight: 700; font-size: 0.8rem; display: grid; place-items: center; flex: none; }
@@ -1680,6 +1699,8 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .hrow .sub .ctag svg { width: 1em; height: 1em; vertical-align: -2px; margin-right: 2px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .hrow .sub .ctag.chg { color: var(--orange-ink); }
 .hrow .sub .ctag.chg svg { stroke-width: 2.4; }
+.hrow .sub .ctag.rc { color: var(--red-ink, var(--red)); }   /* v2.88 recall watch */
+.hrow .sub .ctag.rc svg { stroke-width: 2.4; }
 /* Result: one orange line under "Checked by Claude · 3 Dec · Open Food Facts" */
 .qsrc .qchg { margin: 6px 4px 0; text-align: center; color: var(--orange-ink); font-size: 0.85rem; font-weight: 600; }
 .qsrc .qchg svg { width: 1em; height: 1em; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

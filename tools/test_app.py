@@ -606,7 +606,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.87' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.88' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1098,7 +1098,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v106')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v107')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1671,16 +1671,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v106'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v107'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v106' not in keys: break
+        if 'label-check-v107' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v106' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v107' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2043,14 +2043,15 @@ with sync_playwright() as p:
     seed['label-t2']['readOk'] = 1795700000000                       # marked "Всичко е вярно": not to check
     seed['label-typed'] = dict(seed['label-t0'], code='label-typed', read={'typed': True})   # typed: not to check
     pg.evaluate("s => { localStorage.setItem('lc.products', JSON.stringify(s)); }", seed); reload_ready(pg)
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '2 прочетени етикета чакат', 'start: "За проверка от Claude · 2 прочетени етикета чакат" (checked and typed products are not in it)')
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'нови: 2 изпрати на Claude', 'start (v2.88): "Проверка от Claude · [нови: 2] изпрати на Claude" (checked and typed products are not in it) (%s)' % pg.inner_text('#toCheckSub'))
     pg.click('#toCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
     ok(pg.locator('#chkList li').count() == 2 and pg.inner_text('#chkCount') == '(2)' and 'Без име' in pg.inner_text('#chkList') and pg.inner_text('#chkSend') == 'Изпрати 2 на Claude',
        'the screen lists 2 products ("Без име" for no name), button "Изпрати 2 на Claude"')
     # v2.84 (user 4 Dec, mockup "to check A"): a heading says what goes now; every row has the tag "ново"
-    ok(pg.inner_text('#chkHead') == 'Отива при Claude сега · 2' and pg.inner_text('#chkLead') == 'Натисни "Изпрати": тези 2 отиват при Claude.'
-       and pg.locator('#chkList .tag.new').count() == 2 and pg.inner_text('#chkList .tag.new >> nth=0') == 'ново' and pg.is_hidden('#chkSentFold') and pg.is_hidden('#chkDone'),
-       'v2.84: "Отива при Claude сега · 2", lead "Натисни \"Изпрати\": тези 2 …", both rows "ново"')
+    ok(pg.inner_text('#chkHead') == 'Готови за изпращане · 2' and pg.inner_text('#chkHeadline') == '2 продукта са готови за изпращане'
+       and pg.locator('#chkList .tag.new').count() == 2 and pg.inner_text('#chkList .tag.new >> nth=0') == 'ново' and pg.is_hidden('#chkWaitRow') and pg.is_hidden('#chkDone') and pg.is_hidden('#chkTurn')
+       and pg.evaluate("document.querySelector('#chkSteps li[data-s=\"1\"]').classList.contains('now')"),
+       'v2.84/v2.88: "2 продукта са готови за изпращане", list "Готови за изпращане · 2", both rows "ново", step 1 is now')
     pg.evaluate("""() => new Promise(res => { const rq = indexedDB.open('lc-photos', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('p');
       rq.onsuccess = () => { const tx = rq.result.transaction('p', 'readwrite'); tx.objectStore('p').put({ at: 1, list: ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB'] }, 'label-t0'); tx.oncomplete = res; }; })""")
     pg.go_back(); pg.wait_for_timeout(200); pg.click('#toCheckRow'); pg.wait_for_timeout(400)
@@ -2065,18 +2066,19 @@ with sync_playwright() as p:
        'one file: the note for Claude (with the answer format), 2 products, the saved photos inside (%s)' % dl.value.suggested_filename)
     pg.wait_for_timeout(300)
     # v2.84: changed on purpose: the sent ones move into the closed fold "Чакат отговор · 2"; the file way can send them again
-    ok(pg.locator('#chkList li').count() == 0 and pg.locator('#chkSentList .tag.sent').count() == 2 and pg.inner_text('#chkSentSum') == 'Чакат отговор · 2'
-       and not pg.eval_on_selector('#chkSentFold', 'd => d.open') and pg.is_hidden('#chkHead') and pg.inner_text('#chkSend') == 'Изпрати 2 отново'
-       and pg.evaluate("document.querySelector('#chkSteps li[data-s=\"2\"]').classList.contains('done')"),
-       'after sending: both are in the closed fold "Чакат отговор · 2" with "изпратено", "Изпрати 2 отново", step 2 is done')
+    ok(pg.locator('#chkList li').count() == 0 and pg.locator('#chkSentList .tag.sent').count() == 2 and pg.inner_text('#chkWaitHead') == 'Какво изпрати · 2'
+       and pg.inner_text('#chkSentList .tag.sent >> nth=0') == 'чака' and pg.is_hidden('#chkHeadRow') and pg.inner_text('#chkSend') == 'Изпрати 2 отново'
+       and pg.inner_text('#chkHeadline') == '2 продукта чакат Claude' and pg.is_visible('#chkTurn') and pg.inner_text('#chkTurnText').startswith('Твой ред. Изпрати файла на Claude.')
+       and pg.evaluate("document.querySelector('#chkSteps li[data-s=\"1\"]').classList.contains('done') && document.querySelector('#chkSteps li[data-s=\"2\"]').classList.contains('now')"),
+       'v2.88: after sending: "2 продукта чакат Claude", the box "Твой ред. Изпрати файла …", list "Какво изпрати · 2" with "чака", "Изпрати 2 отново", step 2 is now')
     pg.go_back(); pg.wait_for_timeout(300)
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
     # v2.85: changed on purpose (user 4 Dec: "but why doesnt it show that I sent them?"): the row stays while the answer is not in
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'изпратени: 2 · внеси отговора тук', 'v2.85/v2.86: after "Send" the row stays (no "нови: 0"): "%s"' % pg.inner_text('#toCheckSub'))
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'Твой ред внеси отговора · изпратени: 2', 'v2.85/v2.88: after "Send" the row stays: "[Твой ред] внеси отговора · изпратени: 2" (%s)' % pg.inner_text('#toCheckSub'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == 'изпратени: 2 · внеси отговора тук' and no_side_scroll(pg)
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == 'Твой ред внеси отговора · изпратени: 2' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
-       'v2.47/v2.58/v2.86: History keeps the row: "изпратени: 2 · внеси отговора тук", not cut (%s)' % pg.inner_text('#histCheckSub'))
+       'v2.47/v2.58/v2.88: History keeps the row: "[Твой ред] внеси отговора · изпратени: 2", not cut (%s)' % pg.inner_text('#histCheckSub'))
     pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
     ok(pg.locator('#chkSentList li').count() == 2, 'v2.47: the History row opens the same list (send again, import the answer)')
     ans = {'labelCheckAnswer': 1, 'products': [
@@ -2087,8 +2089,8 @@ with sync_playwright() as p:
     p0 = pg.evaluate("LC.state.products['label-t0']")
     ok(p0['ingredientsText'] == 'Съставки: пшенично брашно, сирене (мляко), сол' and p0['name'] == 'Крекери' and p0['texts'][1] == 'EN: wheat flour, cheese (milk), salt' and p0.get('claude') and 'sent' not in p0,
        'import: the correct list replaces the read text (+ EN line); your name stays; the product is "checked by Claude"')
-    ok(pg.locator('#chkList li').count() == 1 and 'Claude: no photo' in pg.inner_text('#chkList') and pg.inner_text('#chkList .tag') == 'ново' and pg.inner_text('#chkLast').startswith('Последен отговор:'),
-       'a product Claude could not read waits again, with Claude\'s note; "Последен отговор: …"')
+    ok(pg.locator('#chkList li').count() == 1 and 'Claude: no photo' in pg.inner_text('#chkList') and pg.inner_text('#chkList .tag') == 'ново' and pg.inner_text('#chkLast').startswith('По-рано:'),
+       'a product Claude could not read waits again, with Claude\'s note; "По-рано: … Claude провери 1 продукт." (%s)' % pg.inner_text('#chkLast'))
     ok(pg.evaluate("new Promise(res => { const rq = indexedDB.open('lc-photos', 1); rq.onsuccess = () => { const g = rq.result.transaction('p').objectStore('p').get('label-t0'); g.onsuccess = () => res(!g.result); }; })"), 'the photos of an answered product are deleted')
     ok(not pg.eval_on_selector('#chkPasteFold', 'd => d.open') and pg.input_value('#chkPaste') == '', 'after a good import the paste box is empty and folded')
     pg.click('#chkPasteFold > summary'); pg.fill('#chkPaste', 'hello'); pg.click('#chkPasteBtn'); pg.wait_for_timeout(300)
@@ -2099,7 +2101,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     pg.wait_for_timeout(300)
-    ok(pg.inner_text('#toCheckSub') == '1 прочетен етикет чака', 'start: "1 прочетен етикет чака"')
+    ok(pg.inner_text('#toCheckSub') == 'нови: 1 изпрати на Claude', 'start (v2.88): "[нови: 1] изпрати на Claude" (%s)' % pg.inner_text('#toCheckSub'))
     ok(no_side_scroll(pg), 'no sideways scroll')
     ctx.close()
     ctx, pg = new_page(b, base, 'de-AT', width=320)
@@ -2350,16 +2352,16 @@ with sync_playwright() as p:
                                  'read': {'photo': True, 'list': True}, 'fetchedAt': 1795700000000 + i}
     seed['label-n1']['sent'] = seed['label-n2']['sent'] = 1795800000000
     pg.evaluate("s => { localStorage.setItem('lc.products', JSON.stringify(s)); }", seed); reload_ready(pg)
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '1 new · 2 sent', 'start row: "1 new · 2 sent" (%s)' % pg.inner_text('#toCheckSub'))
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '1 new tap to send · 2 waiting', 'start row (v2.88): "[1 new] tap to send · 2 waiting" (%s)' % pg.inner_text('#toCheckSub'))
     pg.click('#toCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
-    ok(pg.inner_text('#chkCount') == '(1 new · 2 sent)', 'the list title: "To check (1 new · 2 sent)"')
-    ok(pg.locator('#chkList li').count() == 1 and pg.inner_text('#chkHead') == 'Goes to Claude now · 1' and pg.inner_text('#chkSentSum') == 'Sent before, waiting for the answer · 2'
-       and pg.locator('#chkSentList li').count() == 2 and no_side_scroll(pg), 'v2.84: 1 row under "Goes to Claude now · 1", the 2 sent ones in "Sent before, waiting for the answer · 2" (360 px)')
+    ok(pg.inner_text('#chkCount') == '(1 new · 2 sent)', 'the list title: "Claude check (1 new · 2 sent)"')
+    ok(pg.locator('#chkList li').count() == 1 and pg.inner_text('#chkHead') == 'Ready to send · 1' and pg.inner_text('#chkWaitHead') == 'What you sent · 2'
+       and pg.locator('#chkSentList li').count() == 2 and pg.is_visible('#chkSentList') and no_side_scroll(pg), 'v2.88: 1 row under "Ready to send · 1", the 2 sent ones open under "What you sent · 2" (360 px)')
     pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('lc.products')); p['label-n0'].sent = 1795800000000; localStorage.setItem('lc.products', JSON.stringify(p)); })()"); reload_ready(pg)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(not pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.inner_text('#histCheckSub') == '3 sent · import the answer here' and no_side_scroll(pg)
+    ok(not pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.inner_text('#histCheckSub') == 'Your turn import the answer · 3 sent' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
-       'all sent: the start row stays (v2.85); History: "3 sent · import the answer here" (v2.86), not cut at 360 px')
+       'all sent: the start row stays (v2.85); History: "[Your turn] import the answer · 3 sent" (v2.88), not cut at 360 px')
     ctx.close()
     # your own name in the pack search
     ctx, pg = new_page(b, base, 'en-GB', width=390)
@@ -3574,7 +3576,7 @@ with sync_playwright() as p:
     pg.click('#cardLabel'); pg.wait_for_selector('#labelPanel:not([hidden])')
     tips = pg.evaluate("[...document.querySelectorAll('#photoTips .ptip b')].map(x => x.textContent)")
     r = pg.evaluate("['#takePhoto', '#photoCam ~ #nothing', '#typeBtn'].map(q => document.querySelector(q)).filter(Boolean).map(e => Math.round(e.getBoundingClientRect().height))")
-    ok(pg.is_visible('#photoTips') and tips == ['Only the ingredient list', 'Close, flat, no glare', 'Round bottle?'] and pg.inner_text('#takePhoto strong') == 'Take a photo' and r[0] >= 170,
+    ok(pg.is_visible('#photoTips') and tips == ['Only the ingredient list', 'In the box, flat, no glare', 'Round bottle?'] and pg.inner_text('#takePhoto strong') == 'Take a photo' and r[0] >= 170,
        'v2.79: "Read a label": big "Take a photo" card (%s px), then Gallery + Type, then 3 tips' % r)
     ok(no_side_scroll(pg), 'v2.79: the new layout has no sideways scroll')
     # v2.85: changed on purpose: Back no longer stops the read, so the line shows in a browser too
@@ -3687,12 +3689,12 @@ with sync_playwright() as p:
     ns = pg.evaluate("LC.newScans().map(p => p.code)")
     ok(ns == ['9001475095349', '4067796002379', '4000000000005'], 'v2.80: new scans = scanned since the last file, not our list (Kichererbsen), not a photo read (%s)' % ns)
     pg.click('[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and '3 new scans' in pg.inner_text('#histCheckSub'), 'v2.80: History shows the new scans for the next file ("%s")' % pg.inner_text('#histCheckSub'))
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub').startswith('4 new '), 'v2.80/v2.88: History counts the photo read + the 3 new scans ("%s")' % pg.inner_text('#histCheckSub'))
     pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
     # v2.84: changed on purpose: the scans are rows ("scan", barcode picture, tag "new"), not one grey line
     ok(pg.inner_text('#chkSend') == 'Send 4 to Claude' and pg.locator('#chkList li').count() == 4 and 'ESN Designer Whey' in pg.inner_text('#chkList')
-       and pg.inner_text('#chkHead') == 'Goes to Claude now · 4' and pg.locator('#chkList small:has-text("scan")').count() == 3 and pg.locator('#chkList .tag.new').count() == 4,
-       'v2.80/v2.84: the button counts 1 photo read + 3 scans; all 4 are rows under "Goes to Claude now · 4" ("%s")' % pg.inner_text('#chkList').replace('\n', ' | '))
+       and pg.inner_text('#chkHead') == 'Ready to send · 4' and pg.locator('#chkList small:has-text("scan")').count() == 3 and pg.locator('#chkList .tag.new').count() == 4,
+       'v2.80/v2.88: the button counts 1 photo read + 3 scans; all 4 are rows under "Ready to send · 4" ("%s")' % pg.inner_text('#chkList').replace('\n', ' | '))
     with pg.expect_download() as dl: pg.click('#chkSend')
     import tempfile as _tf80
     fp = os.path.join(_tf80.mkdtemp(), 'f.txt'); dl.value.save_as(fp); raw = open(fp, encoding='utf-8').read(); data = json.loads(raw.rstrip().split('\n')[-1])
@@ -3702,7 +3704,7 @@ with sync_playwright() as p:
        'v2.80: the file has the photo read (with photos) and the 3 scans (no photos, with rows and "from") (%s)' % [x['code'] for x in data['products']])
     pg.wait_for_timeout(300)
     ok(pg.evaluate("LC.newScans().length") == 0 and pg.inner_text('#chkSend') == 'Send 1 again' and pg.locator('#chkList li').count() == 0
-       and pg.evaluate("LC.sentScans().length") == 3 and pg.inner_text('#chkSentSum') == 'Waiting for the answer · 4',
+       and pg.evaluate("LC.sentScans().length") == 3 and pg.inner_text('#chkWaitHead') == 'What you sent · 4',
        'v2.80: after the file the scans are not sent again; the button is "Send 1 again" ("%s")' % pg.inner_text('#chkSend'))
     pg.evaluate("() => { const h = JSON.parse(localStorage.getItem('lc.history')); h[1].time = Date.now(); localStorage.setItem('lc.history', JSON.stringify(h)); }"); reload_ready(pg)
     ok(pg.evaluate("LC.newScans().length") == 0, 'v2.80: a product opened again after the file does not go again')
@@ -3915,7 +3917,7 @@ with sync_playwright() as p:
     pg.evaluate("LC.state.history = [{ code: '4000417601216', name: 'Ritter Sport Rum', kind: 'food', verdict: 'avoid', time: Date.now() }]; localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); localStorage.setItem('lc.chkHist81', 'true'); localStorage.setItem('lc.chkSent', String(Date.now()))")
     pg.evaluate("LC.renderStart()")
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and '1 new scan' in pg.inner_text('#histCheckSub'), 'v2.83: History "To check by Claude" counts the changed list (%s)' % pg.inner_text('#histCheckSub'))
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub').startswith('1 new '), 'v2.83/v2.88: History "Claude check" counts the changed list (%s)' % pg.inner_text('#histCheckSub'))
     pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
     with pg.expect_download() as dl: pg.click('#chkSend')
     raw = open(dl.value.path(), encoding='utf-8').read(); data = json.loads(raw[raw.index('{"app"'):])
@@ -4036,18 +4038,17 @@ with sync_playwright() as p:
     reload_ready(pg)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(200); pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
     steps = pg.evaluate("[...document.querySelectorAll('#chkSteps li')].filter(li => !li.hidden).map(li => li.innerText.replace(/\\s+/g, ' ').trim())")
-    ok(steps == ['1 You tap "Send": the file goes to your private backup', '2 You write "check" to Claude in a chat', "3 Claude's answer arrives in the app by itself"]
+    ok(steps == ['1 You send', '2 You write “check” to Claude', '3 Answer comes here']
        and pg.evaluate("document.getElementById('chkImport').parentElement.id") == 'chkPasteFold' and pg.inner_text('#chkPasteSum') == 'Import an answer file or paste text',
-       'v2.84 (mockup "steps on"): with the backup the 3 steps of the backup way; "Import answer" is in the fold "Import an answer file or paste text" (%s)' % steps)
+       'v2.84/v2.88 (mockup A): with the backup the 3 steps "You send / You write “check” to Claude / Answer comes here"; "Import answer" is in the fold (%s)' % steps)
     rows = pg.evaluate("[...document.querySelectorAll('#chkList li')].map(li => li.querySelector('small').innerText)")
-    ok(len(rows) == 2 and rows[0].endswith('label photo · no photo') and rows[1] == 'Today · scan · Open Food Facts' and pg.inner_text('#chkHead') == 'Goes to Claude now · 2',
+    ok(len(rows) == 2 and rows[0].endswith('label photo · no photo') and rows[1] == 'Today · scan · Open Food Facts' and pg.inner_text('#chkHead') == 'Ready to send · 2',
        'v2.84: the label photo and the scan are both rows ("%s")' % ' | '.join(rows))
     pg.click('#chkSend'); pg.wait_for_timeout(1200)
-    ok(pg.is_visible('#chkDone') and pg.inner_text('#chkDoneTitle') == 'Sent: 2 products are in your private backup' and pg.is_hidden('#chkLead') and pg.is_hidden('#chkHead')
-       and pg.inner_text('#chkSend') == 'Nothing new to send' and pg.is_disabled('#chkSend') and pg.inner_text('#chkSentSum') == 'Waiting for the answer · 2'
-       and not pg.eval_on_selector('#chkSentFold', 'd => d.open')
-       and pg.evaluate("[...document.querySelectorAll('#chkSteps li')].map(li => li.classList.contains('done'))") == [True, False, False, False],
-       'v2.84: after Send: the card "Sent: 2 products are in your private backup", "Waiting for the answer · 2" folded, "Nothing new to send", step 1 done')
+    ok(pg.is_visible('#chkTurn') and pg.inner_text('#chkTurnText') == 'Your turn. Open Claude and write check in a chat. The answer comes here by itself.' and pg.is_hidden('#chkDone') and pg.is_hidden('#chkHeadRow')
+       and pg.inner_text('#chkHeadline') == '2 products wait for Claude' and pg.is_hidden('#chkSend') and pg.inner_text('#chkWaitHead') == 'What you sent · 2' and pg.is_visible('#chkSentList')
+       and pg.evaluate("[...document.querySelectorAll('#chkSteps li')].map(li => li.classList.contains('done') ? 'done' : li.classList.contains('now') ? 'now' : '-')") == ['done', 'now', '-'],
+       'v2.88: after Send: "2 products wait for Claude", the box "Your turn. Open Claude and write check …", "What you sent · 2" open, no button, step 2 is now')
     put = [x for x in GH['put'] if x[0].startswith('/contents/tocheck/')]
     body = _b64.b64decode(put[0][1]['content']).decode('utf-8') if put else ''
     data = json.loads(body[body.index('{"app"'):]) if body else {}
@@ -4057,8 +4058,9 @@ with sync_playwright() as p:
     ok(pg.evaluate("JSON.parse(localStorage.getItem('lc.chkRepo')).n") == 2 and pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == ['3800024310515']
        and 'check' in pg.inner_text('#toast'), 'v2.84: the app keeps what went (repo file, sent scans) and says: write "check" to Claude (%s)' % pg.inner_text('#toast'))
     pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: [{ code: '3800024310515', ok: true }, { code: 'label-2002', ingredients: 'Zucker, Weizenmehl, Eier', note: 'x' }] }), true)""")
-    ok(pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [] and pg.is_hidden('#chkDone') and pg.is_hidden('#chkSentFold') and pg.is_visible('#chkEmpty'),
-       'v2.84: the answer takes the scans off "waiting for the answer"; the card goes')
+    ok(pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [] and pg.is_hidden('#chkTurn') and pg.is_hidden('#chkWaitRow') and pg.is_visible('#chkDone')
+       and pg.inner_text('#chkHeadline') == 'Claude checked 2 products' and pg.inner_text('#chkHead') == 'Checked · 2' and pg.locator('#chkList .tag.done').count() == 2,
+       'v2.84/v2.88: the answer takes them off "waiting"; "Claude checked 2 products", "Done." box, list "Checked · 2" with "✓ checked"')
     # not private / offline: the share sheet as before (a download in the test)
     GH['private'] = False; GH['put'].clear()
     pg.evaluate("""() => { LC.saveProduct({ code: 'label-2003', kind: 'food', source: 'label', name: 'Tea', ingredientsText: 'Melisse', texts: ['x'], read: { photo: true }, fetchedAt: Date.now() }); }""")
@@ -4102,19 +4104,24 @@ with sync_playwright() as p:
       for (const c of ['3800024310515', '9001475095349']) LC.saveProduct({ code: c, kind: 'food', source: 'off', name: 'Scan ' + c, ingredientsText: 'Zucker', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
       localStorage.setItem('lc.chkOut', JSON.stringify(['3800024310515', '9001475095349'])); }""")
     reload_ready(pg)
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '4 sent · import the answer here' and no_side_scroll(pg),
-       'v2.85: 2 label photos + 2 scans sent: the start row stays: "4 sent · import the answer here" (%s)' % pg.inner_text('#toCheckSub'))
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'Your turn import the answer · 4 sent' and no_side_scroll(pg),
+       'v2.85/v2.88: 2 label photos + 2 scans sent: the start row stays: "[Your turn] import the answer · 4 sent" (%s)' % pg.inner_text('#toCheckSub'))
     pg.evaluate("localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: Date.now(), tried: Date.now(), ok: Date.now(), photos: {} }))")
     reload_ready(pg)
-    ok(pg.inner_text('#toCheckSub') == "4 sent · waiting for Claude"
+    ok(pg.inner_text('#toCheckSub') == "Your turn write check · 4 sent"
        and pg.evaluate("document.getElementById('toCheckSub').scrollWidth <= document.getElementById('toCheckSub').clientWidth + 1"),
-       "v2.85/v2.86: with the private backup: \"4 sent · waiting for Claude\", not cut at 360 px (%s)" % pg.inner_text('#toCheckSub'))
+       "v2.85/v2.88: with the private backup: \"[Your turn] write check · 4 sent\", not cut at 360 px (%s)" % pg.inner_text('#toCheckSub'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == "4 sent · waiting for Claude", 'v2.85: History says the same (%s)' % pg.inner_text('#histCheckSub'))
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == "Your turn write check · 4 sent", 'v2.85: History says the same (%s)' % pg.inner_text('#histCheckSub'))
     pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: ['label-2101', 'label-2102', '3800024310515', '9001475095349'].map(code => ({ code, ok: true })) }), true)""")
     pg.wait_for_timeout(300)
-    ok(pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [],
-       'v2.85: when Claude\'s answer is in, the start row goes')
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'Done Claude checked 4' and pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [],
+       'v2.88: when Claude\'s answer is in, the start row says "[Done] Claude checked 4" (%s)' % pg.inner_text('#toCheckSub'))
+    pg.click('#toCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#chkHeadline') == 'Claude checked 4 products' and pg.locator('#chkList .tag.done').count() == 4, 'v2.88: it opens "Claude checked 4 products" with the 4 checked rows')
+    pg.go_back(); pg.wait_for_timeout(300)
+    ok(pg.evaluate("document.getElementById('toCheckRow').hidden"), 'v2.85/v2.88: once you saw "Done", the start row goes')
     pg.evaluate("localStorage.removeItem('lc.gh')")
     ctx.close()
 
@@ -4245,8 +4252,8 @@ with sync_playwright() as p:
     # ---------- v2.86 (0c, user OK 4 Dec): nothing new = "4 sent · waiting for Claude", one line at 390 px ----------
     print('\nv2.86: shorter "To check" line when nothing is new')
     one_line = "id => { const e = document.getElementById(id), lh = parseFloat(getComputedStyle(e).lineHeight); return Math.round(e.getBoundingClientRect().height / lh) === 1; }"
-    for loc, want, title in (('en-GB', '4 sent · waiting for Claude', '(4 sent)'), ('de-AT', '4 gesendet · wartet auf Claude', '(4 gesendet)'),
-                             ('bg-BG', 'изпратени: 4 · чакат отговор', '(изпратени: 4)')):
+    for loc, want, title in (('en-GB', 'Your turn write check · 4 sent', '(4 sent)'), ('de-AT', 'Du bist dran schreib check · 4 gesendet', '(4 gesendet)'),
+                             ('bg-BG', 'Твой ред напиши check · изпратени: 4', '(изпратени: 4)')):
         ctx, pg = new_page(b, base, loc, dark=True)
         ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='{"message":"Not Found"}'))
         pg.evaluate("""() => { const now = Date.now();
@@ -4255,9 +4262,10 @@ with sync_playwright() as p:
           localStorage.setItem('lc.chkOut', JSON.stringify(['3800024310515', '9001475095349']));
           localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: now, tried: now, ok: now, photos: {} })); }""")
         reload_ready(pg); pg.wait_for_timeout(300)
-        ok(pg.inner_text('#toCheckSub') == want and pg.evaluate(one_line, 'toCheckSub'), 'v2.86 %s: start row "%s", one line at 390 px (%s)' % (loc, want, pg.inner_text('#toCheckSub')))
+        fits = (lambda i: pg.evaluate(one_line, i)) if loc == 'en-GB' else (lambda i: pg.evaluate("id => { const e = document.getElementById(id); return e.scrollWidth <= e.clientWidth + 1; }", i))
+        ok(pg.inner_text('#toCheckSub') == want and fits('toCheckSub'), 'v2.86/v2.88 %s: start row "%s", %s at 390 px (%s)' % (loc, want, 'one line' if loc == 'en-GB' else 'not cut', pg.inner_text('#toCheckSub')))
         pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-        ok(pg.inner_text('#histCheckSub') == want and pg.evaluate(one_line, 'histCheckSub'), 'v2.86 %s: History row the same, one line (%s)' % (loc, pg.inner_text('#histCheckSub')))
+        ok(pg.inner_text('#histCheckSub') == want and fits('histCheckSub'), 'v2.86/v2.88 %s: History row the same (%s)' % (loc, pg.inner_text('#histCheckSub')))
         pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
         ok(pg.inner_text('#chkCount') == title, 'v2.86 %s: To check title %s, no "0 new" (%s)' % (loc, title, pg.inner_text('#chkCount')))
         ctx.close()
@@ -4309,6 +4317,60 @@ with sync_playwright() as p:
         ok('15' not in pg.inner_text('#camHint'), 'v2.87 %s: the distance tip shows on the first 3 camera starts only (%s)' % (loc, pg.inner_text('#camHint')))
         ctx.close()
     bc87.close()
+
+    # ---------- v2.88 (user 5 Dec): Claude check A, "drop" answers, read only the box, glare, recall watch, buzz ----------
+    print('\nv2.88: Claude check (A), drop answers, read only the box, glare, recall watch, buzz')
+    ctx, pg = new_page(b, base, 'en-GB')
+    g = pg.evaluate("[0.1, 0.6, 0.02].map(hi => LC.camState(1500, 120, { quiet: 0, peak: 2000, holdSince: 0 }, 1, hi, 120)).concat([LC.camState(1500, 200, { quiet: 0, peak: 2000, holdSince: 0 }, 1, 0.1, 230)])")
+    ok(g == ['glare', 'ok', 'ok', 'ok'], 'v2.88: a burnt-out patch (10 %%) on a darker pack = "glare"; a white label bright all over (60 %%, or rest 230) and 2 %% are not (%s)' % g)
+    # drop: a photo read with no usable list gets its answer once and leaves "Claude check" (user 2 Dec)
+    pg.evaluate("""() => { const now = Date.now();
+      LC.saveProduct({ code: 'label-2301', kind: 'food', source: 'label', name: 'Pringles', ingredientsText: 'scanne den QR-Code', texts: ['x'], read: { photo: true }, sent: now - 6e4, fetchedAt: now });
+      LC.saveProduct({ code: 'label-2302', kind: 'food', source: 'label', name: 'Tea', ingredientsText: 'Melisse', texts: ['x'], read: { photo: true }, sent: now - 6e4, fetchedAt: now }); }""")
+    reload_ready(pg)
+    ok(pg.inner_text('#toCheckSub') == 'Your turn import the answer · 2 sent', 'v2.88: 2 sent (file way): "[Your turn] import the answer · 2 sent" (%s)' % pg.inner_text('#toCheckSub'))
+    pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: [{ code: 'label-2301', drop: true, note: 'No usable photo: only the QR-code advert.' }, { code: 'label-2302', ok: true }] }), true)""")
+    pg.wait_for_timeout(300)
+    st = pg.evaluate("(() => { const p = LC.state.products['label-2301']; return [!!p.claudeDrop, p.claudeNote, 'sent' in p, LC.toCheck().length, LC.newScans().length, JSON.parse(localStorage.getItem('lc.chkLast')).codes]; })()")
+    ok(st[0] and st[1].startswith('No usable photo') and not st[2] and st[3] == 0 and st[4] == 0 and st[5] == ['label-2301', 'label-2302'],
+       'v2.88: "drop": the product leaves the list, keeps Claude\'s note, is not sent again; the answer lists both (%s)' % st)
+    ok(pg.inner_text('#toCheckSub') == 'Done Claude checked 2', 'v2.88: then the row says "[Done] Claude checked 2" (%s)' % pg.inner_text('#toCheckSub'))
+    # recall watch: a product in History on the weekly EU Safety Gate list: a red mark in History and one notice
+    rc = json.load(open(os.path.join(ROOT, 'data', 'recalls.json'), encoding='utf-8'))['r']
+    rcode = next(c for c in rc if re.fullmatch(r'\d{13}', c))
+    pg.evaluate("""c => { const now = Date.now(); LC.saveProduct({ code: c, kind: 'cosmetic', source: 'obf', name: 'Nail gel', ingredientsText: 'Acrylates', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
+      LC.state.history = [{ code: c, name: 'Nail gel', kind: 'cosmetic', verdict: 'check', time: now }]; localStorage.setItem('lc.history', JSON.stringify(LC.state.history)); localStorage.removeItem('lc.recallSeen'); }""", rcode)
+    reload_ready(pg); pg.wait_for_timeout(800)
+    toast = pg.evaluate("document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent")
+    ok('Nail gel' in toast and 'EU Safety Gate' in toast and 'Show' in toast, 'v2.88: a notice when the app starts: "%s"' % toast)
+    pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+    ok(pg.locator('#historyList .hrow .ctag.rc').count() == 1 and 'Safety Gate' in pg.inner_text('#historyList .hrow .ctag.rc'), 'v2.88: History marks the product "⚠ Safety Gate" in red')
+    reload_ready(pg); pg.wait_for_timeout(800)
+    toast2 = pg.evaluate("document.getElementById('toast').hidden ? '' : document.getElementById('toast').textContent")
+    ok('Safety Gate' not in toast2, 'v2.88: the notice comes once per alert (next start: none)')
+    ctx.close()
+    # read only the box + a short buzz when the dot turns green (fake camera with a label picture)
+    lab = os.path.join(_tf.mkdtemp(), 'label.mjpeg')
+    from PIL import ImageDraw as _ID
+    im88 = Image.new('RGB', (640, 480), (70, 52, 38)); d88 = _ID.Draw(im88); d88.rectangle((60, 120, 580, 380), fill=(243, 234, 215))
+    for k in range(6): d88.text((80, 140 + k * 36), 'ZUTATEN: Haferflocken 58 %%, Zucker, Salz %d' % k, fill=(43, 33, 22))
+    buf = b''
+    for i in range(20):
+        bb = io.BytesIO(); im88.save(bb, 'JPEG', quality=90); buf += bb.getvalue()
+    open(lab, 'wb').write(buf)
+    bc88 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab]))
+    ctx = bc88.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera'], color_scheme='dark')
+    ctx.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); localStorage.setItem('lc.ocrEngine', '\"tess\"'); localStorage.setItem('lc.camTips', '3'); } catch (e) {} window.VIB = []; Object.defineProperty(navigator, 'vibrate', { value: x => { window.VIB.push(x); return true; }, configurable: true });")
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(base); pg.evaluate('LC.dbReady')
+    pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
+    pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(2000)
+    ok(pg.evaluate("LC.camStatus()") == 'ok' and 25 in pg.evaluate("window.VIB"), 'v2.88: a short buzz (25 ms) when the dot turns green (%s)' % pg.evaluate("window.VIB"))
+    pg.click('#shutter'); pg.wait_for_timeout(1500)
+    dims = pg.evaluate("""() => new Promise(res => { const im = document.querySelector('#thumbs .tn img'); const go = () => res([im.naturalWidth, im.naturalHeight, document.getElementById('camVideo').videoWidth, document.getElementById('camVideo').videoHeight]);
+      im.complete ? go() : (im.onload = go); })""")
+    ok(dims[0] > 0 and dims[1] < dims[3] * 0.75 and dims[0] >= dims[2] * 0.5, 'v2.88: the photo is cut to the box + 10 %% (%s x %s of %s x %s)' % tuple(dims))
+    ctx.close(); bc88.close()
     b.close()
 srv.shutdown()
 

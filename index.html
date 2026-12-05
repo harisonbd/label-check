@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.87</span></h1>
+    <h1>Label Check <span class="ver">v2.88</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -99,7 +99,7 @@
         </button>
         <button class="srow tocheck" id="toCheckRow" type="button" hidden>
           <span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span>
-          <span class="lct"><strong data-t="chk.row">To check by Claude</strong><small id="toCheckSub"></small></span>
+          <span class="lct"><strong data-t="chk.row">Claude check</strong><small id="toCheckSub"></small></span>
           <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         </button>
         <section class="recent" id="recent" hidden>
@@ -226,21 +226,22 @@
       <!-- v2.35: Type the ingredients (suggestions from the names the app knows, checked at once, offline) -->
       <!-- v2.40: "To check": photo reads -> one file to Claude -> import the answer -->
       <section id="checkPanel" class="panel" hidden>
-        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">To check</span> <span class="count" id="chkCount"></span></h2></div>
-        <!-- v2.84 (user 4 Dec, mockup "to check A · steps on · sent folded on"): what goes now as rows (label photos and scans), the sent
-             ones folded, a card after sending -->
-        <p class="lead" id="chkLead"></p>
-        <div class="chkdone" id="chkDone" hidden><b id="chkDoneTitle"></b><small id="chkDoneSub"></small></div>
-        <h3 class="chkhead" id="chkHead" hidden></h3>
-        <ul class="qlist chklist" id="chkList"></ul>
-        <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
-        <details class="fold chksent" id="chkSentFold" hidden><summary id="chkSentSum"></summary><ul class="qlist chklist" id="chkSentList"></ul></details>
-        <ol class="steps" id="chkSteps">
-          <li data-s="1"><i>1</i><span data-t="chk.s1"></span></li>
-          <li data-s="2"><i>2</i><span data-t="chk.s2"></span></li>
-          <li data-s="3"><i>3</i><span data-t="chk.s3"></span></li>
-          <li data-s="4"><i>4</i><span data-t="chk.s4"></span></li>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">Claude check</span> <span class="count" id="chkCount"></span></h2></div>
+        <!-- v2.88 (user 5 Dec: "I don't know what was sent, if I'm waiting for something … or what is happening"; mockup
+             "To check by Claude" -> A · Steps): one headline, 3 steps with the step that is now, a "Your turn" box, open lists -->
+        <p class="chkh" id="chkHeadline"></p>
+        <ol class="chktrack" id="chkSteps">
+          <li data-s="1"><i>1</i><span></span></li>
+          <li data-s="2"><i>2</i><span></span></li>
+          <li data-s="3"><i>3</i><span></span></li>
         </ol>
+        <div class="chkturn" id="chkTurn" hidden><p id="chkTurnText"></p><small id="chkTurnSub"></small></div>
+        <div class="chkdone" id="chkDone" hidden><b id="chkDoneTitle"></b><small id="chkDoneSub"></small></div>
+        <div class="chklh" id="chkHeadRow" hidden><h3 class="chkhead" id="chkHead"></h3><small id="chkHeadWhen"></small></div>
+        <ul class="qlist chklist" id="chkList"></ul>
+        <div class="chklh" id="chkWaitRow" hidden><h3 class="chkhead" id="chkWaitHead"></h3><small id="chkWaitWhen"></small></div>
+        <ul class="qlist chklist" id="chkSentList"></ul>
+        <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
         <details class="fold" id="chkPasteFold">
           <summary id="chkPasteSum" data-t="chk.paste">Claude replied with text? Paste it here</summary>
           <textarea id="chkPaste" rows="5" data-t-aria="chk.paste"></textarea>
@@ -472,7 +473,7 @@
       <!-- v2.47: "To check by Claude" stays reachable here after sending (the start screen shows it only while something waits to be sent) -->
       <button class="srow tocheck" id="histCheckRow" type="button" hidden>
         <span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span>
-        <span class="lct"><strong data-t="chk.row">To check by Claude</strong><small id="histCheckSub"></small></span>
+        <span class="lct"><strong data-t="chk.row">Claude check</strong><small id="histCheckSub"></small></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
       </button>
       <div class="hcount" id="histCount" role="group" data-t-aria="hist.countAria"></div>

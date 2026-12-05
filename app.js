@@ -250,7 +250,7 @@
   // v2.72: EU Safety Gate alerts (cosmetics and chemical products) by barcode. data/recalls.json is built every week by
   // tools/build_recalls.py (GitHub). Missing file = no check (the app works as before).
   let RECALLS = null;
-  fetch('data/recalls.json').then(r => (r.ok ? r.json() : null)).then(j => { RECALLS = j && j.r ? j : null; }).catch(() => { RECALLS = null; });
+  const recallsReady = fetch('data/recalls.json').then(r => (r.ok ? r.json() : null)).then(j => { RECALLS = j && j.r ? j : null; }).catch(() => { RECALLS = null; });
   function recallOf(code) {
     if (!RECALLS || !/^\d{8,14}$/.test(String(code || ''))) return null;
     for (const c of codeForms(String(code))) {
@@ -2297,6 +2297,26 @@
 
   // v2.83 (user 4 Dec, mockup "history A"): "✓ Claude" at the end of the grey line for a list Claude checked (an answer file,
   // or our own list, made from label photos), "⚠ list changed" in orange when the database list changed since then
+  // v2.88 (user 5 Dec, "Recall watch for History"): a product in your History on the weekly EU Safety Gate list gets a red mark
+  function recallTag(code, dot) {
+    const rc = recallOf(code);
+    return rc ? el('span', { class: 'ctag rc' }, (dot ? ' · ' : ''), icon(ICON.warn || ICON.info), t('tag.recall')) : null;
+  }
+  // once per alert: a notice when the app starts (the list is new every Saturday); "Show" opens the product
+  function recallWatch() {
+    if (!RECALLS) return;
+    const seen = store.get('recallSeen', {}), hits = [];
+    for (const h of state.history) {
+      const rc = h && recallOf(h.code);
+      if (rc && seen[h.code] !== rc.id && !hits.some(x => x.code === h.code)) hits.push({ code: h.code, id: rc.id });
+    }
+    renderHistory();
+    if (!hits.length) return;
+    hits.forEach(x => { seen[x.code] = x.id; });
+    store.set('recallSeen', seen);
+    const p = productBy(hits[0].code), name = (p && (p.name || p.brand)) || hits[0].code;
+    toast(hits.length > 1 ? t('recall.watchN', { name, n: hits.length - 1 }) : t('recall.watch', { name }), { label: t('recall.show'), run: () => (hits.length > 1 ? setTab('history') : openSaved(hits[0].code)) });
+  }
   function claudeTag(p, dot) {
     if (!p || !(p.claude || p.source === 'own')) return null;
     const chg = p.claude && p.claude.changed;
@@ -2372,7 +2392,7 @@
       thumbOf(p),                                   // v2.44: product photo
       el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
         nm,
-        el('span', { class: 'sub' }, el('span', { class: 'st', text: [p.brand, extra].filter(Boolean).join(' · ') }), claudeTag(p, !!(p.brand || extra)))),   // v2.82: the day is a heading above; v2.83: one line, the Claude mark stays
+        el('span', { class: 'sub' }, el('span', { class: 'st', text: [p.brand, extra].filter(Boolean).join(' · ') }), recallTag(item.code, !!(p.brand || extra)) || claudeTag(p, !!(p.brand || extra)))),   // v2.82: the day is a heading above; v2.83: one line, the Claude mark stays
       opts.remove ? opts.remove : icon(ICON.chev, 'chev'));
   }
 
@@ -3978,6 +3998,7 @@
           if (!ref || sc >= ref * CAM_OK) break;
           if (i === 0) $('camHint').textContent = t('cam.holdOn');
         }
+        if (best) best.blob = await cropToBox(best.blob);              // v2.88: read only the box (+ 10 %)
         if (!best || !addPart(new File([best.blob], 'part' + (partsList.length + 1) + '.jpg', { type: 'image/jpeg' }))) return;
         if (n > 1) toast(t('cam.bestN', { n }));
         if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
@@ -4091,21 +4112,22 @@
   // v2.87 (user 5 Dec, mockup "Label camera", all A: focus box, dot + green shutter ring, best of 3, blurry-photo card, start at 2x).
   // Score = variance of the Laplacian of the middle of the picture (where the box is) at 240 px wide. Measured on 6 label photos
   // from Open Food Facts: sharp 1,500-5,500; blur 0.6 px 330-1,150; blur 1.2 px 30-110. CAM_MIN = text there and not very blurry.
-  const CAM_MIN = 300, CAM_OK = 0.6, CAM_BLUR = 0.35, CAM_DARK = 45;
+  const CAM_MIN = 300, CAM_OK = 0.6, CAM_BLUR = 0.35, CAM_DARK = 45, CAM_GLARE = 0.04;
   let camMeter = null, camShooting = false, blurPart = null;
   function camScore(src, w, h) {
     const cw = w * 0.76, ch = h * 0.4, W = 240, H = Math.max(8, Math.round(W * ch / cw));
     const cv = camScore.cv || (camScore.cv = document.createElement('canvas')); cv.width = W; cv.height = H;
     const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(src, w * 0.12, h * 0.3, cw, ch, 0, 0, W, H);
     const d = cx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
-    let m = 0;
-    for (let i = 0, j = 0; i < g.length; i++, j += 4) { g[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114; m += g[i]; }
+    let m = 0, hi = 0, rest = 0;
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) { g[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114; m += g[i]; if (g[i] >= 252) hi++; else rest += g[i]; }
     let s = 0, s2 = 0, n = 0;
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const k = y * W + x, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - W] - g[k + W];
       s += l; s2 += l * l; n++;
     }
-    return { sc: s2 / n - (s / n) * (s / n), mean: m / g.length };
+    // v2.88: hi = share of burnt-out white; rest = brightness of the other pixels (a white label is bright all over, glare is a patch)
+    return { sc: s2 / n - (s / n) * (s / n), mean: m / g.length, hi: hi / g.length, rest: g.length > hi ? rest / (g.length - hi) : 255 };
   }
   async function blobScore(blob) {
     try {
@@ -4117,9 +4139,10 @@
   const camTestScore = (kind, sc, i) => (navigator.webdriver && typeof window.LC_CAM_SCORE === 'function' ? window.LC_CAM_SCORE(kind, sc, i) : sc);
   const camStartZoom = caps => (caps && caps.zoom && caps.zoom.max >= 2 && caps.zoom.min <= 2 ? 2 : null);
   // live state: focus (first second), dark, ok (sharp), hold (not sharp), far (not sharp for 3 s: maybe too close)
-  function camState(sc, mean, m, now) {
+  function camState(sc, mean, m, now, hi, rest) {
     if (now < m.quiet) return 'focus';
     if (mean < CAM_DARK) return 'dark';
+    if (hi > CAM_GLARE && hi < 0.4 && rest < 190) return 'glare';    // v2.88: a burnt-out patch (a lamp in a shiny pack), not a white label
     if (sc >= CAM_MIN && sc >= m.peak * CAM_OK) return 'ok';
     return now - m.holdSince > 3000 ? 'far' : 'hold';
   }
@@ -4145,7 +4168,7 @@
     try { r = camScore(v, v.videoWidth, v.videoHeight); } catch (e) { return; }
     const sc = camTestScore('live', r.sc), now = Date.now();
     m.peak = Math.max(sc, m.peak * 0.96);                             // the best of the last seconds (halves in ~5 s)
-    const st = camState(sc, r.mean, m, now);
+    const st = camState(sc, r.mean, m, now, r.hi, r.rest);
     if (st !== 'hold' && st !== 'far') m.holdSince = now;
     if (st === 'far') refocusBox();
     setCamStatus(st);
@@ -4158,10 +4181,11 @@
     return t('cam.st.' + m.st);
   }
   function setCamStatus(st) {
+    if (camMeter && st === 'ok' && camMeter.st !== 'ok' && state.vibrate && navigator.vibrate) { try { navigator.vibrate(25); } catch (e) { /* not allowed */ } }   // v2.88: a short buzz when sharp
     if (camMeter) camMeter.st = st;
     $('photoCam').dataset.st = st;
     $('shutter').classList.toggle('ok', st === 'ok');
-    $('shutter').classList.toggle('wait', st === 'hold' || st === 'far' || st === 'dark');
+    $('shutter').classList.toggle('wait', st === 'hold' || st === 'far' || st === 'dark' || st === 'glare');
     if (camMode === 'photo' && !sweep && !camShooting) $('camHint').textContent = camStatusText();
   }
   // focus box: the camera is asked to focus on the middle (the box) at the start and when it stays blurry (every 3 s at most)
@@ -4177,6 +4201,29 @@
       await tr.applyConstraints({ advanced: [c] });
       if (single && fm.includes('continuous')) setTimeout(async () => { try { if (camStream === stream) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* ignore */ } }, 2500);
     } catch (e) { /* not possible on this phone */ }
+  }
+  // v2.88 (user 5 Dec, "Read only the box"): the photo is cut to the focus box + 10 % on each side. The box is drawn on the view
+  // (object-fit: cover of the video); a full-size photo has the same middle, maybe another shape (4:3 photo, 16:9 video).
+  async function cropToBox(blob) {
+    try {
+      const v = $('camVideo'), boxEl = $('camBox');
+      if (!blob || !v.videoWidth || getComputedStyle(boxEl).display === 'none') return blob;
+      const view = $('camView').getBoundingClientRect(), box = boxEl.getBoundingClientRect();
+      const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(view.width / vw, view.height / vh);
+      const nx = x => (x - view.left + (vw * s - view.width) / 2) / (vw * s), ny = y => (y - view.top + (vh * s - view.height) / 2) / (vh * s);
+      const mx = box.width * 0.1, my = box.height * 0.1;
+      const bmp = await createImageBitmap(blob), W = bmp.width, H = bmp.height, ap = W / H, av = vw / vh;
+      if ((ap > 1) !== (av > 1)) { if (bmp.close) bmp.close(); return blob; }       // turned photo: keep it whole
+      const fx = ap > av ? av / ap : 1, fy = ap < av ? ap / av : 1;                    // the part of the photo the video shows
+      const px = u => W * (0.5 + (u - 0.5) * fx), py = u => H * (0.5 + (u - 0.5) * fy);
+      const x0 = Math.max(0, px(nx(box.left - mx))), x1 = Math.min(W, px(nx(box.right + mx)));
+      const y0 = Math.max(0, py(ny(box.top - my))), y1 = Math.min(H, py(ny(box.bottom + my)));
+      if (x1 - x0 < W * 0.25 || y1 - y0 < H * 0.15) { if (bmp.close) bmp.close(); return blob; }
+      const cv = document.createElement('canvas'); cv.width = Math.round(x1 - x0); cv.height = Math.round(y1 - y0);
+      cv.getContext('2d').drawImage(bmp, x0, y0, x1 - x0, y1 - y0, 0, 0, cv.width, cv.height);
+      if (bmp.close) bmp.close();
+      return await new Promise(res => cv.toBlob(b => res(b || blob), 'image/jpeg', 0.92));
+    } catch (e) { return blob; }
   }
   function openBlur(part) {
     blurPart = part;
@@ -6500,7 +6547,7 @@
     renderFavs();
     renderHistory();
     renderRules();
-    Promise.all([dbReady, ownReady, frontLoad()]).then(() => { renderRules(); renderAllergens(); renderTaught(); renderFavs(); renderHistory(); renderPack(); renderToCheckRow(); renderGh(); });
+    Promise.all([dbReady, ownReady, frontLoad()]).then(() => { renderRules(); renderAllergens(); renderTaught(); renderFavs(); renderHistory(); renderPack(); renderToCheckRow(); renderGh(); recallsReady.then(recallWatch); });
     // v2.44: the pack updates and the GitHub backup run by themselves (a few seconds after the start, when back online, when you come back to the app)
     const autoJobs = () => { packAuto(); ghMaybe(); ghAnswers(); };   // v2.83: + Claude's answers
     setTimeout(autoJobs, 4000);
@@ -6768,10 +6815,10 @@
     'Please, for each photo read: 1) read the ingredient list from the photos (no photos: check "text" for misread names), 2) write the correct full list in the language on the label, 3) say in a few words what the app got wrong. For each scan: check that the app found every ingredient and that the verdict fits. Reply for EVERY product: with "ingredients" when the list needed a fix, or with "ok": true (no "ingredients") when the list is right - then the app marks it "Checked by Claude". A scan with "changed": true was checked by Claude before ("checked" = that list) and the database list ("text") changed since: always reply for it with the correct list now.\n' +
     'Then reply with ONE file named label-check-answer.json (or one code block) that has exactly this JSON and nothing else:\n' +
     '{"labelCheckAnswer":1,"products":[{"code":"<code as given>","name":"<product name>","kind":"food|cosmetic|household","ingredients":"<full list, language of the label>","en":"<English translation, or empty>","note":"<what was wrong, short>"},{"code":"<code>","ok":true,"note":"<short>"}]}\n' +
-    'If you cannot read a list, use "ingredients": null and say why in "note". Keep every "code" exactly as given.\n\n';
+    'If you cannot read a list, use "ingredients": null and say why in "note". A photo read with no usable list (no photo, wrong part of the pack): reply {"code":"<code>","drop":true,"note":"<why>"} - it leaves the list. Keep every "code" exactly as given.\n\n';
   // v2.79: a product whose barcode is in our own list (data/products.json) is answered: it leaves "To check"
   const ownHas = code => isBarcode(code) && OWN.some(x => ownCode(x) === code);
-  const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.shared && !ownHas(p.code))
+  const toCheck = () => Object.values(state.products).filter(p => p && p.source === 'label' && p.read && p.read.photo && !p.read.typed && !p.readOk && !p.claude && !p.claudeDrop && !p.shared && !ownHas(p.code))
     .sort((x, y) => (y.fetchedAt || 0) - (x.fetchedAt || 0));
   // v2.80 (user 3 Dec: "analyze all products, sometimes there are small things the app doesn't find"): every product you
   // scanned since the last file goes too, without photos. Not again after it was sent; not our list; not one Claude checked.
@@ -6812,13 +6859,13 @@
     const since = store.get('chkHist81', false) ? store.get('chkSent', 0) || new Date().setHours(0, 0, 0, 0) : 0, done = new Set(store.get('chkDone', []));
     const chk = new Set(toCheck().map(p => p.code));
     return state.history.filter(h => h && h.time > since && !done.has(h.code) && !chk.has(h.code) && !ownBy(h.code))
-      .map(h => productBy(h.code)).filter(p => p && !p.claude);
+      .map(h => productBy(h.code)).filter(p => p && !p.claude && !p.claudeDrop);
   }
   // v2.84: scans sent in an earlier file that wait for Claude's answer (label photos keep their own "sent" mark)
   function sentScans() {
     const chk = new Set(toCheck().map(p => p.code));
     return store.get('chkOut', []).filter(c => !chk.has(c)).map(c => productBy(c))
-      .filter(p => p && (!p.claude || (p.claude.changed && p.claude.changed.sent)));
+      .filter(p => p && !p.claudeDrop && (!p.claude || (p.claude.changed && p.claude.changed.sent)));
   }
   let photoDbP = null;
   function photoDb() {
@@ -6916,29 +6963,38 @@
     const src = frontOf(p.code) || p.image;
     return el('span', { class: 'thumb' }, icon(ICON[KIND_ICON[p.kind] || 'food']), src ? el('img', { src, alt: '', loading: 'lazy', onerror: e => e.target.remove() }) : null);
   }
+  // v2.88 (user 5 Dec, mockup "To check by Claude" -> A · Steps): one state for the row and the screen. new = something to send;
+  // wait = sent, the next step is yours (write "check"; file way: import the answer); done = Claude's answer came (3 days)
+  function chkState() {
+    const list = toCheck(), waiting = list.filter(p => !p.sent), sentP = list.filter(p => p.sent), scans = newScans().concat(changedLists());
+    const isNew = new Set(waiting.concat(scans).map(p => p.code)), sentS = sentScans().filter(p => !isNew.has(p.code));
+    const nNew = waiting.length + scans.length, nSent = sentP.length + sentS.length, la = store.get('chkLast', null), last = store.get('chkRepo', null);
+    const fresh = !!(la && la.at && Date.now() - la.at < 3 * 864e5);
+    const st = nNew ? 'new' : nSent ? 'wait' : fresh ? 'done' : 'none';
+    const sentAt = Math.max(store.get('chkSent', 0) || 0, (last && last.at) || 0);
+    return { st, waiting, sentP, scans, sentS, nNew, nSent, la, last, sentAt, repo: !!ghCfg(), rowDone: st === 'done' && la.at > store.get('chkDoneSeen', 0) };
+  }
+  function chkRowSub(c) {
+    const pill = (cls, text) => el('b', { class: 'cpill ' + cls, text });
+    if (c.st === 'new') return [pill('p-new', t('chk.pillNew', { n: c.nNew })), ' ', c.nSent ? t('chk.rowNewWait', { m: c.nSent }) : t('chk.rowNew')];
+    if (c.st === 'wait') return [pill('p-turn', t('chk.pillTurn')), ' ', t(c.repo ? 'chk.rowWait' : 'chk.rowWaitFile', { m: c.nSent })];
+    return [pill('p-done', t('chk.pillDone')), ' ', t('chk.rowDone', { n: (c.la && c.la.n) || 0 })];
+  }
   function renderToCheckRow() {
     const row = $('toCheckRow');
     if (!row) return;
-    // v2.47 (user 28 Nov): after "Send to Claude" the row leaves the start screen; History keeps it (send again, import the answer)
-    const all = toCheck(), wait = all.filter(p => !p.sent).length;
-    // v2.85 (user 4 Dec: "but why doesnt it show that I sent them?" - 4 sent, the row said "1 sent"): sent = label photos AND scans
-    // that wait for Claude's answer; the start row stays while they wait (v2.47 hid it after "Send")
-    const sent = all.length - wait + sentScans().length, ns = newScans().length + changedLists().length;   // v2.80/v2.83
-    // v2.86 (0c, user OK 4 Dec): nothing new = no "0 new ·" ("4 sent · waiting for Claude" fits one line at 390 px)
-    const waitLine = n => n ? t('chk.newSent', { n, m: sent }) : t('chk.sentN', { m: sent }) + ' · ' + t(ghCfg() ? 'chk.waitClaude' : 'chk.importHere');
-    // v2.58 (user: "it should show how many are sent ... but also new ones that I haven't sent yet"): both numbers
-    row.hidden = !wait && !sent;
-    $('toCheckSub').textContent = !sent ? tn('chk.rowSub', wait) : waitLine(wait);
+    const c = chkState(), show = c.st === 'new' || c.st === 'wait' || c.rowDone;
+    row.hidden = !show;
+    if (show) $('toCheckSub').replaceChildren(...chkRowSub(c));
     const h = $('histCheckRow');
-    if (h) {
-      h.hidden = !all.length && !ns && !sent;
-      $('histCheckSub').textContent = sent ? waitLine(wait + ns) : [wait ? tn('chk.rowSub', wait) : '', ns ? tn('chk.scans', ns) : ''].filter(Boolean).join(' · ');
-    }
+    if (h) { h.hidden = !show; if (show) $('histCheckSub').replaceChildren(...chkRowSub(c)); }
   }
   function openCheck() {
     if (currentTab !== 'scan') setTab('scan');   // v2.47: it opens from History too
     showPanel('checkPanel');
     if (!history.state || history.state.view !== 'check') pushState({ tab: 'scan', view: 'check' });
+    const la = store.get('chkLast', null);
+    if (la && la.at && chkState().st === 'done') store.set('chkDoneSeen', la.at);   // v2.88: "Done" leaves the start row once seen
     renderCheck();
   }
   // v2.84 (user 4 Dec: "the check by Claude should state exactly that the new ones are to be send"; mockup "to check A · steps on ·
@@ -6950,50 +7006,62 @@
     return el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
       el('span', { class: 'thumb', 'aria-hidden': 'true' }, icon(scan ? ICON.code : ICON.cam || 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z')),
       el('span', { class: 'qtx' }, el('strong', { text: p.name || (scan && firstNames(p)) || t('chk.noName') }), el('small', { text: sub })),
-      el('span', { class: 'tag ' + tag, text: t(tag === 'new' ? 'chk.tagNew' : 'chk.sent') })));
+      el('span', { class: 'tag ' + tag, text: t(tag === 'new' ? 'chk.tagNew' : tag === 'done' ? 'chk.tagDone' : 'chk.tagWait') })));
   }
   async function renderCheck() {
-    const list = toCheck(), waiting = list.filter(p => !p.sent), sentP = list.filter(p => p.sent), scans = newScans().concat(changedLists());   // v2.83
-    const isNew = new Set(waiting.concat(scans).map(p => p.code)), sentS = sentScans().filter(p => !isNew.has(p.code));
-    const nNew = waiting.length + scans.length, nSent = sentP.length + sentS.length, repo = !!ghCfg(), last = store.get('chkRepo', null);
-    const done = repo && !!last && !nNew && nSent > 0;
-    $('chkCount').textContent = '(' + (nSent ? t(nNew ? 'chk.newSent' : 'chk.sentN', { n: nNew, m: nSent }) : nNew) + ')';   // v2.86: no "0 new ·"
-    $('chkEmpty').hidden = nNew > 0 || nSent > 0;
-    $('chkLead').hidden = done;
-    $('chkLead').textContent = nNew ? tn('chk.leadA', nNew) : t('chk.lead');
-    $('chkDone').hidden = !done;
-    $('chkDoneTitle').textContent = done ? tn('chk.doneTitle', last.n || nSent) : '';
-    const ds = t('chk.doneSub'), di = ds.indexOf('check');   // the word to write is bold (mockup)
-    $('chkDoneSub').replaceChildren(...(di < 0 ? [ds] : [ds.slice(0, di), el('b', { text: 'check' }), ds.slice(di + 5)]));
-    $('chkHead').hidden = !nNew;
-    $('chkHead').textContent = t('chk.goesNow', { n: nNew });
-    const nPh = new Map(await Promise.all(list.map(p => getPhotos(p.code).then(l => [p.code, l.length]))));
+    const c = chkState(), repo = c.repo, last = c.last;
+    const nNew = c.nNew, nSent = c.nSent, st = c.st;
+    $('chkCount').textContent = nNew || nSent ? '(' + (nSent ? t(nNew ? 'chk.newSent' : 'chk.sentN', { n: nNew, m: nSent }) : nNew) + ')' : '';
+    $('chkHeadline').textContent = st === 'new' ? tn('chk.hNew', nNew) : st === 'wait' ? tn('chk.hWait', nSent) : st === 'done' ? tn('chk.hDone', c.la.n || 0) : t('chk.hNone');
+    // 3 steps: 1 send, 2 your turn (write "check" / send the file), 3 the answer; the step that is now is marked
+    const cur = st === 'new' ? 1 : st === 'wait' ? 2 : st === 'done' ? 4 : 0;
+    document.querySelectorAll('#chkSteps li').forEach(li => {
+      const n = +li.dataset.s, key = (repo ? 'chk.t' : 'chk.f') + n, sp = li.querySelector('span'), i = li.querySelector('i');
+      sp.dataset.t = key; sp.textContent = t(key);
+      li.classList.toggle('done', n < cur); li.classList.toggle('now', n === cur); li.classList.toggle('go', n === cur && st === 'new');
+      i.textContent = n < cur ? '✓' : String(n);
+    });
+    const kw = (s, w) => { const i = s.indexOf(w); return i < 0 ? [s] : [s.slice(0, i), el('b', { class: 'kw', text: w }), s.slice(i + w.length)]; };
+    $('chkTurn').hidden = st !== 'wait';
+    if (st === 'wait') {
+      $('chkTurnText').replaceChildren(el('b', { text: t('chk.turnLead') }), ' ', ...kw(t(repo ? 'chk.turn' : 'chk.turnFile'), 'check'));
+      $('chkTurnSub').textContent = t(repo ? 'chk.turnSub' : 'chk.turnFileSub');
+    }
+    $('chkDone').hidden = st !== 'done';
+    if (st === 'done') { $('chkDoneTitle').textContent = t('chk.doneT'); $('chkDoneSub').textContent = tn('chk.doneS', c.la.n || 0); }
+    const nPh = new Map(await Promise.all(toCheck().map(p => getPhotos(p.code).then(l => [p.code, l.length]))));
     const photoRow = (p, tag) => chkRow(p, false, tag, [fmtDay(p.fetchedAt), t('chk.photoRow'), nPh.get(p.code) ? tn('chk.photos', nPh.get(p.code)) : t('chk.noPhoto'),
       p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : ''].filter(Boolean).join(' · '));
     const scanRow = (p, tag) => chkRow(p, true, tag, [fmtDay(p.fetchedAt), t('chk.scanRow'), p.claude && p.claude.changed ? t('hist.changed') : chkFrom(p)].filter(Boolean).join(' · '));
-    $('chkList').replaceChildren(...waiting.map(p => photoRow(p, 'new')), ...scans.map(p => scanRow(p, 'new')));
-    $('chkSentFold').hidden = !nSent;
-    $('chkSentSum').textContent = t(nNew ? 'chk.sentBefore' : 'chk.waitAns', { n: nSent });
-    $('chkSentList').replaceChildren(...sentP.map(p => photoRow(p, 'sent')), ...sentS.map(p => scanRow(p, 'sent')));
-    // steps: with the GitHub backup the 3 steps of the private-backup way, else the 4 steps of the file way
-    document.querySelectorAll('#chkSteps li').forEach(li => {
-      const n = +li.dataset.s, key = repo ? (n < 4 ? 'chk.r' + n : '') : 'chk.s' + n, sp = li.querySelector('span');
-      li.hidden = !key;
-      if (key) { sp.dataset.t = key; sp.textContent = t(key); }
-    });
-    const step = repo ? (!nNew && !nSent ? 3 : nNew ? 0 : 1) : !nNew && !nSent ? 4 : nNew ? 1 : 2;
-    document.querySelectorAll('#chkSteps li').forEach(li => li.classList.toggle('done', +li.dataset.s <= step));
+    // list 1: what goes now (or, when the answer came, what Claude checked)
+    let rows1 = [], head1 = '', when1 = '';
+    if (nNew) { rows1 = c.waiting.map(p => photoRow(p, 'new')).concat(c.scans.map(p => scanRow(p, 'new'))); head1 = t('chk.lhNew', { n: nNew }); when1 = t('chk.notSent'); }
+    else if (st === 'done') {
+      const ps = (c.la.codes || []).map(code => productBy(code)).filter(Boolean);
+      rows1 = ps.map(p => chkRow(p, p.source !== 'label', 'done', [p.source === 'label' ? t('chk.photoRow') : t('chk.scanRow'), p.claudeNote || (p.claude && p.claude.note) || ''].filter(Boolean).join(' · ')));
+      head1 = t('chk.lhDone', { n: c.la.n || ps.length }); when1 = fmtDay(c.la.at);
+    }
+    $('chkHeadRow').hidden = !head1; $('chkHead').hidden = !head1;
+    $('chkHead').textContent = head1; $('chkHeadWhen').textContent = when1;
+    $('chkList').replaceChildren(...rows1);
+    // list 2: sent, waiting for the answer (always open)
+    $('chkWaitRow').hidden = !nSent;
+    $('chkWaitHead').textContent = t('chk.lhWait', { n: nSent });
+    $('chkWaitWhen').textContent = c.sentAt ? t('chk.sentWhen', { when: fmtDay(c.sentAt) }) : '';
+    $('chkSentList').replaceChildren(...c.sentP.map(p => photoRow(p, 'sent')), ...c.sentS.map(p => scanRow(p, 'sent')));
+    $('chkEmpty').hidden = st !== 'none';
     // v2.79: only the new ones go; the file way can send the photo reads again (the private backup has them already)
-    const again = !nNew && sentP.length > 0 && !(repo && last);
-    $('chkSend').textContent = nNew ? tn('chk.send', nNew) : again ? tn('chk.sendAgain', sentP.length) : t('chk.nothing');
+    const again = !nNew && c.sentP.length > 0 && !(repo && last);
+    $('chkSend').textContent = nNew ? tn('chk.send', nNew) : again ? tn('chk.sendAgain', c.sentP.length) : t('chk.nothing');
     $('chkSend').disabled = !nNew && !again;
+    $('chkSend').hidden = !nNew && !again;
     // with the private backup the answer comes by itself: "Import answer" moves into the fold
     const pf = $('chkPasteFold'), imp = $('chkImport'), sum = $('chkPasteSum');
     if (repo && imp.parentElement !== pf) sum.after(imp);
     if (!repo && imp.parentElement === pf) $('chkSend').after(imp);
     sum.dataset.t = repo ? 'chk.foldRepo' : 'chk.paste'; sum.textContent = t(sum.dataset.t);
-    const la = store.get('chkLast', null);
-    $('chkLast').textContent = la && la.at ? t('chk.last', { date: fmtDay(la.at) }) : '';
+    const la = c.la;
+    $('chkLast').textContent = la && la.at && st !== 'done' ? tn('chk.earlier', la.n || 0, { date: fmtDay(la.at) }) : '';
     renderToCheckRow();
   }
   async function sendCheck() {
@@ -7090,6 +7158,12 @@
         n++; done.push(p.code);
         continue;
       }
+      if (!ingr && x.drop === true) {   // v2.88: no usable photo: Claude answers once, the product leaves "Claude check" (user 2 Dec)
+        p.claudeDrop = { at: Date.now(), note }; if (note) p.claudeNote = note; delete p.sent;
+        saveProduct(p);
+        n++; done.push(p.code);
+        continue;
+      }
       if (!ingr) {   // Claude could not read it: it waits again (v2.80: a scan with a note only: nothing to change)
         if (p.source === 'label') { delete p.sent; if (note) p.claudeNote = note; saveProduct(p); }
         continue;
@@ -7108,7 +7182,7 @@
     }
     dropPhotos(done);
     if (done.length) store.set('chkOut', store.get('chkOut', []).filter(c => !done.includes(c)));   // v2.84
-    if (n) store.set('chkLast', { at: Date.now(), n });
+    if (n) store.set('chkLast', { at: Date.now(), n, codes: done.slice(0, 60) });   // v2.88: codes for the "Checked" list
     if (!auto) toast(tn('chk.imported', n) + (skip ? ' ' + tn('chk.skipped', skip) : ''));
     renderCheck();
     renderHistory();
