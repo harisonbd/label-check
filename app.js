@@ -1059,6 +1059,28 @@
     return null;
   }
 
+  // v2.90 (plan step 2 "OFF text first", user 5 Dec): a product on Open Food Facts / Open Beauty Facts with a photo of its list
+  // but no typed list. Open Food Facts keeps the text it read from each photo (Google Cloud Vision, <imgid>.json next to the
+  // photo). That text is checked like your own photo: names to fix, "Send to Claude", Claude types it into Open Food Facts.
+  // Only online; the photo and its text: © Open Food Facts contributors (CC-BY-SA).
+  const IMG_HOST = { off: 'https://images.openfoodfacts.org', obf: 'https://images.openbeautyfacts.org' };
+  const imgPath = c => (c.length > 8 ? c.padStart(13, '0').replace(/^(\d{3})(\d{3})(\d{3})(\d+)$/, '$1/$2/$3/$4') : c);
+  async function offPhotoRead(p) {
+    if (!p || p.ingredientsText || !isBarcode(p.code) || !IMG_HOST[p.source]) return null;
+    const d = await fetchJson((p.source === 'off' ? OFF : OBF) + '/api/v2/product/' + p.code + '.json?fields=images,lang');
+    const im = (d && d.product && d.product.images) || {}, lang = (d && d.product && d.product.lang) || '';
+    const keys = Object.keys(im).filter(k => /^ingredients_[a-z]{2}$/.test(k) && im[k] && /^\d+$/.test(String(im[k].imgid)));
+    const pick = ['ingredients_' + LANG, 'ingredients_' + lang, 'ingredients_en', 'ingredients_de', 'ingredients_bg'].find(k => keys.includes(k)) || keys[0];
+    if (!pick) return null;
+    const j = await fetchJson(IMG_HOST[p.source] + '/images/products/' + imgPath(p.code) + '/' + im[pick].imgid + '.json', 12000);
+    const res = j && Array.isArray(j.responses) ? j.responses[0] : null;
+    const raw = String((res && res.fullTextAnnotation && res.fullTextAnnotation.text) || '');
+    const text = raw ? repairNames(cleanOcr(raw)) : '';
+    if (text.replace(/[^\p{L}]/gu, '').length < 4) return null;
+    return Object.assign({}, p, { source: 'label', ingredientsText: text, texts: [text], fetchedAt: Date.now(),
+      read: { photo: true, off: pick.slice(12), list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, readLeft: leftOut([{ read: raw }], text) });
+  }
+
   const isOwn = q => !!q && (q.source === 'label' || q.readOk || q.claude || q.front || (q.accepted && q.accepted.length));
   function saveProduct(p) {
     state.products[p.code] = p;
@@ -1120,7 +1142,9 @@
     if (pk && pk.ingredientsText) { saveProduct(pk); showProduct(pk); packRefresh(code); return; }
 
     try {
-      const p = await fetchProduct(code);
+      let p = await fetchProduct(code);
+      // v2.90 ("OFF text first"): no typed list, but a photo of the list: the text Open Food Facts read from that photo
+      if (p && !p.ingredientsText) { const q = await offPhotoRead(p).catch(() => null); if (q) p = q; }
       if (p) { saveProduct(p); showProduct(p); }
       else if (cached) showProduct(cached, t('status.notOnline'));
       else if (pk) { saveProduct(pk); showProduct(pk); }       // the pack knows the name, not the ingredients
@@ -1430,6 +1454,7 @@
     }
     else if (p.source === 'own') { txt = isBarcode(p.code) ? 'src.barcode' : 'src.list'; sub = isBarcode(p.code) ? t('src.ourList') : ''; }
     else if (p.claude) { ic = 'ok'; txt = 'src.claude'; sub = when + t('src.fromPhoto'); }
+    else if (p.read && p.read.photo && p.read.off) { ic = 'cam'; txt = 'src.offPhoto'; db = false; hint = t('src.offCredit'); if (p.readOk) sub = t('src.byYou'); }   // v2.90
     else if (p.read && p.read.photo) { ic = 'cam'; txt = 'src.photo'; db = false; if (p.readOk) sub = t('src.byYou'); }   // v2.65 tidy: no hint line (the count shows it)
     else { ic = 'kbd'; txt = 'src.typed'; db = false; }
     // v2.83 (mockup "result A"): the database list changed since Claude's check -> one orange line under it
@@ -2554,7 +2579,9 @@
     hideDetail();
     if (currentTab !== 'scan') setTab('scan');   // v2.49: no extra "scan" step, so Back returns to History (or the start screen)
     const p = productBy(code);
-    if (p) showProduct(p);
+    // v2.90 (user 5 Dec: "Spezi doesn't have a photo although we uploaded on OFF"): a product from our list opened from History /
+    // Recent gets the Open Food Facts picture too (only a scan asked for it; Spezi was scanned before its photo was on OFF)
+    if (p) { showProduct(p); if (p.source === 'own') ownPicture(p); }
     else lookup(code);
   }
 
@@ -2996,13 +3023,13 @@
       const set = nv => { fxPicks.set(fxKey(p, it), nv); renderResult(p); };
       const opts = (it.guesses || []).map((g, j) => ({ label: fxLabel(it, g), v: { to: g }, best: j === 0 }));
       if (v && v.typed) opts.push({ label: '✎ ' + v.to, v });
-      opts.push({ label: t('read.keep'), v: { keep: true } }, { label: t('read.notIng'), v: { drop: true } });
+      opts.push({ label: t('fx.keepS'), aria: t('read.keep'), v: { keep: true }, minor: true }, { label: t('fx.dropS'), aria: t('read.notIng'), v: { drop: true }, minor: true });   // v2.90: short words
       const kids = [
         el('p', { class: 'fx-read' }, el('span', { text: t('fx.read') + ' ' }), el('b', { text: cleanSeg(it.r.text) }), el('small', { class: 'fx-n', text: (k + 1) + '/' + todo.length })),
         el('div', { class: 'fx-opts', role: 'group', 'aria-label': t('fx.optsAria', { name: cleanSeg(it.r.text) }) },
-          ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (o.best ? ' best' : '') + (o.v.drop ? ' drop' : ''), id: 'fxOpt' + k + '_' + j,
-            'aria-pressed': String(fxSame(v, o.v)), onclick: () => set(fxSame(v, o.v) ? null : o.v), text: o.label })),
-          el('button', { type: 'button', class: 'fx-opt fx-editbtn', id: 'fxEdit' + k, 'aria-expanded': String(!!editing), text: t('fix.edit'),
+          ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (o.best ? ' best' : '') + (o.minor ? ' minor' : ''), id: 'fxOpt' + k + '_' + j,
+            'aria-pressed': String(fxSame(v, o.v)), 'aria-label': o.aria || null, onclick: () => set(fxSame(v, o.v) ? null : o.v), text: o.label })),
+          el('button', { type: 'button', class: 'fx-opt minor fx-editbtn', id: 'fxEdit' + k, 'aria-expanded': String(!!editing), 'aria-label': t('fix.edit'), text: t('fx.editS'),
             onclick: () => { fxEdit = editing ? null : { code: p.code, text: it.r.text, q: v && v.typed ? v.to : cleanSeg(it.r.text) }; renderResult(p);
               if (!editing) setTimeout(() => { const i = $('fxInput'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 0); } }))
       ];
@@ -7368,7 +7395,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();

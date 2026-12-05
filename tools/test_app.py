@@ -606,7 +606,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.89' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.90' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1098,7 +1098,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v108')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v109')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1245,8 +1245,8 @@ with sync_playwright() as p:
     ok(pg.inner_text('#readCard .rd-top b') == 'What the app read' and pg.locator('#fxList .fx-item').count() == 2 and pg.inner_text('#fxOpt0_0') == 'Glycerin'
        and pg.get_attribute('#fxOpt0_0', 'aria-pressed') == 'true' and pg.inner_text('#fxOpt1_0') == 'Lanolin' and pg.get_attribute('#fxOpt1_0', 'aria-pressed') == 'true',
        'v2.33/v2.89: title "What the app read"; "Fix 2 names" list with the best guesses "Glycerin" and "Lanolin" picked (%s)' % pg.inner_text('#fxList').replace('\n', ' | ')[:200])
-    ok(pg.evaluate("() => [...document.querySelectorAll('#fxList .fx-opt')].every(b => b.getBoundingClientRect().height >= 40) && document.getElementById('fxApply').getBoundingClientRect().height >= 48 && [...document.querySelectorAll('#readChips button')].every(b => b.getBoundingClientRect().height >= 40)"),
-       'v2.33/v2.89: options at least 40 px high, the apply button 48 px, tiles 40 px')
+    ok(pg.evaluate("() => [...document.querySelectorAll('#fxList .fx-opt')].every(b => b.getBoundingClientRect().height >= 32) && document.getElementById('fxApply').getBoundingClientRect().height >= 44 && [...document.querySelectorAll('#readChips button')].every(b => b.getBoundingClientRect().height >= 40)"),
+       'v2.33/v2.89/v2.90: options at least 32 px high (compact), the apply button 44 px, tiles 40 px')
     ok(pg.evaluate("() => !!(document.getElementById('readCard').compareDocumentPosition(document.getElementById('againBtn')) & Node.DOCUMENT_POSITION_FOLLOWING) && document.getElementById('answer').nextElementSibling.id === 'qSteps' && document.getElementById('qSteps').nextElementSibling.id === 'readCard'"),
        'v2.33 / v2.65: the card opens under the answer and its step buttons, before the bottom buttons')
     ok(pg.inner_text('#fxApply') == 'Use these · 2 fixed', 'v2.89: the button says what it does: "Use these · 2 fixed" (%s)' % pg.inner_text('#fxApply'))
@@ -1256,7 +1256,7 @@ with sync_playwright() as p:
        'v2.33/v2.89: one tap teaches both names (tiles green with a tick), the list is gone, badge ✓ (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:160])
     pg.click('#readChips .chip.fixed >> nth=0'); pg.wait_for_timeout(600)
     ok(pg.locator('#readChips .chip.q').count() == 1 and pg.locator('#fxList .fx-item').count() == 1 and pg.inner_text('#fxOpt0_0') == 'Glycerin', 'v2.33: tapping a fixed tile undoes it (the name is unclear again, back in the list)')
-    pg.click('#fxList .fx-opt:has-text("Keep as read")'); pg.wait_for_timeout(300)
+    pg.click('#fxList .fx-opt[aria-label="Keep as read"]'); pg.wait_for_timeout(300)
     ok(pg.get_attribute('#fxOpt0_0', 'aria-pressed') == 'false' and pg.inner_text('#fxApply') == 'Use these · 1 kept', 'v2.89: "Keep as read" is picked instead of the guess (%s)' % pg.inner_text('#fxApply'))
     pg.click('#fxApply'); pg.wait_for_timeout(600)
     ok(pg.locator('#readChips .chip.q').count() == 0 and pg.locator('#fxList').count() == 0 and pg.locator('#readChips .chip.none.kept').count() == 1 and pg.inner_text('#readCard .rd-badge') == '✓'
@@ -1674,16 +1674,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v108'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v109'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v108' not in keys: break
+        if 'label-check-v109' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v108' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v109' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2858,7 +2858,7 @@ with sync_playwright() as p:
     # v2.89: "lattoo" now gets the guess "Latte" (was "not in the data"); keep it as read, then "All correct" as before
     ok(pg.get_attribute('#fixBtn', 'aria-expanded') == 'true' and pg.is_visible('#readCard') and '1 unclear' in pg.inner_text('#readCard') and pg.inner_text('#fxOpt0_0') == 'Latte',
        'v2.65/v2.89: "Fix 1 name" opens "What the app read"; "lattoo" has the guess "Latte" (%s)' % pg.inner_text('#readCard').replace('\n', ' | ')[:160])
-    pg.click('#fxList .fx-opt:has-text("Keep as read")'); pg.click('#fxApply'); pg.wait_for_timeout(600)
+    pg.click('#fxList .fx-opt[aria-label="Keep as read"]'); pg.click('#fxApply'); pg.wait_for_timeout(600)
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     ok(word(pg) == 'Clear' and pg.inner_text('#qSrc .qsrc-chip') == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % pg.inner_text('#qSrc'))
     ok(pg.inner_text('#qCount .qcnt') == '8 of 9 checked' and pg.inner_text('#qCount .qyou') == '1 checked by you' and pg.locator('#qCount .qmiss').count() == 0
@@ -4424,6 +4424,66 @@ with sync_playwright() as p:
        'v2.89: Bulgarian: "захap" (Latin a, p) -> "Захар", "олно" -> "олио"; "Приложи · поправени: 2" (%s / %s)' % (picked, pg.inner_text('#fxApply')))
     pg.click('#fxApply'); pg.wait_for_timeout(600)
     ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Съставки: захар, сол, слънчогледово олио', 'v2.89: BG text fixed, small letters as on the label (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
+    ctx.close()
+
+    print('v2.90: compact "Fix N names" list, "OFF text first"')
+    ctx, pg = new_page(b, base, 'en-GB', dark=True)
+    read_label(pg, 'Ingredients: Zuckcr, Palmfetl, Salt, Kakaomase', 'food')
+    read_open(pg)
+    h = pg.evaluate("""() => { const it = document.querySelector('#fxList .fx-item'), o = it.querySelector('.fx-opt'), r = it.getBoundingClientRect();
+      return [Math.round(o.getBoundingClientRect().height), Math.round(r.height), [...it.querySelectorAll('.fx-opt')].map(b => b.textContent), [...it.querySelectorAll('.fx-opt')].map(b => Math.round(b.getBoundingClientRect().top))]; }""")
+    ok(h[0] <= 36 and h[1] <= 96 and h[2] == ['Zucker', 'Keep', 'Remove', '✎ Edit'] and len(set(h[3])) == 1,
+       'v2.90 (user: "too much space"): a name card is compact: options %s px high, card %s px, short words %s on ONE line' % (h[0], h[1], h[2]))
+    ok(pg.get_attribute('#fxList .fx-item >> nth=0 >> .fx-opt >> nth=1', 'aria-label') == 'Keep as read' and pg.get_attribute('#fxEdit0', 'aria-label') == '✎ Edit the name',
+       'v2.90: the short words keep their full meaning for screen readers ("Keep as read", "✎ Edit the name")')
+    ok(no_side_scroll(pg), 'v2.90: no sideways scroll')
+    pg.screenshot(path=os.path.join(SHOTS, 'v290-compact.png'))
+    ctx.close()
+    OCR_CALLS = []
+    def off90(route):
+        u = route.request.url
+        if 'fields=images' in u:
+            imgs = {'ingredients_de': {'imgid': '3', 'rev': '7'}} if '9001111111116' in u else {'front_de': {'imgid': '1', 'rev': '2'}}
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'lang': 'de', 'images': imgs}}))
+        else:
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'product_name': 'Knusper Test' if '1116' in u else 'Nur Foto vorne', 'brands': 'Test', 'ingredients_text': ''}}))
+    def ocr90(route):
+        OCR_CALLS.append(route.request.url)
+        txt = 'Knusper Test\nZUTATEN: Zucker, Weizenmehl, Palmfetl,\nHaselnüsse 9%, Salz. Kann Spuren\nvon Erdnüssen enthalten.\nMindestens haltbar bis: siehe Boden'
+        route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'responses': [{'fullTextAnnotation': {'text': txt}}]}))
+    ctx, pg = new_page(b, base, 'en-GB')
+    ctx.route('**/api/v2/product/9001111111116.json*', off90); ctx.route('**/api/v2/product/9001111111123.json*', off90)
+    ctx.route('https://images.openfoodfacts.org/**', ocr90)
+    type_code(pg, '9001111111116'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=20000); pg.wait_for_timeout(500)
+    p90 = pg.evaluate("(() => { const p = LC.state.current.p; return { src: p.source, off: p.read && p.read.off, text: p.ingredientsText, name: p.name }; })()")
+    ok(OCR_CALLS and OCR_CALLS[0].endswith('/images/products/900/111/111/1116/3.json') and p90['src'] == 'label' and p90['off'] == 'de'
+       and p90['text'].startswith('ZUTATEN: Zucker, Weizenmehl, Palmfetl') and 'haltbar' not in p90['text'] and p90['name'].startswith('Knusper Test'),
+       'v2.90: no typed list on Open Food Facts: the text OFF read from its list photo (ingredients_de, imgid 3) is used, cut to the list (%s)' % p90)
+    src = pg.inner_text('#qSrc')
+    ok('Read from the Open Food Facts photo' in src and 'Photo and text © Open Food Facts contributors' in src, 'v2.90: the source says "Read from the Open Food Facts photo" with the credit line (%s)' % src.replace('\n', ' | '))
+    ok(pg.inner_text('#fixBtn') == 'Fix 1 name' and word(pg) == 'Incomplete result', 'v2.90: a misread name in that text: "Fix 1 name", "Incomplete result" until fixed (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
+    read_open(pg)
+    ok(pg.inner_text('#fxOpt0_0') == 'Palmfett', 'v2.90: the fix list offers "Palmfett" for "Palmfetl"')
+    pg.click('#fxApply'); pg.wait_for_timeout(700)
+    ok('of' in pg.inner_text('#qCount') and 'not recognised' not in pg.inner_text('#qCount') and word(pg) != 'Incomplete result', 'v2.90: after the fix all names are known and the answer is a real verdict (%s / %s)' % (pg.inner_text('#qCount').replace('\n', ' '), word(pg)))
+    n0 = len(OCR_CALLS)
+    pg.evaluate("LC.lookup('9001111111116')"); pg.wait_for_timeout(800)
+    ok(len(OCR_CALLS) == n0 and 'Weizenmehl, Palmfett,' in pg.evaluate("LC.state.current.p.ingredientsText"), 'v2.90: the next scan opens your fixed copy (no new download, the fix stays)')
+    pg.evaluate("LC.lookup('9001111111123')"); pg.wait_for_timeout(1500)
+    ok(pg.evaluate("LC.state.current.p.source") == 'off' and len(OCR_CALLS) == n0, 'v2.90: no list photo on OFF (only a front photo): nothing is downloaded, the product shows as before')
+    ctx.close()
+    # v2.90 (user 5 Dec, Spezi Zero): a product from our list opened from History gets the Open Food Facts picture too
+    PNG1 = bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf0000030101005b0f2a1c0000000049454e44ae426082')
+    def spezi(route):
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'product_name': 'Spezi Zero', 'brands': 'Spezi', 'ingredients_text': 'Wasser',
+            'image_front_small_url': 'https://images.openfoodfacts.org/images/products/901/516/000/1515/front_de.3.200.jpg'}}))
+    ctx, pg = new_page(b, base, 'en-GB')
+    ctx.route('https://world.openfoodfacts.org/api/v2/product/9015160001515.json*', spezi)
+    ctx.route('https://images.openfoodfacts.org/**', lambda r: r.fulfill(status=200, content_type='image/png', body=PNG1))
+    pg.evaluate("LC.saveProduct({ code: '9015160001515', source: 'off', kind: 'food', name: 'Spezi Zero', image: '', ingredientsText: 'Wasser', fetchedAt: Date.now() - 864e5 })")
+    pg.evaluate("LC.openSaved('9015160001515')"); pg.wait_for_timeout(1500)
+    ok(pg.get_attribute('#answer .qpic img', 'src') == 'https://images.openfoodfacts.org/images/products/901/516/000/1515/front_de.3.200.jpg' and 'Label Check list' in pg.inner_text('#qSrc'),
+       'v2.90: Spezi Zero (our list) opened from History shows the Open Food Facts picture (was the dashed "Photo" tile until a new scan)')
     ctx.close()
     b.close()
 srv.shutdown()
