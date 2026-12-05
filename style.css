@@ -974,19 +974,29 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .rd-panel .btn { min-height: 48px; width: 100%; margin: 0; }
 .rd-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 /* v2.89: "Fix N names" list (mockup C + edit); v2.90 (user 5 Dec: "make it smaller … takes too much space"): compact */
-.fxlist { display: grid; gap: 7px; }
-.fx-head { margin: 0; display: grid; gap: 1px; }
-.fx-head b { font-size: .98rem; }
-.fx-head small { color: var(--muted); font-size: .8rem; line-height: 1.3; }
-.fx-item { border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--mk) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--mk) 45%, var(--line)); display: grid; gap: 6px; }
-.fx-item.set { background: var(--card); border-color: var(--line); }
+/* v2.92 (mockup A3): one row per name: number · name as read → guesses · = ✕ ✎ ; lines between rows */
+.fxlist { display: grid; gap: 4px; min-width: 0; }
+.fx-head { margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.fx-head b { font-size: .98rem; flex: 1; }
+.fx-all { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; font-size: .86rem; min-height: 36px; padding: 0 0 0 6px; cursor: pointer; white-space: nowrap; }
+.fx-rows { display: grid; border-top: 1px solid var(--line); }
+/* a wrapping row: short names stay on one line; long names / guesses (cosmetics) go on to the next line, never squeezed */
+.fx-item { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--line); border-radius: 6px; }
 .fx-item.flash { animation: fxflash 1.2s ease-out; }
 @keyframes fxflash { 0%, 40% { box-shadow: 0 0 0 3px var(--mk); } 100% { box-shadow: 0 0 0 0 transparent; } }
-.fx-read { margin: 0; display: flex; gap: 5px; align-items: baseline; flex-wrap: wrap; font-size: .8rem; color: var(--muted); line-height: 1.25; }
-.fx-read b { color: var(--mk); font-size: .95rem; word-break: break-word; }
-.fx-read .fx-n { margin-left: auto; font-size: .75rem; }
-.fx-opts { display: flex; flex-wrap: wrap; gap: 5px; }
-.fx-opt { min-height: 34px; padding: 0 11px; border-radius: 17px; border: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--line)); background: transparent; color: var(--ink); font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.1; cursor: pointer; }
+.fx-num { width: 20px; height: 20px; border-radius: 50%; background: var(--orange); color: #3b2a00; font-size: .75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.fx-num { flex: none; }
+.fx-rn { color: var(--orange-ink); font-size: .92rem; max-width: 9em; overflow-wrap: break-word; line-height: 1.2; }
+.fx-arr { color: var(--muted); font-size: .85rem; }
+.fx-opts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; max-width: 100%; }
+.fx-opts .fx-opt { max-width: 100%; overflow-wrap: anywhere; padding-top: 3px; padding-bottom: 3px; text-align: left; }   /* only a name longer than the row breaks */
+.fx-opts:empty { display: none; }
+.fx-ic { display: flex; flex: none; margin-left: auto; }
+.fx-ic .fx-opt.minor { width: 30px; padding: 0; border-color: transparent; color: var(--muted); font-size: 1rem; font-weight: 500; }
+.fx-ic .fx-opt.minor.fx-editbtn { color: var(--accent); }
+.fx-hint { margin: 2px 0 0; font-size: .76rem; color: var(--muted); line-height: 1.35; }
+.fx-item .fx-edit { flex: 1 1 100%; }
+.fx-opt { min-height: 36px; padding: 0 11px; border-radius: 17px; border: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--line)); background: transparent; color: var(--ink); font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.1; cursor: pointer; }
 .fx-opt.best { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
 .fx-opt.minor { font-size: .8rem; font-weight: 500; color: var(--muted); padding: 0 9px; border-color: color-mix(in srgb, var(--muted) 30%, var(--line)); }
 .fx-opt.fx-editbtn { color: var(--accent); border-style: dashed; }
@@ -996,7 +1006,6 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .fx-sugs { display: grid; gap: 5px; }
 .fx-sugs:empty { display: none; }
 .fx-sug { min-height: 40px; text-align: left; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
-#fxApply { min-height: 46px; width: 100%; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .fx-item.flash { animation: none; } }
 
 /* ======================================================================
@@ -1755,7 +1764,8 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 
 /* ---------- v2.91 (user 5 Dec feedback round, mockups 1-3) ---------- */
 /* 2: the "Fix N names" list: changed names stay as "✓ saved" rows */
-.fx-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line); font-size: 0.95rem; }
+.fx-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 2px 2px; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
+.fx-undo { flex: none; border: 0; background: none; color: var(--muted); font-size: 1.05rem; min-width: 40px; min-height: 40px; cursor: pointer; }
 .fx-done .fx-dt { min-width: 0; overflow-wrap: anywhere; }
 .fx-done s { color: var(--muted); }
 .fx-done small { color: var(--muted); font-size: 0.85rem; }
@@ -1778,3 +1788,27 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .caprow .linkbtn { min-height: 44px; font-weight: 600; }
 #checkBar.cap .ocrlang { display: none; }
 .capwait { margin: 10px 0 0; font-size: 0.9rem; }
+
+/* v2.92: frames on the photo (mockup A3: numbers link photo and list) */
+.rdphoto { margin: 4px 0 0; min-width: 0; }   /* a grid item: must not widen the card */
+.phstrip { display: flex; align-items: center; gap: 4px; padding: 0 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; font-size: .82rem; color: var(--muted); }
+.phstrip small { font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.phfill { flex: 1; }
+.phsel { min-height: 36px; padding: 0 2px; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 700; font-size: .88rem; width: auto; }
+.phbox { border: 1px solid var(--line); border-radius: 10px; overflow: hidden auto; max-height: 240px; background: var(--card); margin-bottom: 2px; }
+.phstrip + .phbox { border-top-left-radius: 0; border-top-right-radius: 0; }
+.phwrap { position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; background: #000; }
+.phwrap img { position: absolute; max-width: none; display: block; user-select: none; -webkit-user-drag: none; }
+.phf { position: absolute; border: 2px solid var(--green); border-radius: 3px; background: color-mix(in srgb, var(--green) 12%, transparent); padding: 0; margin: 0; box-sizing: border-box; pointer-events: none; }
+.phf.q { border-color: var(--orange); border-width: 3px; background: color-mix(in srgb, var(--orange) 22%, transparent); pointer-events: auto; cursor: pointer; min-height: 0; }
+.phf.q:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.phf.q[data-n]::after { content: attr(data-n); position: absolute; right: -8px; top: -8px; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); color: #3b2a00; font: 800 9px/14px var(--font); text-align: center; box-shadow: 0 0 0 1.5px #fff; }
+.phf.kept { border-color: var(--grey); border-style: dashed; background: transparent; }
+.phh { position: absolute; border-bottom: 3px solid var(--accent); border-radius: 2px; pointer-events: none; }
+.phcap { display: flex; align-items: center; gap: 5px; padding: 4px 8px; color: var(--muted); font-size: .74rem; border-top: 1px solid var(--line); }
+.phcap i { display: inline-block; width: 12px; height: 9px; border: 1px dashed var(--muted); border-radius: 2px; }
+/* the name tiles fold under "All 7 names" when the photo shows them; "Edit the whole list" is a link in the same line */
+.rd-foot { display: none; justify-content: space-between; gap: 8px; }
+.rd-foot .linkbtn { min-height: 40px; padding: 0; font-weight: 600; text-decoration: none; color: var(--accent); }
+.readB.hasph .rd-foot { display: flex; }
+.readB.hasph .rd-editall, .readB.hasph:not(.tilesopen) #readChips, .readB.hasph:not(.tilesopen) .rd-hint { display: none; }
