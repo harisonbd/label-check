@@ -13,9 +13,9 @@
       "note": "Food supplement, 90 capsules",
       "added": "2026-10-20",
       "off": {
-        "state": "missing",
-        "at": "2026-12-04",
-        "note": "not on Open Food Facts: needs photos to create it"
+        "state": "done",
+        "at": "2026-12-05",
+        "note": "created by harisonbd with list, per-serving nutrition, brand MLO and photos (5 Dec)"
       }
     },
     {
@@ -384,7 +384,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "de list, 230 g, nutrition as prepared (5 Dec); photos waiting for the user's pick"
+        "note": "de list, 230 g, nutrition as prepared (5 Dec); photos uploaded (5 Dec)"
       }
     },
     {
@@ -400,7 +400,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "de list, 200 g (5 Dec); photos waiting for the user's pick"
+        "note": "de list, 200 g (5 Dec); photos uploaded (5 Dec)"
       }
     },
     {
@@ -416,7 +416,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "de list (5 Dec); photos waiting for the user's pick"
+        "note": "de list (5 Dec); photos uploaded (5 Dec)"
       }
     },
     {
@@ -432,7 +432,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "created by harisonbd with de + fr lists, 350 g, nutrition (5 Dec); photos waiting for the user's pick"
+        "note": "created by harisonbd with de + fr lists, 350 g, nutrition (5 Dec); photos uploaded (5 Dec)"
       }
     },
     {
@@ -448,7 +448,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "fr + de lists, brand, 350 g (5 Dec); ingredients photo waiting for the user's pick"
+        "note": "fr + de lists, brand, 350 g (5 Dec); photos uploaded (5 Dec)"
       }
     },
     {
@@ -512,7 +512,7 @@
       "off": {
         "state": "done",
         "at": "2026-12-05",
-        "note": "de list from the current pack + 175 g (user OK, 5 Dec); OFF nutrition is still the older pack"
+        "note": "de list from the current pack + 175 g (user OK, 5 Dec); nutrition replaced with the current pack (user OK, 5 Dec); nutrition photo: the user takes a new one"
       }
     },
     {

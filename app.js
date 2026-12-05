@@ -287,7 +287,7 @@
     // v2.68: our list wins over a database copy (History showed the Spanish Coca-Cola list again); your own read wins over our list
     // v2.82 (user 3 Dec: "Cat's Claw wasn't fixed on the newest run?"): only a read you typed, marked as correct, fixed yourself or
     // that Claude checked wins; a plain photo read gives way to our list (there Claude checked the label)
-    const fixedByYou = q => q.readOk || q.claude || q.readEdited || (q.read && q.read.typed) || ['readFixed', 'readDropped', 'readAdded', 'readKept'].some(k => (q[k] || []).length);
+    const fixedByYou = q => q.readOk || q.claude || (q.readEdited || []).some(e => !e.by) || (q.read && q.read.typed) || ['readFixed', 'readDropped', 'readAdded', 'readKept'].some(k => (q[k] || []).length);
     const mine = p && (p.source === 'label' ? !o || fixedByYou(p) : p.readOk || p.claude);
     return applyName(o && !mine ? o : (p || o || null));
   }
@@ -1081,10 +1081,53 @@
     const j = await fetchJson(IMG_HOST[p.source] + '/images/products/' + imgPath(p.code) + '/' + im[pick].imgid + '.json', 12000);
     const res = j && Array.isArray(j.responses) ? j.responses[0] : null;
     const raw = String((res && res.fullTextAnnotation && res.fullTextAnnotation.text) || '');
-    const text = raw ? repairNames(cleanOcr(raw)) : '';
+    let text = raw ? repairNames(cleanOcr(raw)) : '';
     if (text.replace(/[^\p{L}]/gu, '').length < 4) return null;
-    return Object.assign({}, p, { source: 'label', ingredientsText: text, texts: [text], fetchedAt: Date.now(),
-      read: { photo: true, off: pick.slice(12), list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, readLeft: leftOut([{ read: raw }], text) });
+    const cross = await crossRead(text, listBlocks(raw));                // v2.94: the other languages on that photo check the list
+    if (cross && cross.fixes.length) text = cross.text;
+    const words = visionWords(res);                                      // v2.94: frames on the Open Food Facts photo
+    offRecs.set(p.code, Promise.resolve(words ? { list: [offImgUrl(p.source, p.code, im[pick].imgid) + '.jpg'], boxes: [words], off: true } : null));   // no boxes: not asked again
+    const q = Object.assign({}, p, { source: 'label', ingredientsText: text, texts: [text], fetchedAt: Date.now(),
+      read: Object.assign({ photo: true, off: pick.slice(12), offImg: String(im[pick].imgid), offSrc: p.source, list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, cross ? { cross: { langs: cross.langs, fixes: cross.fixes } } : {}),
+      readLeft: leftOut([{ read: raw }], text) });
+    crossMarks(q, cross ? cross.fixes : [], text);
+    return q;
+  }
+
+  // v2.94 (plan item 3): the Open Food Facts photo of the list with the same frames as your own photo. The word boxes come from the
+  // text Open Food Facts read (Google Cloud Vision: pages -> blocks -> paragraphs -> words, each with its corners in pixels).
+  // Kept in memory only (not in the photo store: those photos go to Claude as yours); after a restart they are loaded again.
+  const offRecs = new Map();
+  const offImgUrl = (src, code, imgid) => (IMG_HOST[src] || IMG_HOST.off) + '/images/products/' + imgPath(code) + '/' + imgid;
+  function visionWords(res) {
+    const pg = res && res.fullTextAnnotation && Array.isArray(res.fullTextAnnotation.pages) ? res.fullTextAnnotation.pages[0] : null;
+    if (!pg || !pg.width || !pg.height) return null;
+    const out = [];
+    for (const b of pg.blocks || []) for (const pa of b.paragraphs || []) for (const w of pa.words || []) {
+      const tx = (w.symbols || []).map(x => x.text || '').join(''), v = (w.boundingBox && w.boundingBox.vertices) || [];
+      if (!tx || v.length < 4 || out.length >= 1500) continue;
+      const xs = v.map(q => q.x || 0), ys = v.map(q => q.y || 0), x0 = Math.min(...xs), y0 = Math.min(...ys);
+      out.push([tx, r4(x0 / pg.width), r4(y0 / pg.height), r4((Math.max(...xs) - x0) / pg.width), r4((Math.max(...ys) - y0) / pg.height)]);
+    }
+    return out.length ? out : null;
+  }
+  function offPhotoRec(p) {
+    if (!p || !p.read || !p.read.off || !p.read.offImg || !isBarcode(p.code)) return Promise.resolve(null);
+    if (!offRecs.has(p.code)) {
+      const u = offImgUrl(p.read.offSrc, p.code, p.read.offImg);
+      offRecs.set(p.code, fetchJson(u + '.json', 12000).then(j => {
+        const words = visionWords(j && Array.isArray(j.responses) ? j.responses[0] : null);
+        return words ? { list: [u + '.jpg'], boxes: [words], off: true } : null;   // asked once per app start, also when it failed
+      }).catch(() => null));
+    }
+    return offRecs.get(p.code);
+  }
+  // the changes the other languages made: shown as changed, with Undo and "from the list in …" (your own fixes stay apart: e.by)
+  function crossMarks(p, fixes, main) {
+    const ed = (fixes || []).filter(f => !f.drop && main.includes(f.to)).map(f => ({ from: cleanSeg(f.from), to: f.to, by: f.lang }));
+    const dr = (fixes || []).filter(f => f.drop && !main.includes(f.from)).map(f => cleanSeg(f.from));
+    if (ed.length) p.readEdited = ed;
+    if (dr.length) p.readDropped = dr;
   }
 
   const isOwn = q => !!q && (q.source === 'label' || q.readOk || q.claude || q.front || q.capture || (q.accepted && q.accepted.length));
@@ -2799,7 +2842,7 @@
   function isKept(p, r) { return (p.readKept || []).includes(keptKey(r)); }
   function foodGuesses(r) {
     if (r.kind !== 'food' || !r.pos || r.additives.length || r.rules.length || r.allergens.length) return null;
-    if (LCDB.knownFood(r.text) || LCDB.knownFood(r.label)) return null;
+    if (LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text)) return null;   // v2.94: an additive named twice (Schinken + Speck)
     // v2.89: guessFood (OCR look-alikes, word by word, additive names; the guess keeps "(37 %)" and the label's letters)
     const g = LCDB.guessFood ? LCDB.guessFood(r.text, READ_GUESSES) : LCDB.closestFood(r.label, READ_GUESSES).map(x => (/^\p{Lu}/u.test(r.label) ? cap(x) : x));
     return g.length || r.garbled ? g : null;
@@ -2809,7 +2852,9 @@
       const fixed = (p.readFixed || []).find(f => f.to === r.text);
       if (r.kind === 'food') {
         const g = fixed || isKept(p, r) ? null : foodGuesses(r);
-        const st = fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) ? 'known' : 'none';
+        // v2.94 (Spar Carbonara: "Natriumascorbat" in the Schinken and again in the Speck part): the product counts an additive once, on
+        // its first row; the second row has none and showed orange ("not recognised"). It is known: hasAdditive checks the row itself.
+        const st = fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text) ? 'known' : 'none';
         return { r, state: st === 'none' && isKept(p, r) ? 'kept' : st, guesses: g || [], fixed };   // v2.89: "Keep as read" = checked by you
       }
       if (r.taught && r.taught.to) return { r, state: 'fixed' };
@@ -3102,13 +3147,16 @@
         }
         kids.push(el('div', { class: 'phbox' }, wrap, el('div', { class: 'phcap' }, el('i', { 'aria-hidden': 'true' }), t('ph.noneShort'))));
       }
+      if (p.read && p.read.cross && p.read.cross.langs.length) kids.push(el('p', { class: 'phcross', id: 'phCross' }, '✓ ' + t('ph.cross', { langs: p.read.cross.langs.map(langName).join(', ') })));   // v2.94
+      if (rec.off) kids.push(el('p', { class: 'phcross', id: 'phOff' }, t('ph.offPhoto')));   // v2.94: CC BY-SA credit of the photo
       box.replaceChildren(...kids);
       box.hidden = false;
       return true;
     };
     const show = () => { const c = box.closest('#readCard'); if (c) c.classList.add('hasph'); };
     if (photoRecNow.has(p.code)) { if (build(photoRecNow.get(p.code))) box.dataset.on = '1'; }   // known: no flicker after each tap
-    else getPhotoRec(p.code).then(rec => { if (box.isConnected && build(rec)) show(); }).catch(() => { /* no photo store */ });
+    else getPhotoRec(p.code).then(rec => rec || (p.read && p.read.off ? offPhotoRec(p) : null))   // v2.94: or the Open Food Facts photo
+      .then(rec => { if (box.isConnected && build(rec)) show(); }).catch(() => { /* no photo store */ });
     return box;
   }
   // v2.92: "Change": read the saved photos again in another language (or Auto)
@@ -3153,12 +3201,13 @@
     // "was → now" + Undo. "+ Add a name" at the end. No legend, no second list.
     const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text) || null : null;
     const phBox = p.source === 'label' && p.read && p.read.photo ? photoPanel(p, items) : null;   // v2.92: frames on the photo
+    rdOwner = { code: p.code, map: editOwners(p, items) };
     const chip = it => {
       const r = it.r, ch = rdChange(p, it), q = unkState(it);
       const label = it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : q || it.state === 'kept' ? cleanSeg(r.text) : (r.label || cleanSeg(r.text));
       const on = picked === it;
       const cls = 'chip' + (q ? ' q' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
-      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t('rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
+      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
         onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },
         label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null);
     };
@@ -3190,14 +3239,30 @@
   let readAddOpen = null;                                   // v2.93: the code whose "+ Add a name" box is open
   const rdLast = new Map();                                 // v2.93: code -> the text of the last name of the list (a new name goes after it)
   const readLeftOpen = new Set();                           // v2.93: codes whose "bits not taken" are open
+  // v2.94 (Carbonara: "Maltodextrin Zucker" split into 2 names; the later "Zucker" of the Speck part showed ✎ too): each change
+  // belongs to the names it made, in a row in list order, not to every name with the same text
+  let rdOwner = null;
+  function editOwners(p, items) {
+    const m = new Map(), nm = it => cleanSeg(it.r.text);
+    for (const e of p.readEdited || []) {
+      if (!e.to) continue;
+      const names = String(e.to).split(/\s*,\s*/).map(cleanSeg);
+      let hit = false;
+      for (let i = 0; i + names.length <= items.length && !hit; i++) {
+        if (names.every((x, j) => nm(items[i + j]) === x && !m.has(items[i + j]))) { names.forEach((_, j) => m.set(items[i + j], e)); hit = true; }
+      }
+      if (!hit) { const it = items.find(x => !m.has(x) && names.includes(nm(x))); if (it) m.set(it, e); }
+    }
+    return m;
+  }
   // v2.93: what you changed on this name: { from, to, undo }
   function rdChange(p, it) {
     const r = it.r, name = cleanSeg(r.text);
     if (it.state === 'fixed' && it.fixed) return { from: cleanSeg(it.fixed.from), to: cleanSeg(it.fixed.to), undo: () => readUnfix(p, it) };
     if (it.state === 'fixed' && r.taught) return { from: name, to: r.taught.to, undo: () => readUnfix(p, it) };
     if (it.state === 'kept') return { from: name, to: t('rd.keptAs'), undo: () => { p.readKept = (p.readKept || []).filter(k => k !== keptKey(r)); if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'keep' && d.from === name)); readChanged(p, t('fx.undone', { name })); } };
-    const e = (p.readEdited || []).find(x => String(x.to).split(/\s*,\s*/).map(cleanSeg).includes(name));
-    if (e) return { from: e.from, to: e.to, undo: () => {
+    const e = rdOwner && rdOwner.code === p.code ? rdOwner.map.get(it) : (p.readEdited || []).find(x => String(x.to).split(/\s*,\s*/).map(cleanSeg).includes(name));
+    if (e) return { from: e.from, to: e.to, by: e.by, undo: () => {
       const txt = p.ingredientsText || '', i = txt.indexOf(e.to);
       if (i >= 0) setText(p, txt.slice(0, i) + e.from + txt.slice(i + e.to.length));
       p.readEdited = p.readEdited.filter(x => x !== e);
@@ -3215,6 +3280,7 @@
     if (ch) {
       if (ch.added) read.replaceChildren(t('rd.addedBy') + ' ', el('b', { text: ch.to }));
       else read.append(' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
+      if (ch.by) read.append(' · ' + t('rd.byList', { lang: langName(ch.by) }));   // v2.94
       return el('div', { class: 'rx', id: 'rdX' }, read, el('div', { class: 'rx-row' },
         el('button', { type: 'button', class: 'fx-opt', id: 'rdUndo', text: '↶ ' + t('fx.undo'), onclick: () => { readPick = null; ch.undo(); } }),
         el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdClose', text: t('rd.close'), onclick: close })));
@@ -4802,8 +4868,16 @@
     }
     const confs = use.map(x => x.conf).concat(base && typeof base.conf === 'number' ? [base.conf] : []);
     const lw = use.find(x => x.fr && x.fr.head) || use[0];
+    // v2.94: the fixes from each photo, then all lists of all photos (also the photos of another language that oneListLang left out)
+    // check the joined list once more
+    const crossFix = use.flatMap(x => (x.cross ? x.cross.fixes : [])).filter(f => (f.drop ? !text.includes(f.from) : text.includes(f.to)));
+    const crossLangs = new Set(use.flatMap(x => (x.cross ? x.cross.langs : [])));
+    const hm = use.map(x => String(x.text).match(new RegExp(HEAD_RE.source, 'iu'))).find(Boolean), mainLang = hm ? headLang(hm[1]) : null;
+    const cx = mainLang ? await crossRead(text, got.flatMap(x => x.blocks || []), mainLang) : null;
+    if (cx) { if (cx.fixes.length) text = cx.text; crossFix.push(...cx.fixes); cx.langs.forEach(l => crossLangs.add(l)); }
     lastRead = { photo: true, list: use.some(x => x.list) || !!(base && base.list), single: use.length === 1 && !(base && base.text) && !!use[0].single, conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: files.length + (base && base.text ? 1 : 0),
       lang: lw && lw.fr ? lw.fr.lang : undefined, head: lw && lw.fr && lw.fr.head ? lw.fr.head : undefined };   // v2.92: the language and the word that told it
+    if (crossLangs.size) lastRead.cross = { langs: [...crossLangs], fixes: crossFix };
     clearParts();
     setPhotoMode(true);
     $('labelText').value = text;
@@ -5100,6 +5174,7 @@
       if (file !== ocrFile) { if (bmp.close) bmp.close(); return null; }
     }
     if (bmp.close) bmp.close();
+    findAll = { file, text: pieces.map(p => p.text).join('\n') };   // v2.94: all text of the photo (the lists in the other languages too)
     nameHint = nameFromPieces(pieces, list || []);
     lastFind = { W, H, list: (list || []).map(p => ({ box: p.box, text: p.text.slice(0, 60) + ' … ' + p.text.slice(-25) })) };   // for tests
     if (!list) { ocrStatus(t('ocr.notFound'), ''); return null; }
@@ -5499,22 +5574,29 @@
   // "(96,4%)\nOLIO EXTRA…" (a bracket closes the line), "gekocht 43% Wasser" (a known name after "43%"). Not inside brackets,
   // not before "and / or" words.
   const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+съдържа|съдържа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere)/iu;
+  // v2.94 (Spar Carbonara "19 % Teigwaren (Hartweizengriess)\n10 % Schlagobers"): a list that puts the percent BEFORE the name
+  const pctFirst = s => (s.match(/(?:^|[,;:(]\s*)\d{1,3}(?:[.,]\d+)?\s?%\s+\p{L}/gu) || []).length > (s.match(/\p{L}\)?\s\d{1,3}(?:[.,]\d+)?\s?%\s*[,;)]/gu) || []).length;
   function lineCommas(s) {
     const gap = /[ \t]*\n[ \t]*|(?<=\d\s?%)[ \t]+(?=\p{Lu})/gu;
-    let out = '', last = 0;
+    let out = '', last = 0, first = null;
     for (const m of s.matchAll(gap)) {
       const before = s.slice(0, m.index), after = s.slice(m.index + m[0].length);
-      let comma = false;
+      let comma = false, lead = -1;
       if ((before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length && /\p{L}/u.test(after[0] || '') && !HYPH_CONJ.test(after)) {
         const prev = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf(':'), before.lastIndexOf('(')) + 1).trim();
         const next = (after.match(/^[^,;:()\n]*/) || [''])[0].trim();
         if (/\)$/.test(before.trimEnd())) comma = /\n/.test(m[0]);
-        else if (/%$/.test(before.trimEnd())) comma = /\p{L}/u.test(prev.replace(/\d[\d.,\s]*%$/, '')) && nameKnown(next);   // "gekocht 43%", not "Wasser, 5%"
-        else comma = prev.replace(/[^\p{L}]/gu, '').length >= 3 && next.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(prev) && nameKnown(next) && !LCDB.knownFood(prev + ' ' + next);
+        else if (/%$/.test(before.trimEnd())) {
+          comma = /\p{L}/u.test(prev.replace(/\d[\d.,\s]*%$/, '')) && nameKnown(next);   // "gekocht 43%", not "Wasser, 5%"
+          // after a bracket in a percent-first list the percent belongs to the next name: the comma goes before it
+          const num = before.match(/\d{1,3}(?:[.,]\d+)?\s?%\s*$/);
+          if (comma && num && /[)\]]\s*$/.test(before.slice(0, num.index)) && (first === null ? (first = pctFirst(s)) : first)) lead = num.index;
+        } else comma = prev.replace(/[^\p{L}]/gu, '').length >= 3 && next.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(prev) && nameKnown(next) && !LCDB.knownFood(prev + ' ' + next);
       }
       // v2.80 (HOLIE'S: "… Extrakte\nKann Gerste, … enthalten"): a "may contain" line is its own sentence
       const dot = /\n/.test(m[0]) && TRACE_START.test(after) && !/[.,;:]$/.test(before.trimEnd());
-      if (comma || dot) { out += before.slice(last) + (dot ? '. ' : ', '); last = m.index + m[0].length; }
+      if (lead >= last) { out += before.slice(last, lead).trimEnd() + ', ' + before.slice(lead).trim() + ' '; last = m.index + m[0].length; }
+      else if (comma || dot) { out += before.slice(last) + (dot ? '. ' : ', '); last = m.index + m[0].length; }
     }
     return last ? out + s.slice(last) : s;
   }
@@ -5577,7 +5659,8 @@
       return c ? c.toUpperCase() : w;
     });
   }
-  function cleanOcr(text) {
+  // v2.94: the reader text as one line (joined words, commas, marks), before the list is cut out
+  function ocrFlat(text) {
     let s = lineCommas(capJoin(tableZip(joinHyphens(String(text || '').replace(/[­]/g, '')))));
     // v2.79 (egg spread "SENF-\nKORN"): a word of big letters cut at the line end is joined too
     s = s.replace(/(\p{Lu}{2})[-‐‑–][ \t]*\n[ \t]*(?=\p{Lu}{2})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
@@ -5598,6 +5681,10 @@
     // a German "may contain" list is a comma (before a known name), so the whole sentence stays "traces"
     s = s.replace(/(?<!\p{L})(kann\s)([^;]{0,300}?)(?=(?<!\p{L})enthalten(?!\p{L}))/giu, (m, a, b) => ((b.match(/,/g) || []).length < 2 ? m
       : a + b.replace(/\.\s*,/g, ',').replace(/\.(?=\s+(\p{Lu}[\p{L}-]+))/gu, (d, w) => (nameKnown(w) ? ',' : d))));
+    return s;
+  }
+  function cleanOcr(text) {
+    let s = ocrFlat(text);
     let heads = [...s.matchAll(HEAD_RE)];
     if (!heads.length) return countryBlock(s) || s;
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
@@ -5622,6 +5709,157 @@
     }
     s = finishList(s).replace(/\)\s+\d{1,2}[.,]?$/, ')');   // v2.76 (Sprite: "(Natriumcitrate) 4.")
     return joined ? s.slice(s.match(HEAD_RE)[0].length).trim() : s;
+  }
+
+  // ---------- v2.94 (user 5 Dec: "languages check each other"): many labels print the list in several languages ("Zutaten: … /
+  // Ingredienti: … / Sastojci: …"). The app still shows ONE list (the same choice as before: English, then Bulgarian, else the
+  // first one), but the other lists now check it: data/names-links.txt has the same ingredient in 15 label languages (Open Food
+  // Facts taxonomies). A name the app does not know gets the guess that one of the other lists has ("Nitritpökelsaz" ->
+  // "Nitritpökelsalz", because the Slovenian list says "razsol"/"nitritna sol"), and two names without a comma between them are
+  // split when the other list has both ("Maltodextrin Zucker" -> "Maltodextrin, Zucker"). Each change shows as changed, with Undo.
+  const LINK_LANGS = ['en', 'de', 'bg', 'fr', 'it', 'es', 'hr', 'cs', 'sk', 'sl', 'hu', 'ro', 'pl', 'sr', 'mk'];
+  function langName(code) { try { return new Intl.DisplayNames([LANG], { type: 'language' }).of(code) || code; } catch (e) { return String(code).toUpperCase(); } }
+  let LINKS = null, linksTask = null, findAll = null;
+  function linksLoad() {
+    if (!linksTask) linksTask = fetch('data/names-links.txt').then(r => (r.ok ? r.text() : '')).then(txt => {
+      const groups = [], byName = new Map();
+      for (const line of txt.split('\n')) {
+        if (!line || line[0] === '#') continue;
+        const g = line.split('|').map(f => (f ? f.split(';') : []));
+        g.forEach((names, l) => names.forEach(n => { if (!byName.has(n)) byName.set(n, []); byName.get(n).push([groups.length, l]); }));
+        groups.push(g);
+      }
+      LINKS = groups.length ? { groups, byName } : null;
+      if (!LINKS) linksTask = null;                            // offline and not on the phone yet: try again next time
+      return LINKS;
+    }).catch(() => { linksTask = null; return null; });
+    return linksTask;
+  }
+  // a row of the list -> the plain name ("19 % Teigwaren (Hartweizengriess)" -> "teigwaren", "Emulgator: Lecithine" -> "lecithine")
+  function crossKey(row) {
+    return LCDB.norm(LCDB.unHead(String(row)).replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\d+(?:[.,]\d+)?\s*(?:%|g|mg|kg|ml)(?!\p{L})/gu, ' ').replace(/^[^:：(]{2,40}[:：]\s*/, '').replace(/[*¹²³†‡]/g, ' '))
+      .replace(/^(?:\d+\s+)+|(?:\s+\d+)+$/g, '').trim();
+  }
+  function crossIds(row) {
+    if (!LINKS) return [];
+    const k = crossKey(row);
+    return (k && LINKS.byName.get(k)) || [];
+  }
+  // the lists of a read text, one per language: [{ lang, text }] (the heading is taken off)
+  function listBlocks(text) {
+    const s = ocrFlat(text), heads = [...s.matchAll(HEAD_RE)], out = [];
+    let cur = null;
+    for (const h of heads) {
+      const lang = headLang(h[1]);
+      if (cur && (lang === cur.lang || s.slice(cur.at + cur.len, h.index).replace(/[^\p{L}]/gu, '').length < 15)) continue;
+      if (cur) cur.end = h.index;
+      cur = { lang, at: h.index, len: h[0].length }; out.push(cur);
+    }
+    return out.map(b => {
+      const part = finishList(s.slice(b.at, b.end).trim());
+      return { lang: b.lang, text: part.replace(new RegExp('^' + HEAD_RE.source, 'iu'), '').trim() };
+    }).filter(b => b.lang && b.text.replace(/[^\p{L}]/gu, '').length >= 8);
+  }
+  // blocks of several languages? check the list with them (the links file comes when it is first needed: about 280 kB)
+  async function crossRead(text, blocks, mainLang) {
+    if (!blocks || new Set(blocks.map(b => b.lang)).size < 2 || !(await linksLoad())) return null;
+    try { return crossCheck(text, blocks, mainLang); } catch (e) { return null; }
+  }
+  // the one ingredient whose name in that language is closest to a misread name ("maltodekstri" -> maltodextrin); -1 when none or two
+  const byLangLen = new Map();
+  function nearInLang(k, l) {
+    if (l < 0 || !k || k.replace(/[\s\d]/g, '').length < 4 || /\d/.test(k)) return -1;
+    if (!byLangLen.has(l)) {
+      const m = new Map();
+      LINKS.groups.forEach((g, i) => (g[l] || []).forEach(n => { if (!m.has(n.length)) m.set(n.length, []); m.get(n.length).push([n, i]); }));
+      byLangLen.set(l, m);
+    }
+    const m = byLangLen.get(l), max = k.length <= 5 ? 1 : Math.max(1.5, k.length * 0.25);
+    let best = null, tie = false;
+    for (let len = k.length - Math.ceil(max); len <= k.length + Math.ceil(max); len++) for (const [n, g] of m.get(len) || []) {
+      const d = LCDB.ocrDist(k, n, max);
+      if (d > max) continue;
+      if (!best || d < best.d) { best = { d, g }; tie = false; } else if (d === best.d && g !== best.g) tie = true;
+    }
+    return best && !tie ? best.g : -1;
+  }
+  function crossCheck(text, blocks, mainLang) {
+    if (!LINKS || !blocks || blocks.length < 2) return null;
+    const hm = String(text).match(new RegExp(HEAD_RE.source, 'iu'));
+    const main = mainLang || (hm ? headLang(hm[1]) : (blocks.find(b => String(text).includes(b.text.slice(0, 30))) || {}).lang);
+    const li = LINK_LANGS.indexOf(main);
+    const others = blocks.filter(b => b.lang !== main);
+    if (li < 0 || !others.length) return null;
+    const other = new Map();                                   // group -> the language of the list that has it
+    // the other lists only give names: every piece between commas, brackets and colons (their brackets are often misread)
+    for (const b of others) for (const row of b.text.split(/[,;()[\]{}:.•·]+/).map(x => x.trim()).filter(x => /\p{L}{3}/u.test(x))) {
+      let ids = crossIds(row).map(([g]) => g);
+      if (!ids.length) { const g = nearInLang(crossKey(row), LINK_LANGS.indexOf(b.lang)); if (g >= 0) ids = [g]; }   // that list is misread too ("ladkor")
+      for (const g of ids) if (!other.has(g)) other.set(g, b.lang);
+    }
+    const rows = LCDB.labelSegments(text).segs.filter(x => !LCDB.isHead(x));
+    const used = new Set(), unknown = [];
+    let sure = 0;
+    for (const row of rows) {
+      const hit = crossIds(row).find(([g]) => other.has(g));
+      if (hit) { sure++; used.add(hit[0]); continue; }
+      if (!nameKnown(row) && !TRACE_LINE.test(row)) unknown.push(row);
+    }
+    const inMain = (g, n) => (LINKS.groups[g][li] || []).includes(n);
+    const fixes = [];
+    const mainHas = new Set();                                // groups the main list itself names
+    for (const row of rows) for (const [g, l] of crossIds(row)) if (l === li) mainHas.add(g);
+    for (const row of unknown) {
+      let to = null, g0 = -1, drop = null;
+      if (nameKnown(crossKey(row))) continue;                  // a known name with noise around it ("Magerkakao* (1,7%]"): not a misread
+      // 1 a guess the app makes anyway, when another list has that ingredient (and the guess is a main-language name of it)
+      for (const gs of LCDB.guessFood(row, 6)) {
+        const k = crossKey(gs), hit = (LINKS.byName.get(k) || []).find(([g, l]) => l === li && other.has(g));
+        if (hit) { to = gs; g0 = hit[0]; break; }
+      }
+      // 2 two names with the comma lost: both known, both in another list
+      if (!to) {
+        const w = LCDB.unHead(row).split(' ');
+        for (let i = 1; i < w.length && !to; i++) {
+          const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
+          if (!nameKnown(a) || !nameKnown(b) || /^[\d\s%.,]*$/.test(a) || /^[\d\s%.,]*$/.test(b)) continue;
+          const ga = crossIds(a).find(([g]) => other.has(g)), gb = crossIds(b).find(([g]) => other.has(g) && (!ga || g !== ga[0]));
+          if (ga || gb) { to = a.replace(/[\s,;]+$/, '') + ', ' + b; g0 = (ga || gb)[0]; }   // both known, one of them in another list
+        }
+      }
+      // 3 the closest main-language name of an ingredient that only the other list has
+      if (!to) {
+        const k = crossKey(row), max = Math.max(2, k.length * 0.3);   // few candidates (only what the other list has): a wider limit
+        let best = null;
+        if (k.replace(/[\s\d]/g, '').length >= 4) for (const g of other.keys()) {
+          for (const n of LINKS.groups[g][li] || []) { const d = LCDB.ocrDist(k, n, max); if (d <= max && (!best || d < best.d)) best = { d, n, g }; }
+        }
+        if (best && inMain(best.g, best.n)) { to = LCDB.rebuildGuess(LCDB.unHead(row), k, best.n); g0 = best.g; }
+      }
+      // 4 a piece of another language's list that the reader put into this list ("šecéer" in the German list): it goes, but only
+      // when the main list names that ingredient itself (nothing is lost: "Zucker" is there)
+      if (!to) {
+        const k = crossKey(row), max = k.length <= 5 ? 1 : Math.max(1.5, k.length * 0.22);
+        for (const b of others) {
+          const bl = LINK_LANGS.indexOf(b.lang);
+          for (const g of mainHas) {
+            const n = (LINKS.groups[g][bl] || []).find(x => !(LINKS.groups[g][li] || []).includes(x) && LCDB.ocrDist(k, x, max) <= max);
+            if (n) { drop = { g, lang: b.lang, as: (LINKS.groups[g][li] || [])[0] }; break; }
+          }
+          if (drop) break;
+        }
+      }
+      if (drop) fixes.push({ from: row, to: '', lang: drop.lang, drop: true });
+      else if (to && to !== row) { fixes.push({ from: row, to, lang: other.get(g0) }); used.add(g0); }
+    }
+    let out = String(text);
+    for (const f of fixes) {
+      const i = out.indexOf(f.from);
+      if (i < 0) { f.lost = true; continue; }
+      if (f.drop) { const a = out.slice(0, i).replace(/[\s,;]+$/, ''), z = out.slice(i + f.from.length).replace(/^[\s,;]+/, ''); out = a + (a && z && !/^[.)\]]/.test(z) ? ', ' : '') + z; }
+      else out = out.slice(0, i) + f.to + out.slice(i + f.from.length);
+    }
+    return { text: out, fixes: fixes.filter(f => !f.lost), sure, rows: rows.length, main, langs: [...new Set(others.map(b => b.lang))] };
   }
 
   async function onOcrRead() {
@@ -5675,16 +5913,24 @@
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
       const fromList = listFromPieces(tsvPieces(r.tsv));
       let text = repairNames(cleanOcr(fromList || r.text));
+      // v2.94: the lists in the other languages check this list. The box (Auto) often holds only one list: the other lists come
+      // from the finder's read of the whole photo
+      let blocks = listBlocks(r.text);
+      if (findAll && findAll.file === ocrFile) { const have = new Set(blocks.map(b => b.lang)); blocks = blocks.concat(listBlocks(findAll.text).filter(b => !have.has(b.lang))); }
+      const cross = await crossRead(text, blocks);
+      if (navigator.webdriver) window.LC_CROSS = { blocks, text, cross };   // for tests
+      if (cross && cross.fixes.length) text = cross.text;
       // The list was found when the read text has its heading (in the read box, or as "Zutaten:" in the text)
       const headed = !!fromList || new RegExp(HEAD_RE.source, 'iu').test(r.text);
       const single = !headed && !!countryBlock(String(r.text || '').replace(/\s*\n\s*/g, ' '));   // v2.76: one-ingredient pack
       lastRead = { photo: true, list: headed || single, single, conf: Math.round(r.conf) };
       const head = (String(r.text || '').match(/[\p{L}]+(?=\s*[:：])/gu) || []).find(w => isListHead(w)) || '';
       lastRead.lang = used; if (head) lastRead.head = head.slice(0, 30);   // v2.92: "Deutsch · found “Zutaten”"
+      if (cross) lastRead.cross = { langs: cross.langs, fixes: cross.fixes };
       const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
       const words = boxWords(r.tsv);                                    // v2.92: where each word is on the photo
       if (collect) {                                                    // v2.17: one of several photos: keep the text, check later
-        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx });
+        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross });
         return;
       }
       if (!prevPart || !rep) rep = { frames: [], photos: [], boxes: [] };          // v2.21: the report keeps every photo of this product
@@ -5786,6 +6032,8 @@
       fetchedAt: Date.now(),
       url: ''
     };
+    // v2.94: the changes the other languages of the label made: shown as changed (with Undo and "from the list in …")
+    crossMarks(p, ocrFile && lastRead && lastRead.cross ? lastRead.cross.fixes : [], main);
     saveProduct(p);
     if (ocrFile && rep && rep.photos && rep.photos.length) savePhotos(code, rep.photos, rep.boxes);   // v2.40: for the "To check" file (v2.92: + word boxes)
     if (quiet) {   // v2.85: read while you were away: History gets it, the start row says the answer, a short vibration
@@ -7783,7 +8031,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();

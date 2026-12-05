@@ -1808,3 +1808,5 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .edgerow { display: flex; gap: 8px; }
 .edgerow .btn { flex: 1; min-height: 46px; }
 .edgebtns .linkbtn { justify-self: start; min-height: 40px; padding: 0; font-weight: 600; text-decoration: none; color: var(--accent); }
+/* v2.94: the other languages on the label checked the list */
+.phcross { margin: 6px 2px 0; font-size: .8rem; color: var(--muted); }

@@ -7,6 +7,7 @@
 # v2.82: Cat's Claw (NOW supplement, user 3 Dec): the herb's names in EN / DE / BG / Latin.
 # v2.83: names missing in products Claude checked (Magenfreund, Ritter Sport, Vitale tomatoes).
 # v2.84: currants (Hofer Saft "Johannisbeermark, rot", 4 Dec).
+# v2.94: names from the 5 Dec batch and the multi-language label test (Schlagobers, Magerkakao, Sojaflocken, Serrano Chili, Parboiled Langkornreis, Heidelbeerstücke …).
 aardappelzetmeel
 abricots
 acerolakirschmark
@@ -276,6 +277,8 @@ hefeflocken
 heidelbeerpuree
 heidelbeersaft
 heidelbeersaftkonzentrat
+heidelbeerstucke
+heidelbeerstucke gefriergetrocknet
 herbs
 himbeeren gefriergetrocknet
 himbeermark
@@ -422,6 +425,7 @@ loslicher bohnenkaffee
 lysin
 lysine
 magere cacaopoeder
+magerkakao
 magnesium
 mais starke
 maisgranulat
@@ -495,6 +499,7 @@ paprikagranulat
 paprikamark
 paprikapulver
 paprikawurfel
+parboiled langkornreis
 passionsfruchtsaft aus passionsfruchtsaftkonzentrat
 pea fibre
 peppers
@@ -577,6 +582,7 @@ sanddornmark
 sauerkirschmark
 sauerkirschsaftkonzentrat
 schafgarbe
+schlagobers
 schlusselblume
 schwarze johannisbeeren
 schwarzer johannisbeersaft
@@ -591,10 +597,12 @@ schweineschinken
 seker
 sel comestible iode
 selenium
+serrano chili
 sladká kukurica
 sladká kukuřice
 smoke flavor
 socker
+sojaflocken
 sokeri
 sommertruffel
 sonnengetrocknete tomaten
@@ -723,6 +731,7 @@ vitamine k
 vitamine k1
 vitamine k2
 vitlok
+vollkorn dinkelflocken
 wasabipulver
 weinbeeren
 weinbeeren getrocknet

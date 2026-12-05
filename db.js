@@ -353,7 +353,8 @@
   // v2.35: common food words shorter than 4 letters (the names file has none): salt, honey, yeast, onion, soy, oil, tea, egg …
   const SHORT_FOOD = ['сол', 'мед', 'мая', 'лук', 'соя', 'чай', 'öl', 'ei', 'tee', 'oil', 'tea', 'egg', 'soy', 'rye', 'apă', 'ouă', 'unt', 'ou', 'soľ', 'med', 'čaj', 'sůl', 'sol', 'só',
     'eau', 'sel', 'sal', 'ail', 'riz',   // v2.66: water, salt, garlic, rice (French, Spanish)
-    'rum', 'ром'];   // v2.83 (Ritter Sport Rum Trauben Nuss)
+    'rum', 'ром',   // v2.83 (Ritter Sport Rum Trauben Nuss)
+    'lab'];   // v2.94 (Spar Carbonara "Hartkäse (Milch, Salz, Lab, …)": rennet in German)
   let SHORT_FOOD_N = new Set();
 
   // ---------- label splitting
@@ -1429,7 +1430,7 @@
 
   const api = { load, norm, splitIngredients, labelSegments, isHead, unHead, headCount, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
-    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside,
+    checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside, ocrDist, rebuildGuess,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only
     findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;

@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.93' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.94' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1103,7 +1103,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v112')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v113')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1683,16 +1683,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v112'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v113'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v112' not in keys: break
+        if 'label-check-v113' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v112' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v113' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4667,6 +4667,76 @@ with sync_playwright() as p:
     pg.click('#edgeAll'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     ok(pg.is_hidden('#edgeTop'), 'v2.93: "Auto for all · read now" reads at once')
     ctx.close(); bc93.close()
+
+    # ---- v2.94 (user 5 Dec: "languages check each other"; picked "ok go" after the before/after on 15 real photos) ----
+    print('v2.94: the other languages on the label check the list; frames on the Open Food Facts photo')
+    ctx, pg = new_page(b, base, 'de-AT')
+    ok(pg.evaluate("LC.linksLoad().then(x => !!(x && x.groups.length > 4000))"), 'v2.94: data/names-links.txt loads (the same ingredient in 15 label languages)')
+    T94 = 'Zutaten: Wasser, Maltodextrin Zucker, Pffer, Gewürze. Ingredienti: acqua, maltodestrina, zucchero, pepe, spezie. Sestavine: voda, maltodekstrin, sladkor, poper, začimbe.'
+    ok(pg.evaluate("t => LC.listBlocks(t).map(b => b.lang).join(' ')", T94) == 'de it sl', 'v2.94: one block per language (de it sl)')
+    c = pg.evaluate("t => LC.crossCheck('Zutaten: Wasser, Maltodextrin Zucker, Pffer, Gewürze.', LC.listBlocks(t))", T94)
+    ok(c and 'Maltodextrin, Zucker' in c['text'] and 'Pfeffer,' in c['text'] and c['main'] == 'de' and sorted(c['langs']) == ['it', 'sl'] and len(c['fixes']) == 2 and all(f['lang'] in ('it', 'sl') for f in c['fixes']),
+       'v2.94: "Maltodextrin Zucker" -> 2 names, "Pffer" -> "Pfeffer", because the Italian / Slovenian lists have them (%s)' % repr(c and (c['text'], c['fixes'])))
+    c = pg.evaluate("t => LC.crossCheck(t, LC.listBlocks(t))", 'Zutaten: Wasser, Zucker, šecéer, Salz, Pfeffer, Gewürze. Sastojci: voda, šećer, sol, papar, začini.')
+    ok(c and 'šecéer' not in c['text'] and 'Zucker' in c['text'] and any(f.get('drop') and f['lang'] == 'hr' for f in c['fixes']),
+       'v2.94: a piece of the Croatian list in the German list goes ("šecéer"), only because "Zucker" is there (%s)' % (c and c['text']))
+    c = pg.evaluate("t => LC.crossCheck(t, LC.listBlocks(t))", 'Zutaten: Wasser, Zucker, Salz, Pfeffer, Gewürze. Sastojci: voda, šećer, sol, papar, začini.')
+    ok(c and c['fixes'] == [] and c['text'].startswith('Zutaten: Wasser, Zucker, Salz'), 'v2.94: a list with only known names stays exactly as read')
+    ok(pg.evaluate("t => LC.crossCheck(t, LC.listBlocks(t))", 'Zutaten: Wasser, Maltodextrin Zucker, Pffer.') is None, 'v2.94: one language on the label: no check (nothing changes)')
+    ok(pg.evaluate("LC.ocrFlat('Zutaten: Wasser, 19 % Teigwaren (Hartweizengriess)\\n10 % Schlagobers, 4 % Schinken')") == 'Zutaten: Wasser, 19 % Teigwaren (Hartweizengriess), 10 % Schlagobers, 4 % Schinken'
+       and pg.evaluate("LC.ocrFlat('Zutaten: Eier gekocht 43% Wasser, Salz')") == 'Zutaten: Eier gekocht 43%, Wasser, Salz',
+       'v2.94 (Carbonara): in a percent-first list the percent after a bracket goes with the next name ("…), 10 % Schlagobers"); "gekocht 43%, Wasser" stays')
+    ok(pg.evaluate("['Schlagobers', 'Magerkakao', 'Sojaflocken', 'Serrano Chili', 'Parboiled Langkornreis', 'Heidelbeerstücke', 'Lab'].every(n => LC.nameKnown(n))"), 'v2.94: new names known (Schlagobers, Magerkakao, Sojaflocken, Serrano Chili, Parboiled Langkornreis, Heidelbeerstücke, Lab)')
+    # an additive named twice (Schinken + Speck): the 2nd row is not orange
+    read_label(pg, 'Zutaten: Schinken (Schweinefleisch, Antioxidationsmittel: Natriumascorbat, Stabilisatoren: Di- und Triphosphate), Speck (Schweinefleisch, Antioxidationsmittel: Natriumascorbat, Stabilisatoren: Di- und Triphosphate), Salz.', 'food')
+    read_open(pg)
+    ok(pg.locator('#readChips .chip.q').count() == 0, 'v2.94 (Carbonara): an additive named twice is known both times, no orange 2nd row (%s)' % pg.evaluate("[...document.querySelectorAll('#readChips .chip.q')].map(c => c.textContent)"))
+    # changes made by the other languages: ✎ only on the names they made, "from the list in Slovenian", Undo
+    pg.evaluate("""() => { const t = 'Zutaten: Wasser, Maltodextrin, Zucker, Salz, Speck (Schweinefleisch, Zucker, Salz).';
+      const p = { code: 'label-94', kind: 'food', source: 'label', name: 'Test 94', ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [], fetchedAt: Date.now(),
+        read: { photo: true, cross: { langs: ['sl', 'hr'], fixes: [{ from: 'Maltodextrin Zucker', to: 'Maltodextrin, Zucker', lang: 'sl' }] } },
+        readEdited: [{ from: 'Maltodextrin Zucker', to: 'Maltodextrin, Zucker', by: 'sl' }] };
+      LC.saveProduct(p); LC.showProduct(p); }""")
+    read_open(pg)
+    chg = pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent.trim())")
+    ok(len(chg) == 2 and chg[0].startswith('Maltodextrin') and chg[1].startswith('Zucker'), 'v2.94: ✎ on the 2 names the change made, not on the later "Zucker" of the Speck part (%s)' % chg)
+    pg.locator('#readChips .chip.chg').first.click(); pg.wait_for_timeout(200)
+    x = pg.inner_text('#rdX')
+    ok('Maltodextrin Zucker' in x and 'aus der Liste auf Slowenisch' in x and pg.is_visible('#rdUndo') and 'anderen Sprache' in pg.get_attribute('#readChips .chip.chg >> nth=0', 'aria-label'),
+       'v2.94: a tap shows "Gelesen: Maltodextrin Zucker → jetzt: … · aus der Liste auf Slowenisch" + Undo (%s)' % x.replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(300)
+    ok('Maltodextrin Zucker' in pg.evaluate("LC.state.current.p.ingredientsText"), 'v2.94: Undo puts the name back as read')
+    # a change by the other languages is not "fixed by you": our list still wins (Spar Carbonara is in data/products.json)
+    pg.wait_for_function("() => { const q = LC.productBy('9100000714523'); return !!q && q.source !== 'label'; }", timeout=10000)
+    pg.evaluate("""() => { const t = 'Zutaten: Wasser, Maltodextrin, Zucker.'; LC.saveProduct({ code: '9100000714523', kind: 'food', source: 'label', ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [], fetchedAt: Date.now(),
+      read: { photo: true }, readEdited: [{ from: 'Maltodextrin Zucker', to: 'Maltodextrin, Zucker', by: 'sl' }] }); }""")
+    auto_own = pg.evaluate("LC.productBy('9100000714523').source")
+    pg.evaluate("() => { const q = LC.state.products['9100000714523']; q.readEdited = q.readEdited.concat({ from: 'Wasser', to: 'Wasser' }); LC.saveProduct(q); }")
+    ok(auto_own != 'label' and pg.evaluate("LC.productBy('9100000714523').source") == 'label', 'v2.94: only the app changed the read: our list wins; a change by you: your read wins (%s)' % auto_own)
+    ctx.close()
+    # frames on the Open Food Facts photo (a product with a photo of its list but no typed list: "OFF text first")
+    shot94 = os.path.join(SHOTS, 'v294-off-list.jpg')
+    from PIL import Image as _I94, ImageDraw as _D94
+    im94 = _I94.new('RGB', (1000, 600), (250, 248, 240)); _D94.Draw(im94).text((20, 20), 'Zutaten: Kartoffelflocken, Salz, Kurkuma.', fill=(20, 20, 20)); im94.save(shot94, quality=85)
+    words94 = [('Zutaten', 20, 100, 160, 140), (':', 160, 100, 168, 140), ('Kartoffelflocken', 180, 100, 460, 140), (',', 460, 100, 468, 140), ('Salz', 480, 100, 560, 140), (',', 560, 100, 568, 140), ('Kurkuma', 580, 100, 720, 140), ('.', 720, 100, 728, 140)]
+    vis94 = {'responses': [{'fullTextAnnotation': {'text': 'Zutaten: Kartoffelflocken, Salz, Kurkuma. Ingredienti: fiocchi di patate, sale, curcuma.',
+        'pages': [{'width': 1000, 'height': 600, 'blocks': [{'paragraphs': [{'words': [{'symbols': [{'text': w}], 'boundingBox': {'vertices': [{'x': x0, 'y': y0}, {'x': x1, 'y': y0}, {'x': x1, 'y': y1}, {'x': x0, 'y': y1}]}} for w, x0, y0, x1, y1 in words94]}]}]}]}}]}
+    ALT_PRODUCTS['9009999000017'] = {'code': '9009999000017', 'product_name': 'Testpüree', 'brands': 'Test', 'lang': 'de', 'ingredients_text': '', 'categories_tags': [],
+        'images': {'front_de': {'imgid': '1'}, 'ingredients_de': {'imgid': '2'}}}
+    def img94(route):
+        u = route.request.url
+        if u.endswith('/2.json'): route.fulfill(status=200, content_type='application/json', body=json.dumps(vis94), headers={'Access-Control-Allow-Origin': '*'})
+        elif u.endswith('/2.jpg'): route.fulfill(status=200, content_type='image/jpeg', body=open(shot94, 'rb').read(), headers={'Access-Control-Allow-Origin': '*'})
+        else: route.fulfill(status=404, body='')
+    ctx, pg = new_page(b, base, 'de-AT')
+    ctx.route('https://images.openfoodfacts.org/**', img94)
+    type_code(pg, '9009999000017')
+    read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden]) .phf', timeout=10000)
+    ok(pg.locator('#rdPhoto .phf').count() == 3 and 'Open-Food-Facts' in pg.inner_text('#phOff') and 'Italienisch' in pg.inner_text('#phCross'),
+       'v2.94: the Open Food Facts photo shows with a frame on each of the 3 names, the CC BY-SA credit and "Geprüft mit der Liste auf Italienisch" (%s / %s)' % (pg.locator('#rdPhoto .phf').count(), pg.inner_text('#rdPhoto').replace('\n', ' | ')[:160]))
+    ok(pg.get_attribute('#rdPhoto img', 'src').endswith('/2.jpg'), 'v2.94: the photo comes from images.openfoodfacts.org (not stored on the phone)')
+    ctx.close()
+    del ALT_PRODUCTS['9009999000017']
     b.close()
 srv.shutdown()
 
