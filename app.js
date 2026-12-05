@@ -6797,7 +6797,8 @@
     // v2.85 (user 4 Dec: "but why doesnt it show that I sent them?" - 4 sent, the row said "1 sent"): sent = label photos AND scans
     // that wait for Claude's answer; the start row stays while they wait (v2.47 hid it after "Send")
     const sent = all.length - wait + sentScans().length, ns = newScans().length + changedLists().length;   // v2.80/v2.83
-    const waitLine = n => t('chk.newSent', { n, m: sent }) + (n ? '' : ' · ' + t(ghCfg() ? 'chk.waitClaude' : 'chk.importHere'));
+    // v2.86 (0c, user OK 4 Dec): nothing new = no "0 new ·" ("4 sent · waiting for Claude" fits one line at 390 px)
+    const waitLine = n => n ? t('chk.newSent', { n, m: sent }) : t('chk.sentN', { m: sent }) + ' · ' + t(ghCfg() ? 'chk.waitClaude' : 'chk.importHere');
     // v2.58 (user: "it should show how many are sent ... but also new ones that I haven't sent yet"): both numbers
     row.hidden = !wait && !sent;
     $('toCheckSub').textContent = !sent ? tn('chk.rowSub', wait) : waitLine(wait);
@@ -6829,7 +6830,7 @@
     const isNew = new Set(waiting.concat(scans).map(p => p.code)), sentS = sentScans().filter(p => !isNew.has(p.code));
     const nNew = waiting.length + scans.length, nSent = sentP.length + sentS.length, repo = !!ghCfg(), last = store.get('chkRepo', null);
     const done = repo && !!last && !nNew && nSent > 0;
-    $('chkCount').textContent = '(' + (nSent ? t('chk.newSent', { n: nNew, m: nSent }) : nNew) + ')';
+    $('chkCount').textContent = '(' + (nSent ? t(nNew ? 'chk.newSent' : 'chk.sentN', { n: nNew, m: nSent }) : nNew) + ')';   // v2.86: no "0 new ·"
     $('chkEmpty').hidden = nNew > 0 || nSent > 0;
     $('chkLead').hidden = done;
     $('chkLead').textContent = nNew ? tn('chk.leadA', nNew) : t('chk.lead');

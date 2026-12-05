@@ -606,7 +606,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.85' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.86' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1098,7 +1098,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v104')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v105')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1671,16 +1671,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v104'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v105'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v104' not in keys: break
+        if 'label-check-v105' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v104' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v105' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2072,11 +2072,11 @@ with sync_playwright() as p:
     pg.go_back(); pg.wait_for_timeout(300)
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
     # v2.85: changed on purpose (user 4 Dec: "but why doesnt it show that I sent them?"): the row stays while the answer is not in
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'нови: 0 · изпратени: 2 · внеси отговора тук', 'v2.85: after "Send" the row stays: "%s"' % pg.inner_text('#toCheckSub'))
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == 'изпратени: 2 · внеси отговора тук', 'v2.85/v2.86: after "Send" the row stays (no "нови: 0"): "%s"' % pg.inner_text('#toCheckSub'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == 'нови: 0 · изпратени: 2 · внеси отговора тук' and no_side_scroll(pg)
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == 'изпратени: 2 · внеси отговора тук' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
-       'v2.47/v2.58: History keeps the row: "нови: 0 · изпратени: 2 · внеси отговора тук", not cut (%s)' % pg.inner_text('#histCheckSub'))
+       'v2.47/v2.58/v2.86: History keeps the row: "изпратени: 2 · внеси отговора тук", not cut (%s)' % pg.inner_text('#histCheckSub'))
     pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])'); pg.wait_for_timeout(300)
     ok(pg.locator('#chkSentList li').count() == 2, 'v2.47: the History row opens the same list (send again, import the answer)')
     ans = {'labelCheckAnswer': 1, 'products': [
@@ -2357,9 +2357,9 @@ with sync_playwright() as p:
        and pg.locator('#chkSentList li').count() == 2 and no_side_scroll(pg), 'v2.84: 1 row under "Goes to Claude now · 1", the 2 sent ones in "Sent before, waiting for the answer · 2" (360 px)')
     pg.evaluate("(() => { const p = JSON.parse(localStorage.getItem('lc.products')); p['label-n0'].sent = 1795800000000; localStorage.setItem('lc.products', JSON.stringify(p)); })()"); reload_ready(pg)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(not pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.inner_text('#histCheckSub') == '0 new · 3 sent · import the answer here' and no_side_scroll(pg)
+    ok(not pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.inner_text('#histCheckSub') == '3 sent · import the answer here' and no_side_scroll(pg)
        and pg.evaluate("document.getElementById('histCheckSub').scrollWidth <= document.getElementById('histCheckSub').clientWidth + 1"),
-       'all sent: the start row stays (v2.85); History: "0 new · 3 sent · import the answer here", not cut at 360 px')
+       'all sent: the start row stays (v2.85); History: "3 sent · import the answer here" (v2.86), not cut at 360 px')
     ctx.close()
     # your own name in the pack search
     ctx, pg = new_page(b, base, 'en-GB', width=390)
@@ -4102,15 +4102,15 @@ with sync_playwright() as p:
       for (const c of ['3800024310515', '9001475095349']) LC.saveProduct({ code: c, kind: 'food', source: 'off', name: 'Scan ' + c, ingredientsText: 'Zucker', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
       localStorage.setItem('lc.chkOut', JSON.stringify(['3800024310515', '9001475095349'])); }""")
     reload_ready(pg)
-    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '0 new · 4 sent · import the answer here' and no_side_scroll(pg),
-       'v2.85: 2 label photos + 2 scans sent: the start row stays: "0 new · 4 sent · import the answer here" (%s)' % pg.inner_text('#toCheckSub'))
+    ok(pg.is_visible('#toCheckRow') and pg.inner_text('#toCheckSub') == '4 sent · import the answer here' and no_side_scroll(pg),
+       'v2.85: 2 label photos + 2 scans sent: the start row stays: "4 sent · import the answer here" (%s)' % pg.inner_text('#toCheckSub'))
     pg.evaluate("localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: Date.now(), tried: Date.now(), ok: Date.now(), photos: {} }))")
     reload_ready(pg)
-    ok(pg.inner_text('#toCheckSub') == "0 new · 4 sent · waiting for Claude's answer"
+    ok(pg.inner_text('#toCheckSub') == "4 sent · waiting for Claude"
        and pg.evaluate("document.getElementById('toCheckSub').scrollWidth <= document.getElementById('toCheckSub').clientWidth + 1"),
-       "v2.85: with the private backup: \"0 new · 4 sent · waiting for Claude's answer\", not cut at 360 px (%s)" % pg.inner_text('#toCheckSub'))
+       "v2.85/v2.86: with the private backup: \"4 sent · waiting for Claude\", not cut at 360 px (%s)" % pg.inner_text('#toCheckSub'))
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == "0 new · 4 sent · waiting for Claude's answer", 'v2.85: History says the same (%s)' % pg.inner_text('#histCheckSub'))
+    ok(pg.is_visible('#histCheckRow') and pg.inner_text('#histCheckSub') == "4 sent · waiting for Claude", 'v2.85: History says the same (%s)' % pg.inner_text('#histCheckSub'))
     pg.evaluate("""() => LC.importAnswer(JSON.stringify({ labelCheckAnswer: 1, products: ['label-2101', 'label-2102', '3800024310515', '9001475095349'].map(code => ({ code, ok: true })) }), true)""")
     pg.wait_for_timeout(300)
     ok(pg.evaluate("document.getElementById('toCheckRow').hidden") and pg.evaluate("JSON.parse(localStorage.getItem('lc.chkOut'))") == [],
@@ -4241,6 +4241,26 @@ with sync_playwright() as p:
           return a.rows.filter(r => r.pos && !(r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label))).map(r => r.label); }""", x)
         ok(r == [], 'v2.85 our list: %s %s - every name known (%s)' % (x['brand'], x['name'], r))
     ctx.close()
+
+    # ---------- v2.86 (0c, user OK 4 Dec): nothing new = "4 sent · waiting for Claude", one line at 390 px ----------
+    print('\nv2.86: shorter "To check" line when nothing is new')
+    one_line = "id => { const e = document.getElementById(id), lh = parseFloat(getComputedStyle(e).lineHeight); return Math.round(e.getBoundingClientRect().height / lh) === 1; }"
+    for loc, want, title in (('en-GB', '4 sent · waiting for Claude', '(4 sent)'), ('de-AT', '4 gesendet · wartet auf Claude', '(4 gesendet)'),
+                             ('bg-BG', 'изпратени: 4 · чакат отговор', '(изпратени: 4)')):
+        ctx, pg = new_page(b, base, loc, dark=True)
+        ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=404, headers={'Access-Control-Allow-Origin': '*'}, body='{"message":"Not Found"}'))
+        pg.evaluate("""() => { const now = Date.now();
+          for (const c of ['label-2101', 'label-2102']) LC.saveProduct({ code: c, kind: 'food', source: 'label', name: 'Tea ' + c, ingredientsText: 'Melisse', texts: ['x'], read: { photo: true }, sent: now - 6e4, fetchedAt: now });
+          for (const c of ['3800024310515', '9001475095349']) LC.saveProduct({ code: c, kind: 'food', source: 'off', name: 'Scan ' + c, ingredientsText: 'Zucker', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [], fetchedAt: now });
+          localStorage.setItem('lc.chkOut', JSON.stringify(['3800024310515', '9001475095349']));
+          localStorage.setItem('lc.gh', JSON.stringify({ repo: 'harisonbd/label-check-backup', token: 'github_pat_' + 'x'.repeat(30), at: now, tried: now, ok: now, photos: {} })); }""")
+        reload_ready(pg); pg.wait_for_timeout(300)
+        ok(pg.inner_text('#toCheckSub') == want and pg.evaluate(one_line, 'toCheckSub'), 'v2.86 %s: start row "%s", one line at 390 px (%s)' % (loc, want, pg.inner_text('#toCheckSub')))
+        pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+        ok(pg.inner_text('#histCheckSub') == want and pg.evaluate(one_line, 'histCheckSub'), 'v2.86 %s: History row the same, one line (%s)' % (loc, pg.inner_text('#histCheckSub')))
+        pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
+        ok(pg.inner_text('#chkCount') == title, 'v2.86 %s: To check title %s, no "0 new" (%s)' % (loc, title, pg.inner_text('#chkCount')))
+        ctx.close()
     b.close()
 srv.shutdown()
 
