@@ -606,7 +606,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.86' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.87' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1098,7 +1098,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v105')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v106')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1671,16 +1671,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v105'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v106'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v105' not in keys: break
+        if 'label-check-v106' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v105' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v106' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4261,6 +4261,54 @@ with sync_playwright() as p:
         pg.click('#histCheckRow'); pg.wait_for_selector('#checkPanel:not([hidden])')
         ok(pg.inner_text('#chkCount') == title, 'v2.86 %s: To check title %s, no "0 new" (%s)' % (loc, title, pg.inner_text('#chkCount')))
         ctx.close()
+
+    # ---------- v2.87 (user 5 Dec, mockup "Label camera", all A): focus box, sharp signal, best of 3, blurry card, 2x ----------
+    print('\nv2.87: label camera (focus box, sharp signal, best of 3, blurry-photo card, start at 2x)')
+    ctx, pg = new_page(b, base, 'en-GB')
+    st = pg.evaluate("""() => { const m = { quiet: 1000, peak: 2000, holdSince: 5000 };
+      return [LC.camState(900, 120, m, 500), LC.camState(900, 30, m, 2000), LC.camState(1500, 120, m, 6000), LC.camState(200, 120, m, 6000),
+        LC.camState(200, 120, m, 9000), LC.camState(1100, 120, { quiet: 0, peak: 2000, holdSince: 0 }, 1)]; }""")
+    ok(st == ['focus', 'dark', 'ok', 'hold', 'far', 'hold'], 'v2.87: camState: first second focus, dark, sharp = ok, not sharp = hold, 3 s not sharp = far, under 60 %% of the best = hold (%s)' % st)
+    zm = pg.evaluate("[LC.camStartZoom({ zoom: { min: 0.5, max: 10 } }), LC.camStartZoom({ zoom: { min: 1, max: 8 } }), LC.camStartZoom({ zoom: { min: 1, max: 1.5 } }), LC.camStartZoom({})]")
+    ok(zm == [2, 2, None, None], 'v2.87: the camera starts at 2x when the phone can zoom to 2x (%s)' % zm)
+    ctx.close()
+    bc87 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    for loc, words in (('en-GB', ('Sharp · take it', 'Hold still', 'Too close? Move back a bit.', '3 photos taken · the sharpest kept', 'This photo is blurry')),
+                       ('bg-BG', ('Ясно · снимай', 'Дръж неподвижно', 'Твърде близо? Отдалечи се малко.', 'Направени снимки: 3 · остава най-ясната', 'Снимката е размазана'))):
+        ctx = bc87.new_context(viewport={'width': 390, 'height': 844}, locale=loc, permissions=['camera'], color_scheme='dark')
+        ctx.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); localStorage.setItem('lc.ocrEngine', '\"tess\"'); } catch (e) {}")
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.evaluate("window.LC_LIVE = 1000; window.LC_PHOTO = [900]; window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? window.LC_LIVE : window.LC_PHOTO[Math.min(i, window.LC_PHOTO.length - 1)]")
+        pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(400)
+        tip = pg.inner_text('#camHint')
+        ok(pg.is_visible('#camBox') and ('15' in tip), 'v2.87 %s: Photo mode shows the focus box and the distance tip at the start (%s)' % (loc, tip))
+        pg.wait_for_timeout(4800)
+        ok(pg.inner_text('#camHint') == words[0] and pg.evaluate("document.getElementById('shutter').classList.contains('ok') && document.getElementById('photoCam').dataset.st === 'ok'"),
+           'v2.87 %s: sharp: "%s" with a green dot, green box and green shutter ring (%s)' % (loc, words[0], pg.inner_text('#camHint')))
+        pg.click('#shutter'); pg.wait_for_timeout(900)
+        ok(pg.locator('#thumbs .tn').count() == 1 and pg.is_hidden('#blurSheet'), 'v2.87 %s: a sharp first photo is kept at once, no card' % loc)
+        pg.evaluate("window.LC_PHOTO = [20, 40, 30]"); pg.click('#shutter')
+        pg.wait_for_selector('#blurSheet', state='visible', timeout=8000)
+        toast = pg.evaluate("document.getElementById('toast').textContent")
+        ok(pg.locator('#thumbs .tn').count() == 2 and words[3] in toast and pg.inner_text('#blurTitle') == words[4],
+           'v2.87 %s: blurry: 3 photos, the sharpest kept ("%s"), then the card "%s" (%s)' % (loc, words[3], words[4], toast))
+        pg.click('#blurAgain'); pg.wait_for_timeout(300)
+        ok(pg.locator('#thumbs .tn').count() == 1 and pg.is_hidden('#blurSheet'), 'v2.87 %s: "Take again" removes the blurry photo' % loc)
+        pg.click('#shutter'); pg.wait_for_selector('#blurSheet', state='visible', timeout=8000); pg.click('#blurUse'); pg.wait_for_timeout(300)
+        ok(pg.locator('#thumbs .tn').count() == 2 and pg.is_hidden('#blurSheet'), 'v2.87 %s: "Use it" keeps the blurry photo' % loc)
+        pg.evaluate("window.LC_LIVE = 50"); pg.wait_for_timeout(1200)
+        h1 = pg.inner_text('#camHint'); pg.wait_for_timeout(3300); h2 = pg.inner_text('#camHint')
+        ok(h1 == words[1] and h2 == words[2] and pg.evaluate("document.getElementById('shutter').classList.contains('wait')"),
+           'v2.87 %s: not sharp: "%s", after 3 s "%s", orange ring (%s / %s)' % (loc, words[1], words[2], h1, h2))
+        pg.click('#modeSweep'); pg.wait_for_timeout(300)
+        ok(pg.is_hidden('#camBox') and pg.inner_text('#camHint') == pg.evaluate("LC.t('cam.hint.sweepStart')"), 'v2.87 %s: Sweep has no box, its own hint stays (%s)' % (loc, pg.inner_text('#camHint')))
+        pg.click('#modePhoto'); pg.click('#camClose'); pg.wait_for_timeout(300)
+        for _ in range(2): pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(300); pg.click('#camClose'); pg.wait_for_timeout(300)
+        pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+        ok('15' not in pg.inner_text('#camHint'), 'v2.87 %s: the distance tip shows on the first 3 camera starts only (%s)' % (loc, pg.inner_text('#camHint')))
+        ctx.close()
+    bc87.close()
     b.close()
 srv.shutdown()
 

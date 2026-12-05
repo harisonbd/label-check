@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v2.86</span></h1>
+    <h1>Label Check <span class="ver">v2.87</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -136,6 +136,7 @@
         <section id="photoCam" hidden>
           <div class="camview" id="camView">
             <video id="camVideo" playsinline muted></video>
+            <i class="cambox" id="camBox" aria-hidden="true"></i>
             <div class="camtop">
               <button class="camx" id="camClose" type="button" data-t-aria="cam.close">✕</button>
               <div class="camseg" id="camModes" role="group">
@@ -154,6 +155,13 @@
             <h4 id="partsHead"></h4>
             <div class="th" id="thumbs"></div>
             <p class="sum" id="partsSum"></p>
+          </div>
+          <div class="blursheet" id="blurSheet" hidden role="dialog" aria-modal="true" aria-labelledby="blurTitle">
+            <div class="bs-card">
+              <h3 id="blurTitle" data-t="blur.title">This photo is blurry</h3>
+              <p data-t="blur.text">The app may read the list wrong. Hold the phone still, or move back a bit, and take it again.</p>
+              <div class="bs-btns"><button class="btn btn-primary" id="blurAgain" type="button" data-t="blur.again">Take again</button><button class="btn btn-ghost" id="blurUse" type="button" data-t="blur.use">Use it</button></div>
+            </div>
           </div>
         </section>
         <div id="ocrArea" hidden>

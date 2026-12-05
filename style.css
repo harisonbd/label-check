@@ -881,6 +881,23 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .shutter i { width: 50px; height: 50px; border-radius: 50%; background: var(--accent); transition: border-radius .15s, width .15s, height .15s; }
 .shutter.sweep i { background: var(--red); }
 .shutter.stop i { border-radius: 10px; width: 28px; height: 28px; }
+/* v2.87 label camera: focus box, sharp dot in the hint, shutter ring, blurry-photo card */
+.cambox { position: absolute; left: 8%; right: 8%; top: 27%; bottom: 28%; border: 2px dashed rgba(255,255,255,.8); border-radius: 12px; pointer-events: none; }
+#photoCam:not([data-st]) .cambox, #photoCam.sweepmode .cambox { display: none; }
+#photoCam[data-st="ok"] .cambox { border: 3px solid var(--green); }
+#photoCam[data-st]:not(.sweepmode) .camhint::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; vertical-align: 0; background: #C9D1DE; }
+#photoCam[data-st="ok"]:not(.sweepmode) .camhint::before { background: var(--green); }
+#photoCam[data-st="hold"]:not(.sweepmode) .camhint::before, #photoCam[data-st="far"]:not(.sweepmode) .camhint::before, #photoCam[data-st="dark"]:not(.sweepmode) .camhint::before { background: var(--orange); }
+.shutter.ok { border-color: var(--green); }
+.shutter.wait { border-color: var(--orange); }
+#photoCam.sweepmode .shutter { border-color: #fff; }
+.blursheet { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.5); }
+.blursheet[hidden] { display: none; }
+.blursheet .bs-card { width: 100%; max-width: 560px; box-sizing: border-box; padding: 20px 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--card); color: var(--ink); }
+.blursheet h3 { margin: 0 0 8px; font-size: 1.2rem; }
+.blursheet p { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
+.blursheet .bs-btns { display: flex; gap: 10px; }
+.blursheet .btn { flex: 1; margin: 0; }
 .focusring { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid #fff; border-radius: 50%; pointer-events: none; animation: lcfocus .9s ease-out forwards; }
 @keyframes lcfocus { from { transform: scale(1.5); opacity: 1; } to { transform: scale(1); opacity: .2; } }
 .parts { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }

@@ -3869,7 +3869,7 @@
     $('partsHead').textContent = partsList.length ? tn('parts.head', partsList.length) : t('parts.none');
     $('partsSum').textContent = [prev ? t('parts.kept', { n: prev }) : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
     $('checkBar').hidden = !(camUiOn() && partsList.length);
-    $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : t(camMode === 'sweep' ? 'cam.hint.sweepStart' : 'cam.hint.photo');
+    $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : camMode === 'sweep' ? t('cam.hint.sweepStart') : camStatusText();
   }
   function addPart(file) {
     if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return false; }
@@ -3919,19 +3919,24 @@
       if (!z.hidden) { z.min = caps.zoom.min; z.max = Math.min(caps.zoom.max, caps.zoom.min * 6); z.step = caps.zoom.step || 0.1; z.value = tr.getSettings().zoom || 1; }
       $('camTorch').hidden = !caps.torch;
       $('camTorch').setAttribute('aria-pressed', 'false');
+      const sz = camStartZoom(caps);                                // v2.87: start at 2x (small print stays sharp from ~15 cm)
+      if (sz) { try { await tr.applyConstraints({ advanced: [{ zoom: sz }] }); if (!z.hidden) z.value = sz; $('camWide').setAttribute('aria-pressed', 'false'); } catch (e) { /* stays 1x */ } }
     } catch (e) { $('camWide').hidden = true; $('camZoom').hidden = true; $('camTorch').hidden = true; }
+    if (camOpen && camStream) startMeter();
   }
   function setCamMode(m) {
     camMode = m;
     $('modePhoto').setAttribute('aria-pressed', String(m === 'photo'));
     $('modeSweep').setAttribute('aria-pressed', String(m === 'sweep'));
     $('shutter').classList.toggle('sweep', m === 'sweep');
+    $('photoCam').classList.toggle('sweepmode', m === 'sweep');   // v2.87: the focus box and the sharp signal are for Photo
     renderParts();
   }
   function stopPhotoCam() {
     if (sweep) { clearInterval(sweep.timer); if (sweep.best && sweep.best.bmp.close) sweep.best.bmp.close(); sweep = null; $('shutter').classList.remove('stop'); }
     if (camStream) camStream.getTracks().forEach(x => x.stop());
     camStream = null;
+    stopMeter(); $('blurSheet').hidden = true; blurPart = null;
     const v = $('camVideo'); v.srcObject = null;
   }
   function closeCam(noBack) {                                        // leave the camera screen (parts stay if you come back from Check)
@@ -3957,8 +3962,26 @@
   async function onShutter() {
     if (!camStream) return;
     if (camMode === 'photo') {
-      const blob = await still();
-      if (blob) addPart(new File([blob], 'part' + (partsList.length + 1) + '.jpg', { type: 'image/jpeg' }));
+      // v2.87 best of 3: a sharp first photo is kept at once; else up to 2 more and the sharpest stays
+      if (camShooting) return;
+      camShooting = true;
+      try {
+        // only when the live view has shown sharp text (peak) can a photo be called blurry; else 1 photo, no card
+        const ref = camMeter && camMeter.peak >= CAM_MIN ? camMeter.peak : 0;
+        let best = null, n = 0;
+        for (let i = 0; i < 3 && camStream; i++) {
+          const blob = await still();
+          if (!blob) break;
+          n++;
+          const sc = camTestScore('photo', await blobScore(blob), i);
+          if (!best || sc > best.sc) best = { blob, sc };
+          if (!ref || sc >= ref * CAM_OK) break;
+          if (i === 0) $('camHint').textContent = t('cam.holdOn');
+        }
+        if (!best || !addPart(new File([best.blob], 'part' + (partsList.length + 1) + '.jpg', { type: 'image/jpeg' }))) return;
+        if (n > 1) toast(t('cam.bestN', { n }));
+        if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
+      } finally { camShooting = false; if (camMeter) setCamStatus(camMeter.st); }
       return;
     }
     if (sweep) { endSweep(); return; }
@@ -4044,6 +4067,7 @@
   let focusToast = false;
   async function tapFocus(e) {
     if (!camStream || e.target.closest('button')) return;
+    if (camMeter) camMeter.lastFocus = Date.now() + 3000;              // v2.87: the box focus waits after your tap
     const r = $('camView').getBoundingClientRect(), v = $('camVideo');
     const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
     const tr = camStream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
@@ -4064,7 +4088,110 @@
     }
     if (!focusToast) { focusToast = true; toast(t('cam.noFocus')); }
   }
+  // v2.87 (user 5 Dec, mockup "Label camera", all A: focus box, dot + green shutter ring, best of 3, blurry-photo card, start at 2x).
+  // Score = variance of the Laplacian of the middle of the picture (where the box is) at 240 px wide. Measured on 6 label photos
+  // from Open Food Facts: sharp 1,500-5,500; blur 0.6 px 330-1,150; blur 1.2 px 30-110. CAM_MIN = text there and not very blurry.
+  const CAM_MIN = 300, CAM_OK = 0.6, CAM_BLUR = 0.35, CAM_DARK = 45;
+  let camMeter = null, camShooting = false, blurPart = null;
+  function camScore(src, w, h) {
+    const cw = w * 0.76, ch = h * 0.4, W = 240, H = Math.max(8, Math.round(W * ch / cw));
+    const cv = camScore.cv || (camScore.cv = document.createElement('canvas')); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(src, w * 0.12, h * 0.3, cw, ch, 0, 0, W, H);
+    const d = cx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+    let m = 0;
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) { g[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114; m += g[i]; }
+    let s = 0, s2 = 0, n = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const k = y * W + x, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - W] - g[k + W];
+      s += l; s2 += l * l; n++;
+    }
+    return { sc: s2 / n - (s / n) * (s / n), mean: m / g.length };
+  }
+  async function blobScore(blob) {
+    try {
+      const bmp = await createImageBitmap(blob, { resizeWidth: 1200, resizeQuality: 'medium' });
+      const r = camScore(bmp, bmp.width, bmp.height); if (bmp.close) bmp.close();
+      return r.sc;
+    } catch (e) { return Infinity; }                                  // cannot measure: never call it blurry
+  }
+  const camTestScore = (kind, sc, i) => (navigator.webdriver && typeof window.LC_CAM_SCORE === 'function' ? window.LC_CAM_SCORE(kind, sc, i) : sc);
+  const camStartZoom = caps => (caps && caps.zoom && caps.zoom.max >= 2 && caps.zoom.min <= 2 ? 2 : null);
+  // live state: focus (first second), dark, ok (sharp), hold (not sharp), far (not sharp for 3 s: maybe too close)
+  function camState(sc, mean, m, now) {
+    if (now < m.quiet) return 'focus';
+    if (mean < CAM_DARK) return 'dark';
+    if (sc >= CAM_MIN && sc >= m.peak * CAM_OK) return 'ok';
+    return now - m.holdSince > 3000 ? 'far' : 'hold';
+  }
+  function startMeter() {
+    stopMeter();
+    const now = Date.now(), tips = store.get('camTips', 0);
+    camMeter = { peak: 0, st: 'focus', quiet: now + 900, holdSince: now, lastFocus: 0, tipUntil: tips < 3 ? now + 4500 : 0, timer: 0 };
+    if (tips < 3) store.set('camTips', tips + 1);                   // the distance tip on the first 3 camera starts
+    setTimeout(() => refocusBox(true), 700);
+    camMeter.timer = setInterval(meterTick, 300);
+    setCamStatus('focus');
+  }
+  function stopMeter() {
+    if (camMeter) clearInterval(camMeter.timer);
+    camMeter = null;
+    delete $('photoCam').dataset.st;
+    $('shutter').classList.remove('ok', 'wait');
+  }
+  function meterTick() {
+    const m = camMeter, v = $('camVideo');
+    if (!m || !camStream || v.readyState < 2 || !v.videoWidth || camMode !== 'photo' || sweep || camShooting) return;
+    let r;
+    try { r = camScore(v, v.videoWidth, v.videoHeight); } catch (e) { return; }
+    const sc = camTestScore('live', r.sc), now = Date.now();
+    m.peak = Math.max(sc, m.peak * 0.96);                             // the best of the last seconds (halves in ~5 s)
+    const st = camState(sc, r.mean, m, now);
+    if (st !== 'hold' && st !== 'far') m.holdSince = now;
+    if (st === 'far') refocusBox();
+    setCamStatus(st);
+  }
+  function camStatusText() {
+    const m = camMeter;
+    if (!m) return t('cam.hint.photo');
+    if (Date.now() < m.tipUntil) return t('cam.dist');
+    if (m.st === 'dark') return t($('camTorch').hidden ? 'cam.st.darkNo' : 'cam.st.dark');
+    return t('cam.st.' + m.st);
+  }
+  function setCamStatus(st) {
+    if (camMeter) camMeter.st = st;
+    $('photoCam').dataset.st = st;
+    $('shutter').classList.toggle('ok', st === 'ok');
+    $('shutter').classList.toggle('wait', st === 'hold' || st === 'far' || st === 'dark');
+    if (camMode === 'photo' && !sweep && !camShooting) $('camHint').textContent = camStatusText();
+  }
+  // focus box: the camera is asked to focus on the middle (the box) at the start and when it stays blurry (every 3 s at most)
+  async function refocusBox(force) {
+    const m = camMeter, stream = camStream, tr = stream && stream.getVideoTracks()[0];
+    if (!m || !tr || (!force && Date.now() - m.lastFocus < 3000)) return;
+    m.lastFocus = Date.now();
+    const caps = tr.getCapabilities ? tr.getCapabilities() : {}, fm = caps.focusMode || [], single = fm.includes('single-shot');
+    if (!caps.pointsOfInterest && !single) return;
+    try {
+      const c = { pointsOfInterest: [{ x: 0.5, y: 0.5 }] };
+      if (single) c.focusMode = 'single-shot'; else if (fm.includes('continuous')) c.focusMode = 'continuous';
+      await tr.applyConstraints({ advanced: [c] });
+      if (single && fm.includes('continuous')) setTimeout(async () => { try { if (camStream === stream) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { /* ignore */ } }, 2500);
+    } catch (e) { /* not possible on this phone */ }
+  }
+  function openBlur(part) {
+    blurPart = part;
+    $('blurSheet').hidden = false;
+    $('blurAgain').focus();
+  }
+  function closeBlur(again) {
+    $('blurSheet').hidden = true;
+    const i = partsList.indexOf(blurPart);
+    if (again && i >= 0) { URL.revokeObjectURL(blurPart.url); partsList.splice(i, 1); renderParts(); refocusBox(true); }
+    blurPart = null;
+  }
   function initCam() {
+    $('blurAgain').addEventListener('click', () => closeBlur(true));
+    $('blurUse').addEventListener('click', () => closeBlur(false));
     $('takePhoto').addEventListener('click', () => openCam());
     $('shutter').addEventListener('click', onShutter);
     $('modePhoto').addEventListener('click', () => { if (!sweep) setCamMode('photo'); });
@@ -7086,7 +7213,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
