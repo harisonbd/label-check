@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.95' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.96' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1103,7 +1103,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v114')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v115')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1695,16 +1695,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v114'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v115'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v114' not in keys: break
+        if 'label-check-v115' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v114' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v115' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4486,22 +4486,22 @@ with sync_playwright() as p:
             route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'product_name': 'Knusper Test' if '1116' in u else 'Nur Foto vorne', 'brands': 'Test', 'ingredients_text': ''}}))
     def ocr90(route):
         OCR_CALLS.append(route.request.url)
-        txt = 'Knusper Test\nZUTATEN: Zucker, Weizenmehl, Palmfetl,\nHaselnüsse 9%, Salz. Kann Spuren\nvon Erdnüssen enthalten.\nMindestens haltbar bis: siehe Boden'
+        txt = 'Knusper Test\nZUTATEN: Zucker, Weizenmehl, Palmfetl,\nHaselnüsse 9%, Natriumnitrlt, Salz. Kann Spuren\nvon Erdnüssen enthalten.\nMindestens haltbar bis: siehe Boden'
         route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'responses': [{'fullTextAnnotation': {'text': txt}}]}))
     ctx, pg = new_page(b, base, 'en-GB')
     ctx.route('**/api/v2/product/9001111111116.json*', off90); ctx.route('**/api/v2/product/9001111111123.json*', off90)
     ctx.route('https://images.openfoodfacts.org/**', ocr90)
     type_code(pg, '9001111111116'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=20000); pg.wait_for_timeout(500)
-    p90 = pg.evaluate("(() => { const p = LC.state.current.p; return { src: p.source, off: p.read && p.read.off, text: p.ingredientsText, name: p.name }; })()")
+    p90 = pg.evaluate("(() => { const p = LC.state.current.p; return { src: p.source, off: p.read && p.read.off, text: p.ingredientsText, name: p.name, ed: p.readEdited }; })()")
     ok(OCR_CALLS and OCR_CALLS[0].endswith('/images/products/900/111/111/1116/3.json') and p90['src'] == 'label' and p90['off'] == 'de'
-       and p90['text'].startswith('ZUTATEN: Zucker, Weizenmehl, Palmfetl') and 'haltbar' not in p90['text'] and p90['name'].startswith('Knusper Test'),
-       'v2.90: no typed list on Open Food Facts: the text OFF read from its list photo (ingredients_de, imgid 3) is used, cut to the list (%s)' % p90)
+       and p90['text'].startswith('ZUTATEN: Zucker, Weizenmehl, Palmfett,') and 'haltbar' not in p90['text'] and p90['name'].startswith('Knusper Test') and p90['ed'] == [{'from': 'Palmfetl', 'to': 'Palmfett', 'by': 'auto'}],
+       'v2.90: no typed list on Open Food Facts: the text OFF read from its list photo (ingredients_de, imgid 3) is used, cut to the list; v2.96: "Palmfetl" (plain) became "Palmfett" by itself (%s)' % p90)
     src = pg.inner_text('#qSrc')
     ok('Read from the Open Food Facts photo' in src and 'Photo and text © Open Food Facts contributors' in src, 'v2.90: the source says "Read from the Open Food Facts photo" with the credit line (%s)' % src.replace('\n', ' | '))
     ok(pg.inner_text('#fixBtn') == 'Fix 1 name' and word(pg) == 'Incomplete result', 'v2.90: a misread name in that text: "Fix 1 name", "Incomplete result" until fixed (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
     read_open(pg)
     pg.click('#readChips .chip.q'); pg.wait_for_selector('#rdX')
-    ok(pg.inner_text('#rdOpt0') == 'Palmfett', 'v2.90/v2.93: "Palmfett" is offered first for "Palmfetl"')
+    ok(pg.inner_text('#rdOpt0') == 'Natriumnitrit', 'v2.90/v2.93: "Natriumnitrit" is offered first for "Natriumnitrlt" (a concern: never chosen by the app alone)')
     pg.click('#rdOpt0'); pg.wait_for_timeout(700)
     ok('of' in pg.inner_text('#qCount') and 'not recognised' not in pg.inner_text('#qCount') and word(pg) != 'Incomplete result', 'v2.90: after the fix all names are known and the answer is a real verdict (%s / %s)' % (pg.inner_text('#qCount').replace('\n', ' '), word(pg)))
     n0 = len(OCR_CALLS)
@@ -4577,6 +4577,7 @@ with sync_playwright() as p:
     for i, line in enumerate(L92): d92.text((70, 740 + i * 62), line, fill=(25, 25, 25), font=font(46))
     ph92 = os.path.join(SHOTS, 'v292-label.jpg'); im92.save(ph92, quality=90)
     ctx, pg = new_page(b, base, 'de-DE')
+    pg.evaluate("LC.autoPickOff()")   # v2.96: these tests need the 3 misread names as questions (the app would choose plain names by itself)
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', ph92)
     pg.wait_for_selector('#ocrArea:not([hidden])'); pg.wait_for_timeout(1500); check_parts(pg)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=90000)
@@ -4768,6 +4769,28 @@ with sync_playwright() as p:
        'v2.95: a Latin read with almost no known word ("cwb cawb am MaM") counts as a wrong alphabet (read again with the Cyrillic reader)')
     ok(pg.evaluate("LC.cleanOcr('Ingrédients: sucre, farine de blé, huile de palme, sel. Zutaten: Zucker, Weizenmehl, Palmöl, Salz.')").startswith('Zutaten:'),
        'v2.95: no English or Bulgarian list: the list in the app language (German) is taken, not the first one (French)')
+    ctx.close()
+
+    # ---- v2.96 (user 6 Dec: "if two things are possible it is usually the most likely one ... for safe stuff we can save the check") ----
+    print('v2.96: a plain misread name takes its first guess by itself')
+    ctx, pg = new_page(b, base, 'de-AT')
+    pg.evaluate("LC.dbReady")
+    r96 = pg.evaluate("""() => { const t = 'Zutaten: Wasser, Rapsöi, Weizenmehi, Natriumnitrlt, Salz.';
+      const p = { code: 'label-96', kind: 'food', source: 'label', name: 'Test 96', ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [], fetchedAt: Date.now(), read: { photo: true } };
+      LC.autoPicks(p); LC.saveProduct(p); LC.showProduct(p); return { text: p.ingredientsText, ed: p.readEdited }; }""")
+    ok(r96['text'] == 'Zutaten: Wasser, Rapsöl, Weizenmehi, Natriumnitrlt, Salz.' and r96['ed'] == [{'from': 'Rapsöi', 'to': 'Rapsöl', 'by': 'auto'}],
+       'v2.96: "Rapsöi" -> "Rapsöl" by itself (no warning either way); "Weizenmehi" (wheat: an allergen) and "Natriumnitrlt" (the guess has a concern) stay questions (%s)' % repr(r96))
+    read_open(pg)
+    chg = pg.evaluate("[...document.querySelectorAll('#readChips .chip.chg')].map(c => c.textContent.trim())")
+    q = pg.evaluate("[...document.querySelectorAll('#readChips .chip.q')].map(c => c.textContent.trim())")
+    ok(len(chg) == 1 and chg[0].startswith('Rapsöl') and len(q) >= 1 and not any(x.startswith('Rapsö') for x in q), 'v2.96: ✎ on the name the app chose; the one with a concern stays orange to check (%s / %s)' % (chg, q))
+    pg.locator('#readChips .chip.chg').first.click(); pg.wait_for_timeout(200)
+    x = pg.inner_text('#rdX')
+    ok('Rapsöi' in x and 'von der App gewählt' in x and pg.is_visible('#rdUndo') and 'von der App gewählt' in pg.get_attribute('#readChips .chip.chg >> nth=0', 'aria-label'),
+       'v2.96: a tap shows "Gelesen: Rapsöi → jetzt: Rapsöl · von der App gewählt" + Undo (%s)' % x.replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(300)
+    ok('Rapsöi' in pg.evaluate("LC.state.current.p.ingredientsText") and not pg.evaluate("LC.state.current.p.readEdited.length"), 'v2.96: Undo puts the name back as read')
+    ok(pg.evaluate("(() => { const q = LC.state.products['label-96']; return !(q.readEdited || []).some(e => !e.by); })()"), 'v2.96: a name the app chose does not count as "fixed by you"')
     ctx.close()
     b.close()
 srv.shutdown()

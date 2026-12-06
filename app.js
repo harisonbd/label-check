@@ -1091,6 +1091,7 @@
       read: Object.assign({ photo: true, off: pick.slice(12), offImg: String(im[pick].imgid), offSrc: p.source, list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, cross ? { cross: { langs: cross.langs, fixes: cross.fixes } } : {}),
       readLeft: leftOut([{ read: raw }], text) });
     crossMarks(q, cross ? cross.fixes : [], text);
+    autoPicks(q);                                                         // v2.96
     return q;
   }
 
@@ -1128,6 +1129,34 @@
     const dr = (fixes || []).filter(f => f.drop && !main.includes(f.from)).map(f => cleanSeg(f.from));
     if (ed.length) p.readEdited = ed;
     if (dr.length) p.readDropped = dr;
+  }
+
+  // v2.96 (user 6 Dec: "if two things are possible it is usually the most likely one ... for safe stuff we can save the extra
+  // check"): a name the photo reader got a little wrong takes its first guess by itself when the name as read and every guess
+  // are plain names (green: no allergen, no additive with a concern, no rule, nothing on your list). Only a small change (OCR distance 2 or less).
+  // Shown as changed ("chosen by the app"), one tap undoes it. Anything with a warning stays a question for you.
+  let autoPickOn = true;   // tests that need the questions switch it off (LC.autoPickOff)
+  function autoPicks(p) {
+    if (!autoPickOn || (p.kind && p.kind !== 'food')) return;
+    let a; try { a = analyze(p); } catch (e) { return; }
+    // plain = the same answer as any harmless name: green (no allergen, no additive with a concern, no rule, not your list, not vegan-unsure)
+    const plain = s => { try { const rows = analyzeFood(Object.assign({}, p, { ingredientsText: s, texts: [s] }), s); return rows.length > 0 && rows.every(r => r.group === 'green'); } catch (e) { return false; } };
+    const letters = s => LCDB.norm(String(s)).replace(/[^\p{L}]/gu, '');
+    const picks = [];
+    for (const it of readItems(p, a)) {
+      if (it.state !== 'q' || it.r.kind !== 'food' || it.r.garbled || !it.guesses.length) continue;
+      const from = letters(it.r.text), to = letters(it.guesses[0]);
+      if (!from || !to || from === to || LCDB.ocrDist(from, to, 2) > 2) continue;
+      if (!plain(it.r.text) || !it.guesses.every(plain)) continue;
+      picks.push({ text: it.r.text, to: it.guesses[0] });
+    }
+    let txt = p.ingredientsText || '';
+    const ed = [];
+    for (const k of picks) { const i = txt.indexOf(k.text); if (i < 0) continue; txt = sepBefore(txt, i) + k.to + txt.slice(i + k.text.length); ed.push({ from: cleanSeg(k.text), to: k.to, by: 'auto' }); }
+    if (!ed.length) return;
+    setText(p, txt);
+    p.readEdited = (p.readEdited || []).concat(ed);
+    verdictCache.delete(p.code);
   }
 
   const isOwn = q => !!q && (q.source === 'label' || q.readOk || q.claude || q.front || q.capture || (q.accepted && q.accepted.length));
@@ -3212,7 +3241,7 @@
       const label = it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : q || it.state === 'kept' ? cleanSeg(r.text) : (r.label || cleanSeg(r.text));
       const on = picked === it;
       const cls = 'chip' + (q ? ' q' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
-      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
+      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by === 'auto' ? 'rd.pickAria' : ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
         onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },
         label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null);
     };
@@ -3285,7 +3314,7 @@
     if (ch) {
       if (ch.added) read.replaceChildren(t('rd.addedBy') + ' ', el('b', { text: ch.to }));
       else read.append(' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
-      if (ch.by) read.append(' · ' + t('rd.byList', { lang: langName(ch.by) }));   // v2.94
+      if (ch.by) read.append(' · ' + (ch.by === 'auto' ? t('rd.byAuto') : t('rd.byList', { lang: langName(ch.by) })));   // v2.94; v2.96: auto
       return el('div', { class: 'rx', id: 'rdX' }, read, el('div', { class: 'rx-row' },
         el('button', { type: 'button', class: 'fx-opt', id: 'rdUndo', text: '↶ ' + t('fx.undo'), onclick: () => { readPick = null; ch.undo(); } }),
         el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdClose', text: t('rd.close'), onclick: close })));
@@ -6092,6 +6121,7 @@
     };
     // v2.94: the changes the other languages of the label made: shown as changed (with Undo and "from the list in …")
     crossMarks(p, ocrFile && lastRead && lastRead.cross ? lastRead.cross.fixes : [], main);
+    if (ocrFile) autoPicks(p);                                              // v2.96: plain names take their first guess
     saveProduct(p);
     if (ocrFile && rep && rep.photos && rep.photos.length) savePhotos(code, rep.photos, rep.boxes);   // v2.40: for the "To check" file (v2.92: + word boxes)
     if (quiet) {   // v2.85: read while you were away: History gets it, the start row says the answer, a short vibration
@@ -8089,7 +8119,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
 })();
