@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.94' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.95' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1103,7 +1103,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v113')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v114')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1419,7 +1419,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-6.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-7.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1466,7 +1466,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-6.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1485,8 +1485,20 @@ with sync_playwright() as p:
     ok('tartrazine' in txt and pg.evaluate("LC.getRep().frames[0].engine") == 'tess', 'v2.23: Paddle files missing (offline, first use): the old reader takes over (%s)' % txt[:60])
     ctx.close()
     # ---- v2.78 (user 3 Dec: "sometimes it takes a few mins to scan"): helper readers on the phone's other cores ----
+    print('v2.95: reader 7 reads misread words against the known words')
+    ctx, pg = new_page(bp, base, 'en-GB')
+    lexreq = []; ctx.on('request', lambda rq: lexreq.append(rq.url) if rq.url.endswith('/data/lexicon.txt') else None)
+    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = [];
+      for (const lex of [false, true]) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        out.push(await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: out.length + 1, image: bin, lang: 'eng', lexicon: lex, helpers: 0 }, [bin.buffer]); })); }
+      w.terminate(); return out.map(m => ({ text: m.text, lexFixed: m.lexFixed, error: m.error || null })); }"""
+    r95 = pg.evaluate(LX, [base64.b64encode(open(photo, 'rb').read()).decode()])
+    ok(all(x['error'] is None for x in r95) and len(lexreq) >= 1 and r95[0]['lexFixed'] == 0 and isinstance(r95[1]['lexFixed'], int),
+       'v2.95: reader 7 loads data/lexicon.txt (known words) and says how many boxes it fixed (%s)' % [x['lexFixed'] for x in r95])
+    ok(r95[1]['text'] == r95[0]['text'], 'v2.95: clear letters are never changed: a sharp label reads the same with and without the known words')
+    ctx.close()
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-6.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1683,16 +1695,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v113'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v114'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v113' not in keys: break
+        if 'label-check-v114' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v113' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v114' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3668,8 +3680,10 @@ with sync_playwright() as p:
     for loc, w, h, inset in (('en-GB', 375, 834, (32, 24)), ('de-AT', 375, 834, (32, 24)), ('bg-BG', 360, 780, (28, 20))):
         c, q = start80(loc, w, h, inset)
         r = q.evaluate(FIT)
-        ok(r['fits'] and r['q'] == 0 and r['check'] and r['shown'] == 3 and r['tile'] >= 96 and no_side_scroll(q),
-           'v2.80 %s %dx%d: no question line; tiles, To check, 3 recent and "Checking" fit above the tab bar, no scrolling (%s)' % (loc, w, h, r))
+        # v2.95 (user 6 Dec: "make the initial start icons bigger … more like they were earlier"): the tiles keep their full size,
+        # Recent shows fewer products (at least 1) so the page still fits
+        ok(r['fits'] and r['q'] == 0 and r['check'] and 1 <= r['shown'] <= 3 and r['tile'] >= 150 and no_side_scroll(q),
+           'v2.80/v2.95 %s %dx%d: no question line; full-size tiles, To check, Recent (fewer when needed) and "Checking" fit above the tab bar, no scrolling (%s)' % (loc, w, h, r))
         c.close()
     c, q = start80('en-GB', 412, 915, None)
     r = q.evaluate(FIT)
@@ -4737,6 +4751,24 @@ with sync_playwright() as p:
     ok(pg.get_attribute('#rdPhoto img', 'src').endswith('/2.jpg'), 'v2.94: the photo comes from images.openfoodfacts.org (not stored on the phone)')
     ctx.close()
     del ALT_PRODUCTS['9009999000017']
+
+    # ---- v2.95 (user 6 Dec: "go for the free fixes"; study of 246 random Open Food Facts photos) ----
+    print('v2.95: rule fixes from the reader study')
+    ctx, pg = new_page(b, base, 'de-AT')
+    rn = lambda t: pg.evaluate('t => LC.repairNames(LC.cleanOcr(t))', t)
+    ok(rn('Zutaten: Gurken*, V Wasser, Branntweinessig*, D Dill*, S, Pfeffer** aus kontrolliert biologischem Anbau') == 'Zutaten: Gurken*, Wasser, Branntweinessig*, Dill*, Pfeffer*',
+       'v2.95: an icon read as a letter before a name goes ("V Wasser" -> "Wasser"), a lone "S" is no name, the organic footnote without its dot goes')
+    ok(rn('Zutaten: Weizenmehl, Hefe. Zucker, Zink Kupfer, Frischkäse Rahm Zucker, Salz jodiert, VOLLMILCHPULVER Kakaobutter') == 'Zutaten: Weizenmehl, Hefe, Zucker, Zink, Kupfer, Frischkäse, Rahm, Zucker, Salz jodiert, VOLLMILCHPULVER, Kakaobutter',
+       'v2.95: known names with the comma lost are split ("Hefe. Zucker", "Zink Kupfer", "Frischkäse Rahm Zucker"); "Salz jodiert" stays one name')
+    ok(rn('Ingredients: sugar salt, sunflower oil, cocoa butter, skimmed milk powder') == 'Ingredients: sugar, salt, sunflower oil, cocoa butter, skimmed milk powder',
+       'v2.95: "sugar salt" -> 2 names; a known name of 2 words ("sunflower oil") is never split')
+    ok(rn('Stückige Tomaten, Salz, Säureregulator: Citronensäure. Nach Anbruch im Kühlschrank aufbewahren. Mindestens haltbar bis Ende: siehe Deckel') == 'Stückige Tomaten, Salz, Säureregulator: Citronensäure.',
+       'v2.95: a list without a heading also ends before the storage text ("Nach Anbruch …")')
+    ok(pg.evaluate("[LC.garbledRead('cwb cawb am MaM.m Mooy Mar.Sm c ma Car Smwb cawb'), LC.garbledRead('Zutaten: Zucker, Weizenmehl, Palmfett, Salz, Hefe, Wasser')]") == [True, False],
+       'v2.95: a Latin read with almost no known word ("cwb cawb am MaM") counts as a wrong alphabet (read again with the Cyrillic reader)')
+    ok(pg.evaluate("LC.cleanOcr('Ingrédients: sucre, farine de blé, huile de palme, sel. Zutaten: Zucker, Weizenmehl, Palmöl, Salz.')").startswith('Zutaten:'),
+       'v2.95: no English or Bulgarian list: the list in the app language (German) is taken, not the first one (French)')
+    ctx.close()
     b.close()
 srv.shutdown()
 

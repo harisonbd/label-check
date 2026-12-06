@@ -2598,11 +2598,16 @@
     sc.classList.remove('fit', 'fit2'); cards.style.removeProperty('--tile-h'); cards.style.removeProperty('--tile-fs');
     if (sc.hidden || currentTab !== 'scan' || sc.classList.contains('scanning') || sc.classList.contains('typing')) return;
     const main = sc.closest('main') || document.body, over = () => main.getBoundingClientRect().bottom + scrollY - innerHeight;
+    // v2.95 (user 6 Dec: "make the initial start icons bigger than they are now … more like they were earlier"): the tiles keep
+    // their full size; Recent shows fewer products first (3 -> 2 -> 1; "All" opens History), only then the tiles get smaller
+    const rec = [...($('recentList') ? $('recentList').children : [])];
+    rec.forEach(r => { r.style.display = ''; });
+    for (let k = rec.length - 1; k >= 1 && over() > 0; k--) rec[k].style.display = 'none';
     if (over() > 0) {
       const h0 = cards.firstElementChild.offsetHeight;
       sc.classList.add('fit');
-      // 2 rows of tiles share the rest: as high as before when there is room, not under 96 px
-      cards.style.setProperty('--tile-h', Math.max(96, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
+      // 2 rows of tiles share the rest: as high as before when there is room, not under 120 px (was 96)
+      cards.style.setProperty('--tile-h', Math.max(120, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
       if (over() > 0.5) sc.classList.add('fit2');
     }
     // v2.81 (user 3 Dec, mockup "B · text up to 24px · inside 10px · icon 48px · centre on · middle on"): the tile text is
@@ -5266,7 +5271,7 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-6.js' : 'ocr/ocr-worker-2.js';
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-7.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
@@ -5450,11 +5455,45 @@
     }
     return null;
   }
+  // v2.95: "<name>** aus kontrolliert biologischem Anbau" / "from organic farming" / "от биологично земеделие" at a name's end
+  const ORG_TAIL = /(\p{L}[\p{L})]*)\s*\*{0,3}\.?\s+(?:aus\s+(?:kontrolliert(?:em|er)?\s+)?(?:biologisch|ökologisch|oekologisch)\S*\s+(?:anbau|landwirtschaft|erzeugung)|from\s+organic\s+(?:farming|agriculture)|от\s+биологично\s+(?:земеделие|производство))\.?\s*$/iu;
+  // v2.95 (study: "Hefe. Zucker", "Zink Kupfer", "Frischkäse Rahm Zucker", "VOLLMILCHPULVER Kakaobutter"): an unknown piece that is
+  // 2-5 known names with the comma lost (or a dot in its place) = those names. In a list with capitals and small letters each
+  // name must start with a capital ("Salz jodiert" stays one name: "jodiert" is no name anyway).
+  function gluedNames(seg) {
+    const s0 = String(seg).trim(), known = x => x.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(x);
+    const dots = s0.split(/\.\s+(?=\p{Lu})/u).map(x => x.trim()).filter(Boolean);
+    if (dots.length >= 2 && dots.length <= 4 && dots.every(known)) return dots.map(x => x.replace(/\.$/, ''));
+    const toks = []; let d = 0, cur = '';
+    for (const ch of s0) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (ch === ' ' && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
+    if (cur) toks.push(cur);
+    if (toks.length < 2 || toks.length > 6 || LCDB.knownFood(s0)) return null;
+    const mixed = /\p{Ll}/u.test(s0) && /\p{Lu}/u.test(s0), cap = x => !mixed || /^[\p{Lu}\d(]/u.test(x.replace(/^[\d.,\s%]+/, ''));
+    const best = [[]];
+    for (let i = 1; i <= toks.length; i++) {
+      best[i] = null;
+      for (let j = 0; j < i; j++) {
+        if (!best[j]) continue;
+        const part = toks.slice(j, i).join(' ');
+        if (!known(part) || !cap(part)) continue;
+        if (!best[i] || best[j].length + 1 < best[i].length) best[i] = best[j].concat(part);
+      }
+    }
+    const r = best[toks.length];
+    return r && r.length >= 2 && r.length <= 5 ? r : null;
+  }
   function repairNames(text) {
     if (!DBINFO || !text) return text;
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
     const segs = LCDB.splitIngredients(text), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
-    for (const seg of segs) {
+    for (let seg of segs) {
+      // v2.95 (study of 246 Open Food Facts photos, 6 Dec): a lone letter is no name ("S"); an icon read as a letter before a name
+      // ("V Wasser", "D Dill") goes; the organic footnote that lost its dot goes ("Pfeffer** aus kontrolliert biologischem Anbau")
+      if (/^\s*\p{L}\s*[.,]?\s*$/u.test(seg)) continue;
+      const ic = seg.match(/^\s*\p{Lu}\s+(\p{L}[\s\S]*)$/u);
+      if (ic && !nameKnown(seg) && nameKnown(ic[1])) seg = ic[1];
+      const org = seg.replace(ORG_TAIL, '$1*');
+      if (org !== seg && nameKnown(org)) seg = org;
       // v2.81 (NOW Cat's Claw: "Hypromellose and Stearic Acid (vegetable source)"): the last two names joined by "and" are two
       // names - not "Mono- und Diglyceride" (a word cut with "-"), not one exact name ("sweet and sour sauce"), not traces
       const am = seg.match(/^(.*\p{L}{3}[^-\s]*)\s+(?:and|und|и|et|e|y|en|és)\s+(\p{L}.*)$/iu);
@@ -5463,6 +5502,7 @@
       }
       if (!/\p{L}{3}/u.test(seg) || nameKnown(seg)) { out.push(seg); continue; }
       if (CONTACT_LINE.test(seg)) continue;                                 // v2.25: address, phone, web, e-mail: not an ingredient
+      const gl = gluedNames(seg); if (gl) { out.push(...gl); continue; }   // v2.95
       const jc = joinCut(seg); if (jc) { out.push(jc); continue; }
       // v2.25: running text with known names inside ("... Gefahr. SODIUM C14-16 OLEFIN SULFONATE. Enthält MENTHA ARVENSIS LEAF OIL ..."):
       // keep the names, drop the sentences. Not for a "may contain / traces" line: that keeps its words.
@@ -5511,7 +5551,7 @@
   // text ("при съхранение …", "най-добър до", "Произведено от", "Нетно количество"). They end the list. A nutrient with an amount
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
   const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
-  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective)/giu;
+  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch)/giu;
   const MAKER_END = /^(?:manufactured\s+(?:by|for)|produced\s+(?:by|for)|distributed\s+by|hergestellt\s+(?:von|f[üu]r|durch)|произведено\s+(?:от|за)|производител)/iu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
@@ -5686,11 +5726,12 @@
   function cleanOcr(text) {
     let s = ocrFlat(text);
     let heads = [...s.matchAll(HEAD_RE)];
-    if (!heads.length) return countryBlock(s) || s;
+    if (!heads.length) return countryBlock(s) || cutLabelTail(s);   // v2.95: storage text / nutrition table after a list without a heading
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
     // v2.24: several languages: the English block first, then the Cyrillic one (a block with fewer than 3 names does not win)
     if (heads.length > 1 && new Set(heads.map(h => headLang(h[1]))).size > 1) {
-      const rk = h => { const l = headLang(h[1]); return l === 'en' ? 0 : l === 'bg' ? 1 : 2; };
+      // v2.95 (study 6 Dec, ESN whey: the French list was taken, the German one was there): then the list in the app's language
+      const rk = h => { const l = headLang(h[1]); return l === 'en' ? 0 : l === 'bg' ? 1 : l === LANG ? 2 : 3; };
       const want = heads.map((h, i) => ({ h, i })).sort((x, y) => rk(x.h) - rk(y.h) || x.i - y.i);
       for (const { h, i } of want) {
         if (i === 0) break;                                   // the first block is the best one: nothing to change
@@ -5862,6 +5903,15 @@
     return { text: out, fixes: fixes.filter(f => !f.lost), sure, rows: rows.length, main, langs: [...new Set(others.map(b => b.lang))] };
   }
 
+  const knownWords = t => (String(t || '').match(/\p{L}{3,}/gu) || []).filter(w => nameKnown(w)).length;
+  // German warning text has few ingredient names too ("Verursacht schwere Augenschäden"): garbage = few known names AND either some
+  // Cyrillic in the reader's alphabet test or many "words" like "cYawb", "MaM", "Smwb" (Cyrillic letters read as Latin ones)
+  function garbledRead(t, cyrShare) {
+    const w = String(t || '').match(/\p{L}{3,}/gu) || [];
+    if (w.length < 6 || knownWords(t) / w.length >= 0.12) return false;
+    const odd = w.filter(x => /\p{Ll}\p{Lu}/u.test(x) || /^[^aeiouyäöüàáâèéêìíîòóôùúû]{4,}$/iu.test(x)).length;
+    return (cyrShare || 0) >= 0.12 || odd / w.length >= 0.25;
+  }
   async function onOcrRead() {
     if (!ocrFile) { toast(t('toast.photoFirst')); return; }
     if (ocrBusy) return;
@@ -5907,6 +5957,14 @@
           const rb = await ocrRun(image.slice(), 'bul');
           if (headOf(rb) || rb.conf > r.conf + 10) { r = rb; used = 'bul'; switched = true; }
         } catch (e) { /* the Bulgarian reader is not on the phone yet and no internet: keep the Latin text */ }
+      }
+      // v2.95 (study: a Bulgarian Milka label read with the Latin reader: "cwb cawb am MaM"): the reader's alphabet test can fail.
+      // A Latin read with almost no known word is read once more with the Cyrillic reader; the read with more known words stays.
+      if (r.engine === 'paddle' && r.script !== 'cyr' && auto && garbledRead(r.text, r.cyrShare)) {
+        try {
+          const rc = await ocrRun(image.slice(), 'bul', { script: 'cyr' }), cy = (rc.text.match(/[\u0400-\u04FF]/g) || []).length, la = (rc.text.match(/[A-Za-z\u00C0-\u017F]/g) || []).length;
+          if (cy >= la && knownWords(rc.text) >= knownWords(r.text) + 2) { r = rc; used = 'bul'; switched = true; }
+        } catch (e) { /* keep the first read */ }
       }
       if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: a new read started (v2.85: leaving the screen no longer stops it)
       setReadPct(0.95);
@@ -7963,7 +8021,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-6.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-7.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {
@@ -8031,7 +8089,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces };
 
   init();
 })();
