@@ -5503,33 +5503,54 @@
   // v2.95 (study: "Hefe. Zucker", "Zink Kupfer", "Frischkäse Rahm Zucker", "VOLLMILCHPULVER Kakaobutter"): an unknown piece that is
   // 2-5 known names with the comma lost (or a dot in its place) = those names. In a list with capitals and small letters each
   // name must start with a capital ("Salz jodiert" stays one name: "jodiert" is no name anyway).
-  function gluedNames(seg) {
-    const s0 = String(seg).trim(), known = x => x.replace(/[^\p{L}]/gu, '').length >= 3 && nameKnown(x);
+  function gluedNames(seg, strict) {
+    const s0 = String(seg).trim(), known = x => x.replace(/[^\p{L}]/gu, '').length >= 3 && (strict ? strict(x) : nameKnown(x));
     const dots = s0.split(/\.\s+(?=\p{Lu})/u).map(x => x.trim()).filter(Boolean);
     if (dots.length >= 2 && dots.length <= 4 && dots.every(known)) return dots.map(x => x.replace(/\.$/, ''));
     const toks = []; let d = 0, cur = '';
     for (const ch of s0) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (ch === ' ' && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
     if (cur) toks.push(cur);
     if (toks.length < 2 || toks.length > 6 || LCDB.knownFood(s0)) return null;
-    const mixed = /\p{Ll}/u.test(s0) && /\p{Lu}/u.test(s0), cap = x => !mixed || /^[\p{Lu}\d(]/u.test(x.replace(/^[\d.,\s%]+/, ''));
-    const best = [[]];
+    // v2.99: "(E551)" does not make a small-letter list mixed ("salt anti-caking agent (E551)"); a name of 2+ words may start small
+    // ("natives Olivenöl extra", "fettarmes Kakaopulver") and "vOLLMILCHPULVER" is a word in capitals (capK 2 = allowed, but a split
+    // with capital starts wins)
+    const s1 = s0.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/(?<!\p{L})E\s?\d{3,4}[a-z]?(?!\p{L})/gu, ' ');
+    const mixed = /\p{Ll}/u.test(s1) && /\p{Lu}/u.test(s1);
+    const capK = x => { if (!mixed) return 1; const y = x.replace(/^[\d.,\s%]+/, ''); if (/^[\p{Lu}\d(]/u.test(y)) return 1; return /^\p{Ll}\p{Lu}{2}/u.test(y) || (/\s/.test(y.trim()) && LCDB.knownFood(y)) ? 2 : 0; };
+    // v2.99: the fewest names win, then the split with fewer small starts ("Haselnüsse* gemahlen, Kakaobutter*"); the whole piece is no
+    // split (it may count as known only because an additive is inside it)
+    const best = [[]], cost = [0];
     for (let i = 1; i <= toks.length; i++) {
       best[i] = null;
       for (let j = 0; j < i; j++) {
-        if (!best[j]) continue;
-        const part = toks.slice(j, i).join(' ');
-        if (!known(part) || !cap(part)) continue;
-        if (!best[i] || best[j].length + 1 < best[i].length) best[i] = best[j].concat(part);
+        if (!best[j] || (j === 0 && i === toks.length)) continue;
+        const part = toks.slice(j, i).join(' '), k = capK(part);
+        if (!k || !known(part)) continue;
+        const c = cost[j] + 10 + (k === 2 ? 1 : 0);
+        if (!best[i] || c < cost[i]) { best[i] = best[j].concat(part); cost[i] = c; }
       }
     }
     const r = best[toks.length];
     return r && r.length >= 2 && r.length <= 5 ? r : null;
   }
+  // v2.99 (reader plan 3a): two names with the comma lost are split also when one of them is an additive ("sugar citric acid") - but
+  // only into names that are known by themselves, not only because an additive is inside ("of fatty acids", "49,5 % (Zucker, … Vanillin)"),
+  // never into a bare class word ("Backtriebmittel") or a bare generic word ("Extrakt", "flavour", "preparation")
+  const CLASS_W = 'säuerungsmittel|säureregulator(?:en)?|trennmittel|schaumverhüter|antioxidationsmittel|antioxidans|füllstoffe?|farbstoffe?|emulgator(?:en)?|schmelzsalze?|festigungsmittel|geschmacksverstärker|mehlbehandlungsmittel|schaummittel|geliermittel|überzugsmittel|feuchthaltemittel|konservierungsstoffe?|treibgas|backtriebmittel|komplexbildner|stabilisator(?:en)?|sü(?:ß|ss)ungsmittel|verdickungsmittel|acidity\\s+regulators?|anti-?\\s?caking\\s+agents?|anti-?\\s?foaming\\s+agents?|antioxidants?|bulking\\s+agents?|colou?rs?|emulsifiers?|emulsifying\\s+salts?|firming\\s+agents?|flavou?r\\s+enhancers?|flour\\s+treatment\\s+agents?|gelling\\s+agents?|glazing\\s+agents?|humectants?|preservatives?|raising\\s+agents?|sequestrants?|stabili[sz]ers?|sweeteners?|thickeners?|(?:регулатор|коректор)и?\\s+на\\s+киселинност(?:та)?|подкиселители?|антиоксиданти?|оцветители?|емулгатори?|стабилизатори?|сгъстители?|консерванти?|подсладители?|овкусители?|набухватели?|глазиращи?\\s+агенти?|влагозадържащи?\\s+агенти?|желиращи?\\s+агенти?|(?:противо|анти)слепващи?\\s+агенти?';
+  const CLASS_ONLY = new RegExp('^(?:' + CLASS_W + ')$', 'iu'), CLASS_VAL = new RegExp('^(?:' + CLASS_W + ')(?!\\p{L})\\s*[(:：]?\\s*\\S', 'iu');
+  const GENERIC_ONE = /^(?:extra[ck]te?|extrakte?|pulver|powder|aroma|aromen|konzentrat|concentrate|flavou?rs?|flavou?rings?|preparation|zubereitung|mischung|mix|blend|sirup|syrup|essig|vinegar|öl|oil|saft|juice|mehl|flour|starch|stärke)$/iu;
+  function strongName(x) {
+    const t = String(x).trim(), core = t.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').replace(/[*¹²³†‡]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!/^[\d.,\s%]*\p{L}/u.test(t) || !core || GENERIC_ONE.test(core) || (CLASS_ONLY.test(core) && !/[(\[]/.test(t))) return false;
+    return LCDB.knownFood(t) || LCDB.cosExact(t) || (CLASS_VAL.test(t) && nameKnown(t));
+  }
   function repairNames(text) {
     if (!DBINFO || !text) return text;
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
     const segs = LCDB.splitIngredients(text), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
+    let si = -1;
     for (let seg of segs) {
+      si++;
       // v2.95 (study of 246 Open Food Facts photos, 6 Dec): a lone letter is no name ("S"); an icon read as a letter before a name
       // ("V Wasser", "D Dill") goes; the organic footnote that lost its dot goes ("Pfeffer** aus kontrolliert biologischem Anbau")
       if (/^\s*\p{L}\s*[.,]?\s*$/u.test(seg)) continue;
@@ -5537,6 +5558,16 @@
       if (ic && !nameKnown(seg) && nameKnown(ic[1])) seg = ic[1];
       const org = seg.replace(ORG_TAIL, '$1*');
       if (org !== seg && nameKnown(org)) seg = org;
+      // v2.99: the list's last name with a short scrap after it ("Sonnenblumenöl cu", "Xanthan 100 a"): the scrap goes
+      if (si === segs.length - 1 && /\p{L}{3}/u.test(seg) && !nameKnown(seg)) {
+        let t2 = seg;
+        while (/\s(?:\p{Ll}{1,2}|[^\p{L}\p{N}\s]{1,3}|\d{1,3})[.,]?\s*$/u.test(t2)) { t2 = t2.replace(/\s+\S+\s*$/, ''); if (nameKnown(t2)) { seg = t2; break; } }
+      }
+      // v2.99: two names with the comma lost, one of them an additive ("sugar citric acid", "salt anti-caking agent (E551)"): the
+      // additive made the piece count as known, so it was never split
+      if (/\p{L}{3}/u.test(seg) && !/[:：]/.test(seg) && hasAdditive(seg) && !LCDB.knownFood(seg) && !LCDB.foodExact(seg) && !LCDB.cosExact(seg)) {
+        const g2 = gluedNames(seg, strongName); if (g2) { out.push(...g2); continue; }
+      }
       // v2.81 (NOW Cat's Claw: "Hypromellose and Stearic Acid (vegetable source)"): the last two names joined by "and" are two
       // names - not "Mono- und Diglyceride" (a word cut with "-"), not one exact name ("sweet and sour sauce"), not traces
       const am = seg.match(/^(.*\p{L}{3}[^-\s]*)\s+(?:and|und|и|et|e|y|en|és)\s+(\p{L}.*)$/iu);
@@ -5594,10 +5625,10 @@
   // text ("при съхранение …", "най-добър до", "Произведено от", "Нетно количество"). They end the list. A nutrient with an amount
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
   const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
-  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|консумира[йи]те|условие\s+(?:на|за)\s+съхранение|условия\s+за\s+съхранение|референтни\s+количества|с\s+масленост|независимо\s+от\s+многократн|произход\s*[:\-–]?\s*(?:ес|българия|гърция|румъния|турция|италия|германия|полша)(?!\p{L})|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+с[ъь]хранение|да\s*се\s*с[ъь]хранява|с[ъь]хранява[йи]те|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch)/giu;
+  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|консумира[йи]те|условие\s+(?:на|за)\s+съхранение|условия\s+за\s+съхранение|референтни\s+количества|с\s+масленост|независимо\s+от\s+многократн|произход\s*[:\-–]?\s*(?:ес|българия|гърция|румъния|турция|италия|германия|полша)(?!\p{L})|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+с[ъь]хранение|да\s*се\s*с[ъь]хранява|с[ъь]хранява[йи]те|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch|allerg(?:y|en)\s+advice|allergy\s+information|dietary\s+advice|for\s+allergens|nutrition(?:al)?\s+inform|cooking\s+instructions|pre\s?[pv]aration\s+instructions|made\s+(?:using|in\s+(?:the\s+)?(?:uk|eu|china|germany|ireland|italy|a\s+shared|a\s+factory|a\s+facility))|not\s+suitable\s+for|verwendung\s*:|(?:ge)?[öo]ffnet\s+(?:unter|bei|gek[üu]hlt)|allergens?\s+in\s+bold|see\s+ingredients\s+in)/giu;
   // v2.97 (Bulgarian study 6 Dec: "краве масло с масленост … условие на съхранение", "млечен протеин произход ЕС"): a list of one or
   // two names had no end, because a label end needs 3 names before it. These Bulgarian label words end even a short list.
-  const STRONG_END = /(?<!\p{L})(?:с\s+масленост|хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|услови[ея]\s+(?:на|за)\s+с[ъь]хранение|най-добър\s+до|да\s*се\s*с[ъь]хранява|произход\s*[:\-–]?\s*ес(?!\p{L}))/giu;
+  const STRONG_END = /(?<!\p{L})(?:с\s+масленост|хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|услови[ея]\s+(?:на|за)\s+с[ъь]хранение|най-добър\s+до|да\s*се\s*с[ъь]хранява|произход\s*[:\-–]?\s*ес(?!\p{L})|allerg(?:y|en)\s+advice|allergy\s+information|dietary\s+advice|for\s+allergens|nutrition(?:al)?\s+inform|cooking\s+instructions|pre\s?[pv]aration\s+instructions)/giu;
   const MAKER_END = /^(?:manufactured\s+(?:by|for)|produced\s+(?:by|for)|distributed\s+by|hergestellt\s+(?:von|f[üu]r|durch)|произведено\s+(?:от|за)|производител)/iu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
@@ -5618,7 +5649,26 @@
     if (at < 0) for (const m of b.matchAll(STRONG_END)) if (depthOk(m.index) && /\p{L}{3}/u.test(b.slice(0, m.index))) { at = m.index; break; }   // v2.97
     return at;
   }
-  function cutLabelTail(b) {
+  // v2.99 (reader plan 3a): a bracket the reader never closed ("Wheat Flour [with Calcium, …", "gegart (54 %) (Trinkwasser, …") hid every
+  // label end after it and held the rest of the list as one name: it does not count for the depth, and it closes at the end of the
+  // list (before a "may contain" sentence)
+  function openAt(b) { const st = []; for (let i = 0; i < b.length; i++) { const ch = b[i]; if (ch === '(' || ch === '[') st.push(i); else if ((ch === ')' || ch === ']') && st.length) st.pop(); } return st; }
+  function cutLabelTail(b0) {
+    const op = openAt(b0);
+    if (!op.length) return cutLabelTail1(b0);
+    let b = b0;
+    for (const i of op) b = b.slice(0, i) + (b[i] === '(' ? '\uE000' : '\uE001') + b.slice(i + 1);
+    let r = cutLabelTail1(b);
+    const ph = [...r].filter(c => c === '\uE000' || c === '\uE001');
+    if (!ph.length) return r;
+    const p = Math.max(r.lastIndexOf('\uE000'), r.lastIndexOf('\uE001')), cl = ph.reverse().map(c => (c === '\uE000' ? ')' : ']')).join('');
+    let ins = -1;
+    for (const m of r.slice(p).matchAll(/[.!]\s+/g)) if (TRACE_START.test(r.slice(p + m.index + m[0].length))) { ins = p + m.index; break; }
+    if (ins < 0) ins = r.length - (r.match(/[\s.,;]*$/) || [''])[0].length;
+    r = r.slice(0, ins) + cl + r.slice(ins);
+    return r.replace(/\uE000/g, '(').replace(/\uE001/g, '[');
+  }
+  function cutLabelTail1(b) {
     const at = labelTailAt(b);
     if (at < 0) return b;
     const head = b.slice(0, at).replace(/[\s,;:.\-–]+$/, ''), tail = b.slice(at);
@@ -5762,9 +5812,26 @@
     }
     return out;
   }
+  // v2.99 (reader plan 3a, 6 Dec: the gold loss table): a heading printed without its colon ("INGREDIENTS⏎Wheat Flour", "Ingredients Whole
+  // Milk.", "OUR INGREDIENTS..", "Съставки;", "… риган. Съставки. Пшенично брашно") gets one: alone on its line, or with a capital at the
+  // start of a line or a sentence and a name after it. Not in running text ("see ingredients in bold", "Минерален състав").
+  const HEAD_LINE = new RegExp('(^|\\n|[.!]\\s*)([ \\t]*(?:[^\\p{L}\\n]{1,2}[ \\t]+)?(?:(?:our|my|unsere|наши)\\s+)?)(' + Object.values(HEADS).join('|') + ')((?:\\s*\\/\\s*\\p{L}+)*)(?:[ \\t]*\\.{1,3}|[ \\t]*;)?(?=[ \\t]*(\\n|[ \\t]+\\S))', 'giu');
+  const HEAD_NEXT_NO = /^(?:aus|from|of|in|made|and|und|&|и|от|с|with|see|listed|are|is|list|are|для)$/iu;
+  function headColon(t) {
+    return String(t).replace(HEAD_LINE, function (m, pre, lead, w, more, nl) {
+      const at = arguments[arguments.length - 2], all = arguments[arguments.length - 1], after = all.slice(at + m.length);
+      if (/^\s*[:：]/.test(after)) return m;
+      if (nl !== '\n') {
+        if (!/^\p{Lu}/u.test(w) || /^[ \t]*[^\n,.;:()]{1,30}[:：]/u.test(after)) return m;   // "Zutaten Teig:" is a heading of its own
+        const nx = after.trim().split(/\s+/)[0] || '';
+        if (HEAD_NEXT_NO.test(nx) || /^[(\[&\/]/.test(nx)) return m;
+      }
+      return pre + lead + w + more + ':';
+    });
+  }
   function ocrFlat(text) {
     // v2.97: Latin letters of the same shape inside Cyrillic words and the other way round (LCDB.fixScript, photo rules)
-    const t0 = String(text || '').replace(/[­]/g, ''), t1 = closeOpen(LCDB.fixScript ? LCDB.fixScript(t0, true) : t0);
+    const t0 = String(text || '').replace(/[­]/g, ''), t1 = closeOpen(LCDB.fixScript ? LCDB.fixScript(headColon(t0), true) : headColon(t0));
     let s = lineCommas(capJoin(tableZip(joinHyphens(t1))));
     // v2.79 (egg spread "SENF-\nKORN"): a word of big letters cut at the line end is joined too
     s = s.replace(/(\p{Lu}{2})[-‐‑–][ \t]*\n[ \t]*(?=\p{Lu}{2})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
@@ -5829,11 +5896,38 @@
     const byRank = cands.slice().sort((a, b) => a.rank - b.rank || a.at - b.at), top = byRank[0];
     return byRank.filter(c => c.share >= top.share - SHARE_GAP).reduce((m, c) => (c.known > m.known ? c : m), top);
   }
+  // v2.99 (reader plan 3a): after the last name a dot and label text often follow ("Xanthan. 100 a", "Potato Starch. Made using British
+  // and EU milk", "Citronensäure. *aus kontrolliert biologischer Landwirtschaft"). In the last piece of the list a sentence after the first
+  // one stays only when it is a known name, a "may contain" sentence or "Contains …" with an allergen; "may contain" sentences after it stay.
+  function tailSentences(s) {
+    let d = 0, cut = 0;
+    for (let i = 0; i < s.length; i++) { const ch = s[i]; if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); else if ((ch === ',' || ch === ';') && d === 0) cut = i + 1; }
+    const head = s.slice(0, cut), last = s.slice(cut), ends = [];
+    d = 0;
+    for (let i = 0; i < last.length; i++) {
+      const ch = last[i];
+      if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1);
+      else if ((ch === '.' || ch === '!') && d === 0 && /\s/.test(last[i + 1] || '') && /\S/.test(last.slice(i + 1))) {
+        const before = last.slice(0, i), w = (before.match(/[\p{L}\p{N}]+$/u) || [''])[0];
+        if (/[)%*\]]$/.test(before) || w.replace(/\P{L}/gu, '').length >= 3 || (/\d/.test(w) && /\p{L}/u.test(w))) ends.push(i);
+      }
+    }
+    if (!ends.length) return s;
+    const sents = []; let st = 0;
+    for (const e of ends) { sents.push(last.slice(st, e + 1)); st = e + 1; }
+    sents.push(last.slice(st));
+    const trace = x => TRACE_LINE.test(x) || TRACE_START.test(x.trim());
+    const keep = x => { const y = x.trim().replace(/[.!]$/, '').trim(); return !y || trace(y) || (/^(?:contains?|enth(?:ä|a)lt|с[ъь]държа)(?!\p{L})/iu.test(y) && hasAllergen(y)) || (/\p{L}{3}/u.test(y) && nameKnown(y)); };
+    let k = 1; while (k < sents.length && keep(sents[k])) k++;
+    if (k >= sents.length) return s;
+    const tr = sents.slice(k + 1).filter(trace);
+    return (head + sents.slice(0, k).join('')).replace(/\s+$/, '') + (tr.length ? ' ' + tr.join(' ').trim() : '');
+  }
   function cleanOcr(text) { return oneScript(cleanOcr0(text)); }
   function cleanOcr0(text) {
     let s = ocrFlat(text);
     let heads = [...s.matchAll(HEAD_RE)];
-    if (!heads.length) return countryBlock(s) || cutLabelTail(s);   // v2.95: storage text / nutrition table after a list without a heading
+    if (!heads.length) return countryBlock(s) || tailSentences(cutLabelTail(s));   // v2.95: storage text / nutrition table after a list without a heading
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
     // v2.24: several languages: the English block first, then the Cyrillic one (a block with fewer than 3 names does not win)
     // v2.95 (study 6 Dec, ESN whey: the French list was taken, the German one was there): then the list in the app's language
@@ -5860,7 +5954,7 @@
       const between = s.slice(start, h.index).replace(/[^\p{L}]/gu, '');
       if (between.length >= 15 && headLang(h[1]) !== first) { s = s.slice(0, h.index).trim(); break; }
     }
-    s = finishList(s).replace(/\)\s+\d{1,2}[.,]?$/, ')');   // v2.76 (Sprite: "(Natriumcitrate) 4.")
+    s = tailSentences(finishList(s).replace(/\)\s+\d{1,2}[.,]?$/, ')'));   // v2.76 (Sprite: "(Natriumcitrate) 4.")
     return joined ? s.slice(s.match(HEAD_RE)[0].length).trim() : s;
   }
 

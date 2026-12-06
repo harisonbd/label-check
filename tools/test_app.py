@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.98' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.99' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v117')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v118')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v117'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v118'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v117' not in keys: break
+        if 'label-check-v118' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v117' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v118' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4846,6 +4846,37 @@ with sync_playwright() as p:
     ok(r == GOOD_BG, 'v2.98: the box on the photo goes round the list the app reads best (%s)' % r[:50])
     r = pg.evaluate("rs => LC.oneListLang(rs.map(t => ({ text: t }))).map(x => x.text)", [BAD_EN, BAD_EN, GOOD_BG])
     ok(r == [GOOD_BG], 'v2.98: several photos (2 English, 1 Bulgarian): the photos of the best read language are joined (%s)' % r)
+    ctx.close()
+    # ---- v2.99 (reader plan step 3a, user 6 Dec: "Yes, rules first"): list end and split rules from the gold loss table ----
+    print('v2.99: list end and split rules')
+    ctx, pg = new_page(b, base, 'en-GB')
+    T99 = ['Pasteurised whole milk\nIngredients Whole Milk.\nAllergy Advice For allergens, see ingredients in bold.',
+           'OUR INGREDIENTS..\nChicken Breast (50%), Rice Flour, Salt, Black Pepper Extract. For allergens see ingredients in CAPITAL LETTERS.',
+           'For allergens see ingredients in bold. Wasser, Zucker, Salz',
+           'Zutaten: Kichererbsen gegart (54 %) (Trinkwasser, Kichererbsen (25 %), Rapsöl, Sesam (12 %), Zitronensaft, Speisesalz. Unter Schutzatmosphäre verpackt. Nach dem Öffnen gekühlt aufbewahren.',
+           'Zutaten: Wasser, Zucker, Salz, Verdickungsmittel: Xanthan. 100 a',
+           'Zutaten: Mehl, Zucker, Salz, Vitamin B12. Allergiehinweis: Siehe Zutaten in FETT für Allergene. Kann NÜSSE und MILCH enthalten.',
+           'Печени кръгчета с вкус домат. Съставки. пшенично брашно, растително масло, сол, мая.',
+           'INGREDIENTS\n100% Durum Wheat Semolina.\nAllergen in bold.']
+    r = pg.evaluate("ts => ts.map(t => LC.cleanOcr(t))", T99)
+    ok(r[0] == 'Ingredients: Whole Milk.' and r[1] == 'INGREDIENTS: Chicken Breast (50%), Rice Flour, Salt, Black Pepper Extract.', 'v2.99: a heading without its colon ("Ingredients Whole Milk.", "OUR INGREDIENTS..") starts the list; "Allergy Advice" / "For allergens" end it (%s)' % r[:2])
+    ok(r[2] == T99[2], 'v2.99: "see ingredients in bold" in running text is no heading (%s)' % r[2])
+    ok(r[3] == 'Zutaten: Kichererbsen gegart (54 %) (Trinkwasser, Kichererbsen (25 %), Rapsöl, Sesam (12 %), Zitronensaft, Speisesalz).', 'v2.99: a bracket the reader never closed no longer hides the label end; it closes at the end of the list (%s)' % r[3])
+    r3 = pg.evaluate("t => LCDB.labelSegments(t).segs.length", r[3])
+    ok(r3 == 7, 'v2.99: ... and the names inside it are names of their own (%s)' % r3)
+    ok(r[4] == 'Zutaten: Wasser, Zucker, Salz, Verdickungsmittel: Xanthan.', 'v2.99: label scraps after the last name and a dot go ("Xanthan. 100 a") (%s)' % r[4])
+    ok(r[5] == 'Zutaten: Mehl, Zucker, Salz, Vitamin B12. Kann NÜSSE und MILCH enthalten.', 'v2.99: the "may contain" sentence after cut label text stays (%s)' % r[5])
+    ok(r[6] == 'Съставки: пшенично брашно, растително масло, сол, мая.', 'v2.99: "Съставки." with a dot is the heading (%s)' % r[6])
+    ok(r[7] == 'INGREDIENTS: 100% Durum Wheat Semolina.', 'v2.99: a one-name list ends at the dot ("Allergen in bold.") (%s)' % r[7])
+    R99 = ['INGREDIENTS: Potatoes, sugar citric acid, salt anti-caking agent (E551), Sunflower Oil cu',
+           'Zutaten: Wasser, Backtriebmittel Natriumhydrogencarbonat, Haselnüsse* gemahlen Kakaobutter*',
+           'Zutaten: Weizenmehl, Weizenmalzmehl natives Olivenöl extra, Kakaobutter vOLLMILCHPULVER, Hefe',
+           'Ingredients: water, coloured cheddar cheese (milk), mono and diglycerides of fatty acids, banana caramel flavour preparation']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames(t))", R99)
+    ok(r[0] == 'INGREDIENTS: Potatoes, sugar, citric acid, salt, anti-caking agent (E551), Sunflower Oil', 'v2.99: names with the comma lost next to an additive are split, a scrap after the last name goes (%s)' % r[0])
+    ok(r[1] == 'Zutaten: Wasser, Backtriebmittel Natriumhydrogencarbonat, Haselnüsse* gemahlen, Kakaobutter*', 'v2.99: a class stays with its additive; the split with capital starts wins (%s)' % r[1])
+    ok(r[2] == 'Zutaten: Weizenmehl, Weizenmalzmehl, natives Olivenöl extra, Kakaobutter, vOLLMILCHPULVER, Hefe', 'v2.99: a name may start small ("natives Olivenöl extra") or be misread capitals ("vOLLMILCHPULVER") (%s)' % r[2])
+    ok('coloured cheddar cheese (milk)' in r[3] and 'diglycerides of fatty acids' in r[3] and 'banana caramel flavour preparation' in r[3], 'v2.99: no split into generic words or names known only by an additive inside (%s)' % r[3])
     ctx.close()
     b.close()
 srv.shutdown()
