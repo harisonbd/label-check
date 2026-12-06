@@ -15,8 +15,51 @@
   // v2.47: Bulgarian labels often write E-numbers with the Cyrillic letter ("Е621"): it becomes the Latin "e621".
   // Capital "Е" also with a space ("Е 621"); small "е" only right before the digits ("е621"), because "е 100 г" is normal Bulgarian.
   const latinE = s => String(s || '').replace(/(^|[^\p{L}\p{N}])Е(?=[\s‐-―-]?\d{3})/gu, '$1E').replace(/(^|[^\p{L}\p{N}])е(?=-?\d{3})/gu, '$1e');
+  // v2.97 (reader research 6 Dec): a word with Latin AND Cyrillic letters is a reader (or typing) mistake: "Brлexидpaти",
+  // "kuceлuHa", "satиrates". Bulgarian uses one alphabet. The letters that exist in one alphabet only decide ("л", "д", "s", "t");
+  // a word of look-alikes only (a/а, e/е, p/р …) takes the alphabet of the text around it ("Pа" in a Bulgarian text = "Ра").
+  // ocr = photo text: the Bulgarian letter forms of т, и, д, г, п look like m, u, g, r, n ("проgykm" = продукт); m and u can
+  // also be м and у ("Kaлиym" = Калиум): the form that is a known word wins (food names + the reader's word list), else м / и.
+  // Equal and unclear words stay as they are ("ВG"). E-numbers ("Е621") are latinE's job. Replaces the v2.33 rule in app.js.
+  const LAT2CYR = { A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х', Y: 'У',
+    a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у', k: 'к', m: 'м' };
+  const LAT2CYR_OCR = Object.assign({}, LAT2CYR, { u: 'и', g: 'д', r: 'г', n: 'п' });
+  const OCR_ALT = { m: 'т', u: 'у' };
+  const CYR2LAT = { А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', К: 'K', М: 'M', О: 'O', Р: 'P', Т: 'T', Х: 'X', У: 'Y',
+    а: 'a', с: 'c', е: 'e', о: 'o', р: 'p', х: 'x', у: 'y', к: 'k' };
+  const CYR2LAT_OCR = Object.assign({}, CYR2LAT, { и: 'u', т: 'm', м: 'm', п: 'n' });
+  const HAS_LAT = /[A-Za-z]/, HAS_CYR = /[\u0400-\u04FF]/, IS_CYR = /\p{Script=Cyrillic}/u, IS_LAT = /\p{Script=Latin}/u;
+  const SHORT_BG = new Set(['от', 'до', 'по', 'на', 'за', 'се', 'да', 'не', 'при', 'със', 'без', 'или', 'към', 'след', 'като', 'през']);
+  const cyrKnown = w => { const k = w.toLowerCase().replace(/й/g, 'и').replace(/ё/g, 'е'); return !!(SHORT_BG.has(k) || (cyrWords && cyrWords.has(k)) || cyrExtra.has(k) || (FOODNAMES && FOODNAMES.has(k))); };
+  function fixScript(s, ocr) {
+    s = String(s == null ? '' : s);
+    if (!HAS_LAT.test(s) || !HAS_CYR.test(s)) return s;
+    const toC = ocr ? LAT2CYR_OCR : LAT2CYR, toL = ocr ? CYR2LAT_OCR : CYR2LAT;
+    let tc = 0, tl = 0;
+    for (const ch of s) { if (IS_CYR.test(ch)) tc++; else if (IS_LAT.test(ch)) tl++; }
+    const textSide = tc >= 2 * tl ? 1 : tl >= 2 * tc ? -1 : 0;
+    return s.replace(/\p{L}+/gu, w => {
+      let c = 0, l = 0, oc = 0, ol = 0;
+      for (const ch of w) {
+        if (IS_CYR.test(ch)) { c++; if (!toL[ch]) oc++; } else if (IS_LAT.test(ch)) { l++; if (!toC[ch]) ol++; }
+      }
+      if (!c || !l) return w;
+      const chars = [...w], alt = ocr ? chars.map((ch, i) => (OCR_ALT[ch] ? i : -1)).filter(i => i >= 0).slice(0, 3) : [];
+      const make = mask => chars.map((ch, i) => { const k = alt.indexOf(i); return k >= 0 && (mask >> k) & 1 ? OCR_ALT[ch] : toC[ch] || ch; }).join('');
+      const latin = () => { let out = ''; for (const ch of w) out += toL[ch] || ch; return out; };
+      const known = () => { for (let mask = 0; mask < (1 << alt.length); mask++) { const v = make(mask); if (cyrKnown(v)) return v; } return null; };
+      if (oc === ol) {   // only look-alikes: a known word decides, then the text around it
+        const kc = known(); if (kc) return kc;
+        const lw = latin(); if (FOODNAMES && FOODNAMES.has(lw.toLowerCase())) return lw;
+      }
+      const side = oc > ol ? 1 : ol > oc ? -1 : textSide || (c > l ? 1 : l > c ? -1 : 0);
+      if (!side) return w;
+      if (side < 0) return latin();
+      return known() || make(0);
+    });
+  }
   function norm(s) {
-    return latinE(s).toLowerCase().replace(/ß/g, 'ss').replace(/ё/g, 'е')
+    return latinE(fixScript(s)).toLowerCase().replace(/ß/g, 'ss').replace(/ё/g, 'е')
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9а-я]+/g, ' ').trim();
   }
@@ -137,7 +180,7 @@
     return null;
   }
   // "May contain traces" (v2.9): the part of a label after these words lists traces, not ingredients.
-  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+(?:also\s+)?contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+съдържа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s+sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI
+  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s+(?:also\s+)?contain|traces\s+of|can\s+contain\s+traces|може\s+да\s+с[ъь]държа|следи\s+от|nyomokban|tartalmazhat|může\s+obsahovat|môže\s+obsahovať|lahko\s+vsebuje|sledi|poate\s+con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s+sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI
   // v2.51: words split off "Lycopene (synthetic, tomato, …)" in the data are no names of E160d ("tomato powder" is no colour)
   const BAD_ADDITIVE_NAMES = new Set(['tomato', 'synthetic']);
   const additiveNames = (a, lang) => (a.n[lang] || []).concat((EXTRA_ADDITIVE_NAMES[a.e] || {})[lang] || []).filter(n => !BAD_ADDITIVE_NAMES.has(String(n).trim().toLowerCase()));
@@ -338,10 +381,38 @@
   // v2.83 (gaps in products Claude checked): plural "…aromen" = "…aroma" (Zitronenaromen); a known name after each step of
   // taking words off (Natürliches Orangen-Aroma mit anderen natürlichen Aromen: only the head word was known with "natürliches").
   const aromaOne = x => x.replace(/aromen$/, 'aroma');
+  // v2.97: Bulgarian words around a known name (from the Open Food Facts processing taxonomy, ODbL): "сушени домати",
+  // "печени белени чушки", "варена шунка", "мая хлебна пресована", "доматено пюре на прах". Written as after norm() (й -> и).
+  const BG_PROC = ('био|натурален|натурална|натурално|натурални|пресен|пресна|пресно|пресни|прясно|прясна|свеж|свежа|свежо|свежи|цял|цяла|цяло|цели|' +
+    'сух|суха|сухо|сухи|бял|бяла|бяло|бели|черен|черна|черно|черни|червен|червена|червено|червени|зелен|зелена|зелено|зелени|жълт|жълта|жълто|жълти|' +
+    'кафяв|кафява|кафяво|кафяви|тъмен|тъмна|тъмно|тъмни|' +
+    ['ароматизиран', 'белен', 'варен', 'възстановен', 'дестилиран', 'дехидратиран', 'екструдиран', 'замразен', 'захаросан', 'изсушен', 'карамелизиран',
+      'кристализиран', 'лактоферментиран', 'маринован', 'модифициран', 'нарязан', 'настърган', 'натрошен', 'обезкостен', 'обезмаслен', 'обезсолен',
+      'обелен', 'опушен', 'пастьоризиран', 'печен', 'подсладен', 'пресован', 'пушен', 'пържен', 'рафиниран', 'реконституиран', 'рехидратиран',
+      'сготвен', 'смлян', 'млян', 'стерилизиран', 'суров', 'сушен', 'хидратиран', 'хидрогениран', 'хомогенизиран', 'нехидрогениран',
+      'непастьоризиран', 'нефилтриран', 'кондензиран', 'смлян', 'мляно', 'млени', 'смлени', 'ферментирал', 'полуобезмаслен', 'пълномаслен', 'нискомаслен']
+      .map(w => w.endsWith('ал') ? w + '|' + w + 'а|' + w + 'о|' + w.slice(0, -2) + 'али' : w + '|' + w + 'а|' + w + 'о|' + w + 'и').join('|'));
+  const WRAP_HEAD_BG = new RegExp('^(?:(?:' + BG_PROC + ') )+');
+  const WRAP_TAIL_BG = new RegExp(' (?:' + BG_PROC + '|на прах|на гранули|на кубчета|на пюре|от концентрат|без костилка|без кости и кожа|' +
+    '(?:от )?(?:контролирано )?биологично (?:земеделие|производство))$');
+  // v2.97: a Bulgarian plural or "the" form of a known name: "лимони" (лимон), "ябълки" (ябълка), "доматите", "захарта"
+  function bgOne(b) {
+    const m = b.match(/^(.*?)([а-я]{4,})$/); if (!m) return [];
+    const [, pre, w] = m, out = [];
+    for (const [end, adds] of [['ите', ['', 'а', 'я']], ['ове', ['']], ['еве', ['']], ['ета', ['е']], ['ът', ['']], ['ят', ['', 'я']], ['та', ['']], ['то', ['']], ['и', ['', 'а', 'я', 'о']]])
+      if (w.endsWith(end) && w.length - end.length >= 3) for (const a of adds) out.push(pre + w.slice(0, -end.length) + a);
+    return out;
+  }
   function knownCore(base) {
     if (/aromen$/.test(base) && FOODNAMES.has(aromaOne(base))) return true;
     const hit = x => x !== base && x.length >= 4 && (FOODNAMES.has(x) || FOODNAMES.has(aromaOne(x)));
     let b = base, prev;
+    if (/[а-я]/.test(base)) {   // v2.97: Bulgarian
+      const one = x => x !== base && (FOODNAMES.has(x) && (x.length >= 4 || SHORT_FOOD_N.has(x)));
+      let c = base, p;
+      do { p = c; for (const rx of [WRAP_TAIL_BG, WRAP_HEAD_BG]) { c = c.replace(rx, ''); if (one(c)) return true; } } while (c !== p && c);
+      for (const x of new Set([base, c])) if (x.length >= 5) for (const y of bgOne(x)) if (one(y)) return true;
+    }
     do { prev = b; for (const rx of [WRAP_TAIL, WRAP_HEAD]) { b = b.replace(rx, ''); if (hit(b)) return true; } } while (b !== prev && b);
     if (!/^[a-z]{9,}$/.test(b)) return false;
     for (const w of new Set([b, b.replace(/(?:en|e|n|s)$/, '')])) for (let i = 3; i <= w.length - 6; i++) {
@@ -354,6 +425,7 @@
   const SHORT_FOOD = ['сол', 'мед', 'мая', 'лук', 'соя', 'чай', 'öl', 'ei', 'tee', 'oil', 'tea', 'egg', 'soy', 'rye', 'apă', 'ouă', 'unt', 'ou', 'soľ', 'med', 'čaj', 'sůl', 'sol', 'só',
     'eau', 'sel', 'sal', 'ail', 'riz',   // v2.66: water, salt, garlic, rice (French, Spanish)
     'rum', 'ром',   // v2.83 (Ritter Sport Rum Trauben Nuss)
+    'боб', 'нар', 'чиа',   // v2.97: beans, pomegranate, chia (Bulgarian)
     'lab'];   // v2.94 (Spar Carbonara "Hartkäse (Milch, Salz, Lab, …)": rennet in German)
   let SHORT_FOOD_N = new Set();
 
@@ -1018,15 +1090,39 @@
   // v2.33: two Cyrillic words the reader glued together ("лактозамонохидрат" -> "лактоза монохидрат"): split only when the
   // word is not a known word and both parts are known words of the food names (4+ letters each). Not for Latin letters:
   // German joins words on purpose (Weizenmehl).
+  // v2.97 (6 Dec, study of 48 Bulgarian Open Food Facts photos: "хлебнамая", "отлимец", "набрашно", "исоя"): the reader often loses
+  // the space in tight Bulgarian print. Known words now also come from data/lexicon.txt (addWords: the photo reader's word list,
+  // with the frequent Bulgarian label words), short food words (сол, мая, соя …) may end a split, and the small joining words
+  // (от, на, за, и, до, със, без) may start one. The fewest pieces win; a word that is itself known is never split.
   let cyrWords = null;
+  const cyrExtra = new Set(), GLUE_FUNC = new Set(['от', 'на', 'за', 'и', 'до', 'със', 'без']);
+  const cyrKey = w => w.toLowerCase().replace(/й/g, 'и').replace(/ё/g, 'е');
+  function addWords(list) { for (const w of list || []) if (/^[а-я]{3,}$/.test(w)) cyrExtra.add(w); }
   function splitGlued(text) {
     if (!FOODNAMES) return String(text || '');
     if (!cyrWords) { cyrWords = new Set(); for (const n of FOODNAMES) for (const w of n.split(' ')) if (w.length >= 4 && /^[а-я]+$/.test(w)) cyrWords.add(w); }
-    return String(text || '').replace(/[а-яА-Я]{8,}/g, w => {
-      const k = w.toLowerCase();
-      if (cyrWords.has(k)) return w;
-      for (let i = k.length - 4; i >= 4; i--) if (cyrWords.has(k.slice(0, i)) && cyrWords.has(k.slice(i))) return w.slice(0, i) + ' ' + w.slice(i);
-      return w;
+    const known = x => (x.length >= 4 && (cyrWords.has(x) || cyrExtra.has(x))) || SHORT_FOOD_N.has(x);
+    return String(text || '').replace(/[а-яА-ЯёЁйЙ]{4,}/g, w => {
+      const k = cyrKey(w);
+      if (known(k) || cyrExtra.has(k)) return w;
+      if (k.length >= 8) for (let i = k.length - 4; i >= 4; i--) if (cyrWords.has(k.slice(0, i)) && cyrWords.has(k.slice(i))) return w.slice(0, i) + ' ' + w.slice(i);
+      if (!cyrExtra.size) return w;
+      // best[i] = fewest pieces for k.slice(0, i); a joining word never ends the word, at most 3 pieces
+      const best = [[]];
+      for (let i = 1; i <= k.length; i++) {
+        best[i] = null;
+        for (let j = Math.max(0, i - 30); j < i; j++) {
+          if (!best[j] || best[j].length >= 3) continue;
+          const part = k.slice(j, i), func = GLUE_FUNC.has(part);
+          if (!(func && i < k.length) && !known(part)) continue;
+          const cand = best[j].concat(i);
+          if (!best[i] || cand.length < best[i].length) best[i] = cand;
+        }
+      }
+      const cut = best[k.length];
+      if (!cut || cut.length < 2) return w;
+      let out = '', at = 0; for (const e of cut) { out += (at ? ' ' : '') + w.slice(at, e); at = e; }
+      return out;
     });
   }
   // v2.33: names the reader broke into pieces: a word cut short, a word lost in the middle ("Helianthu us sed oil" ->
@@ -1432,6 +1528,7 @@
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
     checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside, ocrDist, rebuildGuess,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only
-    findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV };
+    findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV,
+    fixScript, addWords };   // v2.97
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
 })(typeof window !== 'undefined' ? window : globalThis);

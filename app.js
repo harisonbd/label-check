@@ -237,7 +237,14 @@
   // ---------- Database ----------
   let DBINFO = null;   // null = loading, false = failed, object = ready
   const META = () => (DBINFO ? LCDB.meta() : null);
+  // v2.97: the photo reader's word list (data/lexicon.txt, with the frequent Bulgarian label words) also tells which Cyrillic words
+  // are known when the reader glued two together (LCDB.splitGlued) and which Latin words may stay in a Bulgarian list (latinOk)
+  let LEXLAT = null;
+  const lexWords = () => fetch('data/lexicon.txt').then(r => (r.ok ? r.text() : '')).then(txt => {
+    const w = txt.split('\n'); LCDB.addWords(w.filter(x => /^[а-я]{3,}$/.test(x))); LEXLAT = new Set(w.filter(x => /^[a-z]{3,}$/.test(x)));
+  }).catch(() => { /* offline before the first visit: the old rules */ });
   const dbReady = (window.LCDB ? LCDB.load('data/') : Promise.reject(new Error('db.js missing')))
+    .then(info => (LCDB.addWords ? lexWords().then(() => info) : info))
     .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); setTimeout(() => { try { if (LCDB.guessFood) LCDB.guessFood('Warmupx'); } catch (e) { /* ignore */ } }, 4000); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
     .catch(() => { DBINFO = false; return null; });
 
@@ -5300,7 +5307,7 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-7.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-8.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
@@ -5345,7 +5352,8 @@
     if (!cyr && !lat) return nc > nl ? to(L2C) : nl > nc ? to(C2L) : w;
     return w;
   }
-  const fixMixed = s => String(s || '').replace(/[\p{L}\p{M}]+/gu, fixWord);
+  // v2.97: LCDB.fixScript (photo rules) decides with the text around a word and the Bulgarian letter forms (т/m, и/u, д/g, г/r, п/n)
+  const fixMixed = s => (window.LCDB && LCDB.fixScript ? LCDB.fixScript(String(s || ''), true) : String(s || '').replace(/[\p{L}\p{M}]+/gu, fixWord));
   // v2.79 (user 3 Dec: "EIER gekOCht"): big and small letters mixed by the reader in one word. Letters whose big and small
   // forms differ only in size (c o s u v w x z k j ö ü ø …, most Cyrillic letters) and "i" take the case of the other letters
   // of the word ("gekOCht" -> "gekocht", "WEizEN" -> "WEIZEN"); "l" in a word of big letters is "I" ("ElER" -> "EIER", at
@@ -5435,7 +5443,7 @@
   // Ingredient headings in the languages seen on EU labels, by language. Two headings with the same language
   // ("Zutaten Teig / Zutaten Füllung") stay together; a heading in another language starts a new block.
   const HEADS = { en: 'ingredients|excipients', fr: 'ingrédients', it: 'ingredienti', es: 'ingredientes', nl: 'ingrediënten', ro: 'ingrediente',
-    sv: 'ingredienser', de: 'zutaten|inhaltsstoffe|bestandteile|hilfsstoffe', bg: 'съставки|състав|помощни вещества|други вещества', hr: 'sastojci', sl: 'sestavine', cs: 'složení',
+    sv: 'ingredienser', de: 'zutaten|inhaltsstoffe|bestandteile|hilfsstoffe', bg: 'съставки|състав|помощни вещества|други вещества|сьставки|ъставки|ьставки', hr: 'sastojci', sl: 'sestavine', cs: 'složení',
     sk: 'zloženie', hu: 'összetevők', pl: 'składniki', fi: 'ainesosat', ru: 'состав' };
   // A heading can be several words joined by "/" ("INGREDIENTS/SASTOJCI/СЪСТАВКИ:"); group 1 is the first word.
   const HEAD_RE = new RegExp('(?<!\\p{L})(' + Object.values(HEADS).join('|') + ')(?:\\s*\\/\\s*[\\p{L}]+)*\\s*[:：]', 'giu');
@@ -5467,8 +5475,8 @@
   // v2.21.1: sentence words (any text line that is no ingredient) and blocks that hold known names with noise around them.
   const SENTENCE_WORD = /(^|\s)(das|der|die|und|mit|für|von|zur|bei|ist|einer|eines|wird|werden|nicht|auf|the|and|with|for|is|are|this|which|dem|den|des|или|и|за|на|със|не)(\s|$)/iu;
   const CONTACT_LINE = /www\.|https?:|@|\btel\.?\s*[:\d+(]|\b[A-Z]{1,2}-\d{4,5}\b|\bUFI\b|\bGmbH\b|\b(stra(ß|ss)e|str\.|platz)\s*\d/iu;
-  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да съдържа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di|peut contenir|traces? (?:[ée]ventuelles? )?d[e'’]|puede contener|trazas de|pode conter|kan sporen|sporen van|mo\S{1,2}e zawiera|mo\S{1,2}e sadr|kan inneh\S{1,2}lla|kan indeholde|kan inneholde/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic
-  const KEEP_LINE = /contain|trace|spur|enth[äa]lt|kann|allerg|gluten|съдържа|следи|алерг|nuts?\b|milk|egg|soy|wheat|nüsse|milch|ei\b|\bmay\b|con[tțţ]ine|urme/iu;
+  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да с[ъь]държа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di|peut contenir|traces? (?:[ée]ventuelles? )?d[e'’]|puede contener|trazas de|pode conter|kan sporen|sporen van|mo\S{1,2}e zawiera|mo\S{1,2}e sadr|kan inneh\S{1,2}lla|kan indeholde|kan inneholde/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic
+  const KEEP_LINE = /contain|trace|spur|enth[äa]lt|kann|allerg|gluten|с[ъь]държа|следи|алерг|nuts?\b|milk|egg|soy|wheat|nüsse|milch|ei\b|\bmay\b|con[tțţ]ine|urme/iu;
   // v2.32: a piece that names an allergen (any language the data knows: "пшенично нишесте", "Weizenmehl") is never dropped as running text
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
   // v2.35: the same for a piece with a food additive ("агент за обработка на брашна (натриев метабисулфит)")
@@ -5580,7 +5588,10 @@
   // text ("при съхранение …", "най-добър до", "Произведено от", "Нетно количество"). They end the list. A nutrient with an amount
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
   const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
-  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+стойност|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+съхранение|да\s+се\s+съхранява|съхранявайте|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch)/giu;
+  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|консумира[йи]те|условие\s+(?:на|за)\s+съхранение|условия\s+за\s+съхранение|референтни\s+количества|с\s+масленост|независимо\s+от\s+многократн|произход\s*[:\-–]?\s*(?:ес|българия|гърция|румъния|турция|италия|германия|полша)(?!\p{L})|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+с[ъь]хранение|да\s*се\s*с[ъь]хранява|с[ъь]хранява[йи]те|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch)/giu;
+  // v2.97 (Bulgarian study 6 Dec: "краве масло с масленост … условие на съхранение", "млечен протеин произход ЕС"): a list of one or
+  // two names had no end, because a label end needs 3 names before it. These Bulgarian label words end even a short list.
+  const STRONG_END = /(?<!\p{L})(?:с\s+масленост|хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|услови[ея]\s+(?:на|за)\s+с[ъь]хранение|най-добър\s+до|да\s*се\s*с[ъь]хранява|произход\s*[:\-–]?\s*ес(?!\p{L}))/giu;
   const MAKER_END = /^(?:manufactured\s+(?:by|for)|produced\s+(?:by|for)|distributed\s+by|hergestellt\s+(?:von|f[üu]r|durch)|произведено\s+(?:от|за)|производител)/iu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
@@ -5598,6 +5609,7 @@
       const maker = MAKER_END.test(b.slice(m.index, m.index + 40)) && /[.!]\s*$/.test(b.slice(0, m.index)) && /\p{L}{3}/u.test(b.slice(0, m.index));
       if (depthOk(m.index) && (enough(m.index) || maker)) { at = m.index; break; }
     }
+    if (at < 0) for (const m of b.matchAll(STRONG_END)) if (depthOk(m.index) && /\p{L}{3}/u.test(b.slice(0, m.index))) { at = m.index; break; }   // v2.97
     return at;
   }
   function cutLabelTail(b) {
@@ -5642,7 +5654,7 @@
   // v2.79 (Vitale, egg spread): a comma the reader lost at a line end or after a percent: "SALE\nCAROTE" (two known names),
   // "(96,4%)\nOLIO EXTRA…" (a bracket closes the line), "gekocht 43% Wasser" (a known name after "43%"). Not inside brackets,
   // not before "and / or" words.
-  const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+съдържа|съдържа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere)/iu;
+  const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+с[ъь]държа|с[ъь]държа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere)/iu;
   // v2.94 (Spar Carbonara "19 % Teigwaren (Hartweizengriess)\n10 % Schlagobers"): a list that puts the percent BEFORE the name
   const pctFirst = s => (s.match(/(?:^|[,;:(]\s*)\d{1,3}(?:[.,]\d+)?\s?%\s+\p{L}/gu) || []).length > (s.match(/\p{L}\)?\s\d{1,3}(?:[.,]\d+)?\s?%\s*[,;)]/gu) || []).length;
   function lineCommas(s) {
@@ -5729,8 +5741,25 @@
     });
   }
   // v2.94: the reader text as one line (joined words, commas, marks), before the list is cut out
+  // v2.97 (study of 48 Bulgarian Open Food Facts photos, 6 Dec: "тип 650 (произход: България\nагент за обработка …"): a bracket the
+  // reader never closes held the rest of the list as one name, and the list end after it was not found. Only when no closing
+  // bracket follows anywhere and more lines follow: it closes at the end of its line (not after a short word or a comma: "(lecitina di").
+  function closeOpen(t) {
+    const st = [];
+    for (let i = 0; i < t.length; i++) { if (t[i] === '(' || t[i] === '[') st.push(i); else if ((t[i] === ')' || t[i] === ']') && st.length) st.pop(); }
+    let out = t;
+    for (const i of st.reverse()) {
+      const e = out.indexOf('\n', i);
+      if (e < 0 || /[)\]]/.test(out.slice(i + 1)) || !/\p{L}{3}/u.test(out.slice(i, e)) || !/\p{L}{3}/u.test(out.slice(e))) continue;
+      if (/(?:^|[\s(\[])\p{L}{1,3}\s*$|[-‐,;:]\s*$/u.test(out.slice(i, e))) continue;   // "(lecitina di\nsoia": the bracket goes on in the next line
+      out = out.slice(0, e) + (out[i] === '[' ? ']' : ')') + out.slice(e);
+    }
+    return out;
+  }
   function ocrFlat(text) {
-    let s = lineCommas(capJoin(tableZip(joinHyphens(String(text || '').replace(/[­]/g, '')))));
+    // v2.97: Latin letters of the same shape inside Cyrillic words and the other way round (LCDB.fixScript, photo rules)
+    const t0 = String(text || '').replace(/[­]/g, ''), t1 = closeOpen(LCDB.fixScript ? LCDB.fixScript(t0, true) : t0);
+    let s = lineCommas(capJoin(tableZip(joinHyphens(t1))));
     // v2.79 (egg spread "SENF-\nKORN"): a word of big letters cut at the line end is joined too
     s = s.replace(/(\p{Lu}{2})[-‐‑–][ \t]*\n[ \t]*(?=\p{Lu}{2})/gu, (m, a, i, all) => (HYPH_CONJ.test(all.slice(i + m.length)) ? m : a));
     s = s.replace(/(\d\s?)(?:[тm][дg]|мд)(?!\p{L})/gu, '$1mg');   // v2.33: the reader reads "mg" as "тд" / "тg" after a number
@@ -5752,7 +5781,30 @@
       : a + b.replace(/\.\s*,/g, ',').replace(/\.(?=\s+(\p{Lu}[\p{L}-]+))/gu, (d, w) => (nameKnown(w) ? ',' : d))));
     return s;
   }
-  function cleanOcr(text) {
+  // v2.97 (research 6 Dec, "alphabet blocks"): a list in one alphabet holds no words of the other one. Labels with two columns mix
+  // the nutrition table or the other language into the list, line by line ("Съставки: пшенично Nutrition брашно", "Wheat 2.60
+  // семе 2,6%"). When 70 % or more of the list's letters are Cyrillic, a Latin word goes unless the reader's word list knows it
+  // ("Lactobacillus bulgaricus", "Salvia hispanica") or it is a short code in capitals (UHT, BIO); when 70 % or more are Latin,
+  // every Cyrillic word goes. A Bulgarian heading over Latin INCI names stays as it is (the names are the list).
+  function oneScript(s) {
+    const hm = s.match(new RegExp(HEAD_RE.source, 'iu')), at = hm ? hm.index + hm[0].length : 0, body = s.slice(at);
+    let c = 0, l = 0; for (const ch of body) { if (IS_CYR.test(ch)) c++; else if (IS_LAT.test(ch)) l++; }
+    if (c + l < 20) return s;
+    const cyr = c >= 0.7 * (c + l), lat = l >= 0.7 * (c + l);
+    if (!cyr && !lat) return s;
+    let n = 0;
+    const out = body.replace(/\p{L}+/gu, w => {
+      let wc = 0, wl = 0; for (const ch of w) { if (IS_CYR.test(ch)) wc++; else if (IS_LAT.test(ch)) wl++; }
+      if (lat && wc > wl && w.length >= 2) { n++; return ''; }
+      if (cyr && wl > wc && w.length >= 3 && LEXLAT && !LEXLAT.has(LCDB.norm(w)) && !/^\p{Lu}{2,4}$/u.test(w)) { n++; return ''; }
+      return w;
+    });
+    if (!n) return s;
+    const tidy = out.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,;:.)\]])/g, '$1').replace(/([(\[])\s+/g, '$1').replace(/(?:[,;]\s*){2,}/g, ', ').replace(/\(\s*\)|\[\s*\]/g, '').trim();
+    return (s.slice(0, at) + (at && !/\s$/.test(s.slice(0, at)) ? ' ' : '') + tidy).trim();
+  }
+  function cleanOcr(text) { return oneScript(cleanOcr0(text)); }
+  function cleanOcr0(text) {
     let s = ocrFlat(text);
     let heads = [...s.matchAll(HEAD_RE)];
     if (!heads.length) return countryBlock(s) || cutLabelTail(s);   // v2.95: storage text / nutrition table after a list without a heading
@@ -8051,7 +8103,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-7.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-8.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {

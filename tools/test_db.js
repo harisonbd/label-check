@@ -518,10 +518,11 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     const g1 = x => (LCDB.guessFood(x, 3)[0] || '');
     const want = { Weizenmehi: 'Weizenmehl', Zuckcr: 'Zucker', Saiz: 'Salz', 'Sonnenbiumenöl': 'Sonnenblumenöl', Magermiichpulver: 'Magermilchpulver',
       Kakaobuttcr: 'Kakaobutter', 'Rapsöi': 'Rapsöl', 'Salz unjodierl': 'Salz unjodiert', 'Weizenmehi Type 550': 'Weizenmehl Type 550', Sojalecithln: 'Sojalecithin',
-      'Glukose-Fruklosesirup': 'Glukose-Fruktosesirup', 'захap': 'захар', 'пшенично брашио': 'пшенично брашно', 'слънчогледово олно': 'слънчогледово олио',
+      'Glukose-Fruklosesirup': 'Glukose-Fruktosesirup', 'пшенично брашио': 'пшенично брашно', 'слънчогледово олно': 'слънчогледово олио',
       Emuigator: 'Emulgator', 'Kartoffelslärke': 'Kartoffelstärke', 'WEIZENMEHI (37 %)': 'WEIZENMEHL (37 %)', 'Emuigator: Sojalecithln': 'Emulgator: Sojalecithin', 'Kakaomase': 'Kakaomasse' };
     const bad = Object.keys(want).filter(k => g1(k) !== want[k]);
     ok(!bad.length, 'the best guess is right for ' + (Object.keys(want).length - bad.length) + ' of ' + Object.keys(want).length + (bad.length ? ': ' + bad.map(k => k + ' -> ' + g1(k)).join(', ') : ''));
+    ok(LCDB.norm('захap') === 'захар' && LCDB.knownFood('захap') && LCDB.guessFood('захap', 3).length === 0, 'v2.97: "захap" (Latin a, p) is the known "захар", no guess needed');
     ok(LCDB.guessFood('Weizenmehl', 3).length === 0 && LCDB.guessFood('Haselnüsse 9 %', 3).length === 0 && LCDB.guessFood('ab', 3).length === 0, 'no guesses for a known name or a very short piece');
     ok(LCDB.guessFood('Kakaomase', 3).every(x => !/ /.test(x)), 'one word stays one word ("Kakao masa" is not offered): ' + LCDB.guessFood('Kakaomase', 3).join(' | '));
     ok(LCDB.guessFood('Glukosesirnp', 3).every(x => x !== 'Glukossirap'), 'only guesses about as close as the best one: ' + LCDB.guessFood('Glukosesirnp', 3).join(' | '));

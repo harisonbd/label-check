@@ -24,6 +24,11 @@ for a in food.get('additives', []):
 meta = json.load(open(P('data', 'db-meta.json'), encoding='utf-8'))
 for c in meta.get('foodClasses', []):
     for l, n in c.items(): add(n)
+# v2.97: Bulgarian label words (tools/build_words_bg.py: Open Food Facts taxonomies + frequent words of Bulgarian ingredient texts)
+wb = P('tools', 'words-bg.txt')
+if os.path.exists(wb):
+    for line in open(wb, encoding='utf-8'):
+        if line.strip() and not line.startswith('#'): add(line.strip())
 # label words that are no ingredients but stand in every list (so they are never "fixed" into a name)
 for w in ['zutaten', 'enthalten', 'enthalt', 'spuren', 'kann', 'anteil', 'mindestens', 'ingredients', 'contain', 'contains', 'traces',
           'съставки', 'съдържа', 'следи', 'може', 'ingredienti', 'contenere', 'sastojci', 'sestavine', 'ingrédients', 'peut', 'contenir']: add(w)

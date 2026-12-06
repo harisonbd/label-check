@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.96' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.97' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1103,7 +1103,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v115')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v116')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1419,7 +1419,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-7.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-8.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1466,7 +1466,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-8.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1488,7 +1488,7 @@ with sync_playwright() as p:
     print('v2.95: reader 7 reads misread words against the known words')
     ctx, pg = new_page(bp, base, 'en-GB')
     lexreq = []; ctx.on('request', lambda rq: lexreq.append(rq.url) if rq.url.endswith('/data/lexicon.txt') else None)
-    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = [];
+    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-8.js'), out = [];
       for (const lex of [false, true]) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         out.push(await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: out.length + 1, image: bin, lang: 'eng', lexicon: lex, helpers: 0 }, [bin.buffer]); })); }
       w.terminate(); return out.map(m => ({ text: m.text, lexFixed: m.lexFixed, error: m.error || null })); }"""
@@ -1498,7 +1498,7 @@ with sync_playwright() as p:
     ok(r95[1]['text'] == r95[0]['text'], 'v2.95: clear letters are never changed: a sharp label reads the same with and without the known words')
     ctx.close()
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-7.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-8.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1662,7 +1662,8 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB')
     READ = 'Състав:\nВсяка таблетка съдържа:\nKalium phosphoricum (Kaлиym\nфосфорикум) D6 250 mg\nПомощни вещества:\nлактоза монохидрат,\nпшенично нишесте и др.\nРегистрационен №о.: 20100164\n\nБез лекарско предписание.\nЗа перорална употреба.\nПрочетете листовката преди\nупотреба\n\nДа се сьхранява на място'
     r = pg.evaluate("(t) => { const c = LC.repairNames(LC.cleanOcr(t)); return { c, segs: LCDB.labelSegments(c).segs, al: LCDB.checkFood(c).allergens.map(a => a.id) }; }", READ)
-    ok(r['segs'] == ['Kalium phosphoricum (Kaлиym фосфорикум) D6 250 mg', 'лактоза монохидрат', 'пшенично нишесте'] and sorted(r['al']) == ['gluten', 'milk'],
+    # v2.97: "Kaлиym" is mended in the reading rules too
+    ok(r['segs'] == ['Kalium phosphoricum (Калиум фосфорикум) D6 250 mg', 'лактоза монохидрат', 'пшенично нишесте'] and sorted(r['al']) == ['gluten', 'milk'],
        'v2.32: the tablets read as 3 names (active substance, lactose, wheat starch); milk AND gluten found; "Регистрационен…" not in the list (%s)' % r)
     r = pg.evaluate("(t) => LC.repairNames(LC.cleanOcr(t))", 'Zutaten: Wasser, Zucker. Hergestellt aus Weizenmehl und Gerste aus der Region, Salz')
     ok('Weizenmehl und Gerste' in r, 'v2.32: a sentence that names an allergen (Weizenmehl, Gerste) is kept, not dropped as running text (%s)' % r)
@@ -1672,7 +1673,8 @@ with sync_playwright() as p:
     ok(r == 'Ingredients: Vitamin C 80 mg., maltodextrin, magnesium stearate', 'v2.32: English: "Each tablet contains:" goes, "Other ingredients:" becomes a comma, "etc." ends the list (%s)' % r)
     # ---- v2.33: a word with Latin AND Cyrillic letters is a reader mistake; "тд" after a number is "mg" ----
     print('v2.33: mixed letters')
-    MIX = {'Kaлиym': 'Калиум', 'Eucalyрtus': 'Eucalyptus', 'мaсло': 'масло', 'агeнти': 'агенти', 'тg': 'mg', 'Mentha': 'Mentha', 'захар': 'захар', 'Е330': 'Е330', 'Glycerin': 'Glycerin', 'sрецифичен': 'sрецифичен'}
+    # v2.97: a word of look-alikes only with no text around it ("тg") stays as it is; after a number the "mg" rule below changes it
+    MIX = {'Kaлиym': 'Калиум', 'Eucalyрtus': 'Eucalyptus', 'мaсло': 'масло', 'агeнти': 'агенти', 'тg': 'тg', 'Mentha': 'Mentha', 'захар': 'захар', 'Е330': 'Е330', 'Glycerin': 'Glycerin', 'sрецифичен': 'sрецифичен'}
     r = pg.evaluate("(ws) => ws.map(w => LC.fixMixed(w))", list(MIX))
     ok(r == list(MIX.values()), 'v2.33: mixed words take one alphabet; one-alphabet words and unclear ones stay (%s)' % r)
     r = pg.evaluate("(t) => LC.cleanOcr(t)", 'Съставки: имуноподдържащ комплекс - 90/180 тд, ментово масло - 0,65/1,3 тg, Glycerin 5 мг')
@@ -1695,16 +1697,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v115'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v116'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v115' not in keys: break
+        if 'label-check-v116' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v115' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v116' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4457,10 +4459,11 @@ with sync_playwright() as p:
     read_label(pg, 'Съставки: захap, сол, слънчогледово олно', 'food')
     read_open(pg)
     best = []
-    for i in range(2):
+    for i in range(1):   # v2.97: "захap" (Latin a, p) is mended by the reading rules already, only "олно" is a question
         pg.click('#readChips .chip.q >> nth=0'); pg.wait_for_selector('#rdX'); best.append(pg.inner_text('#rdOpt0')); pg.click('#rdOpt0'); pg.wait_for_timeout(600)
-    ok(best == ['Захар', 'Слънчогледово олио'] and no_side_scroll(pg), 'v2.89: Bulgarian: "захap" (Latin a, p) -> "Захар", "олно" -> "олио" (%s)' % best)
-    ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Съставки: захар, сол, слънчогледово олио' and pg.is_visible('#rdDone'), 'v2.89/v2.93: BG text fixed, small letters as on the label (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
+    ok(best == ['Слънчогледово олио'] and no_side_scroll(pg), 'v2.89/v2.97: Bulgarian: "захap" (Latin a, p) is read as "захар" by itself, "олно" -> "олио" (%s)' % best)
+    # v2.97: typed text keeps its letters ("захap" is a known name through norm(), so it is no question any more)
+    ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Съставки: захap, сол, слънчогледово олио' and pg.is_visible('#rdDone'), 'v2.89/v2.93: BG text fixed, small letters as on the label (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
     ctx.close()
 
     print('v2.90: compact "Fix N names" list, "OFF text first"')
@@ -4791,6 +4794,33 @@ with sync_playwright() as p:
     pg.click('#rdUndo'); pg.wait_for_timeout(300)
     ok('Rapsöi' in pg.evaluate("LC.state.current.p.ingredientsText") and not pg.evaluate("LC.state.current.p.readEdited.length"), 'v2.96: Undo puts the name back as read')
     ok(pg.evaluate("(() => { const q = LC.state.products['label-96']; return !(q.readEdited || []).some(e => !e.by); })()"), 'v2.96: a name the app chose does not count as "fixed by you"')
+    ctx.close()
+    # ---- v2.97 (user 6 Dec: "the Bulgarian fixes": Latin look-alike letters, more Bulgarian names, alphabet blocks) ----
+    print('v2.97: Bulgarian fixes')
+    ctx, pg = new_page(b, base, 'bg-BG')
+    pg.evaluate("LC.dbReady")
+    r = pg.evaluate("ts => ts.map(t => LCDB.fixScript(t, true))", ['Съставки: брашно, захар. Произведено от проgykm, kоumо съдържат Brлexидpaти и kuceлuHa.', 'Ingredients: flour, sugar, satиrates.', 'Pа в текст на български', 'BG'])
+    ok(r[0] == 'Съставки: брашно, захар. Произведено от продукт, които съдържат Вглехидрати и киселиНа.' and r[1] == 'Ingredients: flour, sugar, saturates.' and r[2].startswith('Ра ') and r[3] == 'BG',
+       'v2.97: one alphabet per word; the Bulgarian letter forms (m = т, u = и, g = д, r = г); a word of look-alikes takes the known word or the text around it (%s)' % r)
+    r = pg.evaluate("() => [LCDB.norm('Mляко'), LCDB.knownFood('mляко'), LCDB.norm('Zucker'), LCDB.norm('Е621')]")
+    ok(r == ['мляко', True, 'zucker', 'e621'], 'v2.97: typed text: a Latin look-alike in a Bulgarian word still matches the name (%s)' % r)
+    r = pg.evaluate("ns => ns.map(n => LC.nameKnown(n))", ['сушени домати', 'печени белени чушки', 'варена шунка', 'лимони', 'ябълките', 'дрожди', 'боб', 'лютеница', 'машинно гориво'])
+    ok(r == [True] * 8 + [False], 'v2.97: Bulgarian processing words, plural and "the" forms and the new Open Food Facts names are known; an unknown name stays unknown (%s)' % r)
+    r = pg.evaluate("() => LCDB.splitGlued('хлебнамая, отлимец, набрашно, исоя, наситени, сварени, свински')")
+    ok(r == 'хлебна мая, от лимец, на брашно, и соя, наситени, сварени, свински', 'v2.97: glued Bulgarian words are split with the reader\'s word list; known words stay (%s)' % r)
+    r = pg.evaluate("t => { const c = LC.repairNames(LC.cleanOcr(LC.fixMixed(t))); return LCDB.labelSegments(c).segs; }",
+                    'ВG Пшенично брашно Тип 650\nСъставки: пшенично брашно тип 650 (произход: България\nагент за обработка на брашното: аскорбинова киселина;\nензими. Неотворен, най-добър до:/Партида: виж')
+    ok(r == ['пшенично брашно тип 650 (произход: България)', 'агент за обработка на брашното: аскорбинова киселина', 'ензими.'], 'v2.97: a bracket the reader never closed closes at its line end; the list ends at "Неотворен" (%s)' % r)
+    r = pg.evaluate("t => LC.cleanOcr(t)", 'Съставки: пшенично Nutrition брашно, захар, сол, пастьоризирано краве мляко, закваска с Lactobacillus bulgaricus, вода, слънчогледово масло, царевично нишесте, лимонена киселина, Energy яйца')
+    ok(r == 'Съставки: пшенично брашно, захар, сол, пастьоризирано краве мляко, закваска с Lactobacillus bulgaricus, вода, слънчогледово масло, царевично нишесте, лимонена киселина, яйца', 'v2.97: a Bulgarian list drops Latin words the app does not know ("Nutrition", "Energy"), not known ones (%s)' % r)
+    r = pg.evaluate("t => LC.cleanOcr(t)", 'Ingredients: wheat flour, sugar, salt, palm oil, yeast, water, cocoa butter, Мазнини skimmed milk powder')
+    ok(r == 'Ingredients: wheat flour, sugar, salt, palm oil, yeast, water, cocoa butter, skimmed milk powder', 'v2.97: a Latin list drops Cyrillic words (%s)' % r)
+    r = pg.evaluate("t => LC.cleanOcr(t)", 'Съставки: AQUA, GLYCERIN, CETEARYL ALCOHOL, PARFUM, LINALOOL')
+    ok(r == 'Съставки: AQUA, GLYCERIN, CETEARYL ALCOHOL, PARFUM, LINALOOL', 'v2.97: a Bulgarian heading over Latin INCI names keeps them all (%s)' % r)
+    r = pg.evaluate("ts => ts.map(t => LC.cleanOcr(t))", ['съставки: вода, ечемичен малц, хмел. Консумирайте охладена от 5° до 8°С.', 'Съставки: краве масло с масленост 82%. Условия на съхранение: 2-6°С', 'ьставки: крем сирене, мляко, захар'])
+    ok(r[0] == 'съставки: вода, ечемичен малц, хмел.' and r[1] == 'Съставки: краве масло.' and r[2].startswith('ьставки: крем сирене'), 'v2.97: Bulgarian list ends ("Консумирайте", "с масленост" also after one name) and a cut heading "ьставки:" (%s)' % r)
+    r = pg.evaluate("t => LCDB.labelSegments(t).segs", 'брашно, захар, ароматизант може да сьдържа следи от ядки')
+    ok(r == ['брашно', 'захар', 'ароматизант', 'може да сьдържа следи от ядки'], 'v2.97: "може да сьдържа" (ь read for ъ) starts the traces (%s)' % r)
     ctx.close()
     b.close()
 srv.shutdown()

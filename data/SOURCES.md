@@ -14,6 +14,7 @@ Built 2026-12-02 by `tools/build_db.py`. Works offline. Test: `node tools/test_d
 ## Sources (all free)
 
 - **names-food.json** (v2.21): plain food ingredient names (about 48,000, 15 languages) from the Open Food Facts taxonomies (ingredients.txt, additives.txt), licence ODbL. Build: `python tools/build_names.py <openfoodfacts-server>/taxonomies data/names-food.json`. Used only to know a name; it adds no warnings. v2.66: plus 642 frequent names from the offline pack's product texts (tools/names-food-extra.txt, picked by hand: no allergens, oils, additive classes or cosmetic names). v2.72: plus 99 vitamin and mineral names (EN/DE/BG).
+- **v2.97 (Bulgarian)**: names-food.json also gets the Bulgarian names of the Open Food Facts minerals, vitamins, amino acids, nucleotides and other-substances taxonomies (`build_names.py … --add-only bg`) and 101 frequent Bulgarian names from the offline pack (names-food-extra.txt, same rules). data/lexicon.txt (the photo reader's word list) also gets tools/words-bg.txt: the Bulgarian words of the Open Food Facts taxonomies plus frequent words of Bulgarian ingredient texts in the offline pack (ODbL), built by tools/build_words_bg.py. The LibreOffice Bulgarian Hunspell list is used there only as a "real word?" check at build time; nothing of it is shipped.
 
 | Source | Used for | Downloaded |
 |---|---|---|
