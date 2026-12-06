@@ -4932,14 +4932,19 @@
   }
   // v2.51 (user's rule: the English list first, then the Cyrillic one, other languages left out): when the photos of one
   // label read lists in different languages (a sweep over a BG + EN label), only the photos of one list language are joined.
+  // v2.98 (reader plan step 1, user 6 Dec: "best list wins"): the language whose best photo knows the most names; English >
+  // Bulgarian > the app language > more photos only break a tie (bestList)
+  const OCR_TWO = { eng: 'en', deu: 'de', bul: 'bg', hun: 'hu', ces: 'cs', slk: 'sk', slv: 'sl' };
   function oneListLang(reads) {
     const cyr = x => (x.text.match(/[\u0400-\u04FF]/g) || []).length > (x.text.match(/[a-z]/gi) || []).length;
     const langs = reads.map(x => headingLang(x.text) || (cyr(x) ? 'bul' : null));
     const has = new Set(langs.filter(Boolean));
     if (has.size < 2) return reads;
-    const pick = has.has('eng') ? 'eng' : has.has('bul') ? 'bul' : [...has].sort((a, b) => langs.filter(l => l === b).length - langs.filter(l => l === a).length)[0];
-    const pickCyr = pick === 'bul';
-    const out = reads.filter((x, i) => langs[i] === pick || (!langs[i] && cyr(x) === pickCyr));
+    const of = l => reads.filter((x, i) => langs[i] === l || (!langs[i] && cyr(x) === (l === 'bul')));
+    const cands = [...has].map(l => Object.assign({ l, rank: langRank(OCR_TWO[l] || l), at: -langs.filter(x => x === l).length },
+      of(l).map(x => knownNames(x.text)).reduce((m, k) => (k.known > m.known ? k : m), { known: -1, share: 0 })));
+    const pick = (bestList(cands) || cands[0]).l;
+    const out = of(pick);
     return out.length ? out : reads;
   }
   function loadPhoto(file, noFind) {
@@ -5064,11 +5069,12 @@
   // stays (traces). Pieces before the heading and other languages after the list are left out.
   // v2.24: with several languages on the pack, take the English list first, then the Cyrillic one, then the first one found.
   // A list with fewer than 3 names (or cut off) does not win: the next one is tried.
+  // v2.98: the list with the most known names wins (bestList); this order only breaks a tie
   const headRank = p => {
     const w = p.words.find(x => isListHead(x.t));
     const part = w ? String(w.t).split(/[\/:|,.;]+/).map(s => s.trim()).find(s => LIST_HEAD.test(s)) : '';
     const l = part ? headLang(part.toLowerCase()) : '';
-    return l === 'en' ? 0 : l === 'bg' ? 1 : 2;
+    return l ? langRank(l) : 3;
   };
   function listFrom(pieces, start) {
     const out = [];
@@ -5084,12 +5090,12 @@
   function listPieces(pieces) {
     const heads = pieces.map((p, i) => (p.head ? i : -1)).filter(i => i >= 0);
     if (!heads.length) return null;
-    const order = heads.length > 1 ? heads.slice().sort((x, y) => headRank(pieces[x]) - headRank(pieces[y]) || x - y) : heads;
-    for (const s of order) {
-      const out = listFrom(pieces, s);
-      if (heads.length === 1 || LCDB.labelSegments(out.map(p => p.text.trim()).join('\n')).segs.length >= 3) return out;
-    }
-    return listFrom(pieces, heads[0]);
+    if (heads.length === 1) return listFrom(pieces, heads[0]);
+    const cands = heads.map(s => { const out = listFrom(pieces, s), tx = out.map(p => p.text.trim()).join('\n'); return { out, tx, at: s, rank: headRank(pieces[s]) }; })
+      .filter(c => LCDB.labelSegments(c.tx).segs.length >= 3);
+    cands.forEach(c => Object.assign(c, knownNames(c.tx)));
+    const pick = bestList(cands);
+    return pick ? pick.out : listFrom(pieces, heads[0]);
   }
   function listFromPieces(pieces) {
     const ps = listPieces(pieces);
@@ -5803,6 +5809,26 @@
     const tidy = out.replace(/[ \t]{2,}/g, ' ').replace(/\s+([,;:.)\]])/g, '$1').replace(/([(\[])\s+/g, '$1').replace(/(?:[,;]\s*){2,}/g, ', ').replace(/\(\s*\)|\[\s*\]/g, '').trim();
     return (s.slice(0, at) + (at && !/\s$/.test(s.slice(0, at)) ? ' ' : '') + tidy).trim();
   }
+  // ---------- v2.98 (reader plan step 1, user 6 Dec: "Best list wins": yes): a label with lists in several languages shows the
+  // list the app reads best = the list with the most names the app knows. The old order (English, then Bulgarian, then the app
+  // language, then the first list) now only breaks a tie. A list read as junk does not win only because it has more pieces:
+  // its share of known names may be at most SHARE_GAP below the share of the list that order picks ("frine de iz, sure irop").
+  // Used for the read text (cleanOcr), the box on the photo (listPieces) and several photos (oneListLang).
+  // Measured on 41 labels with 2+ lists (set B + the 500 set), against the typed list in the language shown: 40.2 -> 62.8 % names right
+  // (13 lists changed: 11 better, 2 equal where the typed list is an older recipe).
+  const SHARE_GAP = 0.25;
+  function knownNames(text) {
+    const segs = LCDB.labelSegments(String(text || '')).segs; let n = 0;
+    for (const seg of segs) { const k = crossKey(seg); if (k && nameKnown(k)) n++; }
+    return { known: n, share: segs.length ? n / segs.length : 0 };
+  }
+  const langRank = l => (l === 'en' ? 0 : l === 'bg' ? 1 : l === LANG ? 2 : 3);
+  // cands [{ rank, at, known, share }] (lists with 3+ names) -> the one to show (null: none)
+  function bestList(cands) {
+    if (!cands.length) return null;
+    const byRank = cands.slice().sort((a, b) => a.rank - b.rank || a.at - b.at), top = byRank[0];
+    return byRank.filter(c => c.share >= top.share - SHARE_GAP).reduce((m, c) => (c.known > m.known ? c : m), top);
+  }
   function cleanOcr(text) { return oneScript(cleanOcr0(text)); }
   function cleanOcr0(text) {
     let s = ocrFlat(text);
@@ -5810,17 +5836,22 @@
     if (!heads.length) return countryBlock(s) || cutLabelTail(s);   // v2.95: storage text / nutrition table after a list without a heading
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
     // v2.24: several languages: the English block first, then the Cyrillic one (a block with fewer than 3 names does not win)
+    // v2.95 (study 6 Dec, ESN whey: the French list was taken, the German one was there): then the list in the app's language
+    // v2.98: the block with the most known names wins; that order only breaks a tie (bestList). The first block may win with
+    // fewer than 3 names (as before: nothing better was found).
     if (heads.length > 1 && new Set(heads.map(h => headLang(h[1]))).size > 1) {
-      // v2.95 (study 6 Dec, ESN whey: the French list was taken, the German one was there): then the list in the app's language
-      const rk = h => { const l = headLang(h[1]); return l === 'en' ? 0 : l === 'bg' ? 1 : l === LANG ? 2 : 3; };
-      const want = heads.map((h, i) => ({ h, i })).sort((x, y) => rk(x.h) - rk(y.h) || x.i - y.i);
-      for (const { h, i } of want) {
-        if (i === 0) break;                                   // the first block is the best one: nothing to change
-        if (rk(h) >= rk(heads[0])) break;
-        const nextH = heads.slice(i + 1).find(n => headLang(n[1]) !== headLang(h[1]) && s.slice(h.index + h[0].length, n.index).replace(/[^\p{L}]/gu, '').length >= 15);
-        const part = s.slice(h.index, nextH ? nextH.index : undefined);
-        if (part.split(',').length >= 3) { s = part.trim(); heads = [...s.matchAll(HEAD_RE)]; break; }
+      const blocks = [];
+      for (const h of heads) {
+        const l = headLang(h[1]), cur = blocks[blocks.length - 1];
+        if (cur && (l === cur.lang || s.slice(cur.h.index + cur.h[0].length, h.index).replace(/[^\p{L}]/gu, '').length < 15)) continue;
+        if (cur) cur.end = h.index;
+        blocks.push({ h, lang: l, end: undefined });
       }
+      const cands = blocks.map((b, i) => ({ i, part: s.slice(b.h.index, b.end), rank: langRank(b.lang), at: i }))
+        .filter(c => c.i === 0 || c.part.split(',').length >= 3);
+      cands.forEach(c => Object.assign(c, knownNames(finishList(c.part))));
+      const pick = bestList(cands);
+      if (pick && pick.i > 0) { s = pick.part.trim(); heads = [...s.matchAll(HEAD_RE)]; }
     }
     const first = headLang(heads[0][1]), start = heads[0][0].length;
     // A joined heading ("INGREDIENTS/SASTOJCI/СЪСТАВКИ:") is taken away, so the list starts with the first name.

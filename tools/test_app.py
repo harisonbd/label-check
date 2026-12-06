@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.97' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v2.98' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -766,7 +766,9 @@ with sync_playwright() as p:
     pg.goto(root + '?go=search'); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(200)
     ok(pg.is_visible('#searchPanel'), 'long-press menu "Find one ingredient" (?go=search)')
     cut = pg.evaluate("[LC.cleanOcr('Zutaten: Zucker, Weizenmehl, Palmöl, Haselnüsse 8%. Ingredients: sugar, wheat flour, palm oil'), LC.cleanOcr('Zutaten Teig: Mehl, Butter, Zucker. Zutaten Füllung: Äpfel, Zimt'), LC.cleanOcr('Összetevők: búzaliszt, cukor, só. Složení: pšeničná mouka, cukr')]")
-    ok(cut == ['Ingredients: sugar, wheat flour, palm oil', 'Zutaten Teig: Mehl, Butter, Zucker. Zutaten Füllung: Äpfel, Zimt', 'Összetevők: búzaliszt, cukor, só.'], 'text stops at a heading in another language (v2.24: English wins over German), same-language headings stay (%s)' % cut)
+    # v2.98 (best list wins), changed on purpose: the English list is cut off ("palm oil" ends the photo), the German one has one known name
+    # more (Haselnüsse, an allergen): the German list is shown. A tie still goes to English (v2.24 tests below).
+    ok(cut == ['Zutaten: Zucker, Weizenmehl, Palmöl, Haselnüsse 8%.', 'Zutaten Teig: Mehl, Butter, Zucker. Zutaten Füllung: Äpfel, Zimt', 'Összetevők: búzaliszt, cukor, só.'], 'text stops at a heading in another language (v2.98: the list with more known names wins over a cut English list), same-language headings stay (%s)' % cut)
     man = json.load(open(os.path.join(ROOT, 'manifest.json'), encoding='utf-8'))
     ok(man['share_target']['params']['files'][0]['name'] == 'photo' and [s['url'] for s in man['shortcuts']] == ['./?go=scan', './?go=label', './?go=search'], 'manifest: share target + 3 shortcuts')
     ctx.close()
@@ -1103,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v116')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v117')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1697,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v116'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v117'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v116' not in keys: break
+        if 'label-check-v117' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v116' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v117' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4821,6 +4823,29 @@ with sync_playwright() as p:
     ok(r[0] == 'съставки: вода, ечемичен малц, хмел.' and r[1] == 'Съставки: краве масло.' and r[2].startswith('ьставки: крем сирене'), 'v2.97: Bulgarian list ends ("Консумирайте", "с масленост" also after one name) and a cut heading "ьставки:" (%s)' % r)
     r = pg.evaluate("t => LCDB.labelSegments(t).segs", 'брашно, захар, ароматизант може да сьдържа следи от ядки')
     ok(r == ['брашно', 'захар', 'ароматизант', 'може да сьдържа следи от ядки'], 'v2.97: "може да сьдържа" (ь read for ъ) starts the traces (%s)' % r)
+    ctx.close()
+    # ---- v2.98 (reader plan step 1, user 6 Dec: "Best list wins": yes): a label with several language lists shows the list the app
+    # reads best (most known names); English > Bulgarian > the app language only break a tie (the v2.24 tests above are ties) ----
+    print('v2.98: best list wins')
+    ctx, pg = new_page(b, base, 'en-GB')
+    BAD_EN = 'Ingredients: sugr, whet flur, slt, plm ol, coca.'
+    GOOD_BG = 'Съставки: захар, пшенично брашно, сол, палмово масло, какао, мляко.'
+    r = pg.evaluate("t => LC.cleanOcr(t)", BAD_EN + ' ' + GOOD_BG)
+    ok(r == GOOD_BG, 'v2.98: a badly read English list next to a well read Bulgarian list: the Bulgarian list is shown (%s)' % r[:50])
+    r = pg.evaluate("t => LC.cleanOcr(t)", 'Zutaten: Zucker, Weizenmehl, Salz, Palmöl, Kakao. Ingrédients: sucre, farine de blé, sel, huile de palme, cacao, lait, frine de iz, sure irop, xtrat d malt, coloant, cannlle, acide pantoténiqe, thiamne, fer nicine.')
+    ok(r == 'Zutaten: Zucker, Weizenmehl, Salz, Palmöl, Kakao.', 'v2.98: a list read as junk does not win only because it has more pieces (%s)' % r[:50])
+    def tsv98(paras):
+        rows = ['level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext']
+        y = 10
+        for bi, text in enumerate(paras):
+            for wi, w in enumerate(text.split()):
+                rows.append('\t'.join(['5', '1', str(bi + 1), '1', '1', str(wi + 1), str(10 + wi * 60), str(y), '55', '20', '90', w]))
+            y += 80
+        return '\n'.join(rows)
+    r = pg.evaluate("(tsv) => LC.listPieces(LC.tsvPieces(tsv)).map(p => p.text).join(' | ')", tsv98([BAD_EN, GOOD_BG]))
+    ok(r == GOOD_BG, 'v2.98: the box on the photo goes round the list the app reads best (%s)' % r[:50])
+    r = pg.evaluate("rs => LC.oneListLang(rs.map(t => ({ text: t }))).map(x => x.text)", [BAD_EN, BAD_EN, GOOD_BG])
+    ok(r == [GOOD_BG], 'v2.98: several photos (2 English, 1 Bulgarian): the photos of the best read language are joined (%s)' % r)
     ctx.close()
     b.close()
 srv.shutdown()
