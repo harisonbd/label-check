@@ -1396,6 +1396,7 @@
   }
   async function showProduct(p, note) {
     if (readDone && readDone.code === p.code) { readDone = null; renderReadRow(); }   // v2.85
+    fixOn = null; closePhotoView(true);                                // v3.06
     if (DBINFO === null) {
       showStatus(t('status.dbLoading'));
       await dbReady;
@@ -1429,6 +1430,7 @@
     if (note) showStatus(note);
 
     const r = $('result');
+    if (fixOn && fixOn.code === p.code) { r.replaceChildren(...fixScreen(p, a)); r.hidden = false; return a; }   // v3.06: "Fix names" screen
     const known = a.verdict !== 'unknown';
     const grey = a.verdict === 'partial' || a.verdict === 'unknown';
     const photo = !!(p.read && p.read.photo), typedP = !!(p.read && p.read.typed);
@@ -1698,9 +1700,10 @@
     // v2.77 (user 3 Dec: "format it so it fits the screen and looks better"; chose B): full-width rows with an icon and an arrow
     const row = (ic, text, more) => [icon(ic), el('span', { class: 'grow', text }), icon(ICON.chev, 'chev' + (more ? ' more' : ''))];
     const steps = [
-      rc ? el('button', { class: 'btn btn-ghost' + (miss && !open ? ' hot' : ''), type: 'button', id: 'fixBtn', 'aria-expanded': String(open), 'aria-controls': 'readCard',
-        onclick: () => { if (open) readShown.delete(p.code); else readShown.add(p.code); renderResult(p); if (!open) { const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'nearest' }); } } },
-        ...row(ICON.pen, miss ? tn('step.fix', miss) : t('step.check'), true)) : null,
+      // v3.06: "Fix N names" opens its own screen (one name at a time); "Check the names" opens "What the app read" as before
+      rc ? el('button', { class: 'btn btn-ghost' + (miss ? ' hot' : ''), type: 'button', id: 'fixBtn', 'aria-expanded': miss ? null : String(open), 'aria-controls': miss ? null : 'readCard',
+        onclick: () => { if (miss) { openFix(p); return; } if (open) readShown.delete(p.code); else readShown.add(p.code); renderResult(p); if (!open) { const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'nearest' }); } } },
+        ...row(ICON.pen, miss ? tn('step.fix', miss) : t('step.check'), !miss)) : null,   // v3.06: an arrow to the screen (not the fold arrow)
       needsLink(p) ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'linkBtn', onclick: () => startLink(p) }, ...row(ICON.plus, t('step.barcode'))) : null,
       known ? el('button', { class: 'btn btn-ghost', type: 'button', id: 'detBtn', 'aria-expanded': String(state.detailsOpen), 'aria-controls': 'details',
         onclick: () => toggleDetails(undefined, true) }, ...row(ICON.doc, t('step.ingr'), true)) : null
@@ -2888,7 +2891,7 @@
   function isKept(p, r) { return (p.readKept || []).includes(keptKey(r)); }
   function foodGuesses(r) {
     if (r.kind !== 'food' || !r.pos || r.additives.length || r.rules.length || r.allergens.length) return null;
-    if (LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text)) return null;   // v2.94: an additive named twice (Schinken + Speck)
+    if (LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text) || classRestKnown(r.text)) return null;   // v2.94: an additive named twice (Schinken + Speck); v3.06: "class: known name"
     // v2.89: guessFood (OCR look-alikes, word by word, additive names; the guess keeps "(37 %)" and the label's letters)
     const g = LCDB.guessFood ? LCDB.guessFood(r.text, READ_GUESSES) : LCDB.closestFood(r.label, READ_GUESSES).map(x => (/^\p{Lu}/u.test(r.label) ? cap(x) : x));
     return g.length || r.garbled ? g : null;
@@ -2900,7 +2903,8 @@
         const g = fixed || isKept(p, r) ? null : foodGuesses(r);
         // v2.94 (Spar Carbonara: "Natriumascorbat" in the Schinken and again in the Speck part): the product counts an additive once, on
         // its first row; the second row has none and showed orange ("not recognised"). It is known: hasAdditive checks the row itself.
-        const st = fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text) ? 'known' : 'none';
+        // v3.06: a class word + a known name ("антиоксидант: екстракт от розмарин") is known
+        const st = fixed ? 'fixed' : g ? 'q' : r.additives.length || r.rules.length || r.allergens.length || LCDB.knownFood(r.text) || LCDB.knownFood(r.label) || hasAdditive(r.text) || classRestKnown(r.text) ? 'known' : 'none';
         return { r, state: st === 'none' && isKept(p, r) ? 'kept' : st, guesses: g || [], fixed };   // v2.89: "Keep as read" = checked by you
       }
       if (r.taught && r.taught.to) return { r, state: 'fixed' };
@@ -2954,17 +2958,21 @@
     }
     return txt.replace(/[\s.,;]+$/, '') + ', ' + piece;
   }
+  // v3.06: a name you took out goes back at its place (no message: readAdd and the Undo of "Fix names" say what happened)
+  function dropBack(p, piece) {
+    const was = (p.readDropAt || {})[piece], txt0 = p.ingredientsText || '';
+    if (was && was.at <= txt0.length) {                               // v2.47: at the same place as before
+      const head = txt0.slice(0, was.at).replace(/[\s,;]+$/, ''), tail = txt0.slice(was.at).replace(/^[\s,;]+/, '');
+      const glue = /[.!?:]$/.test(head) || !head ? ' ' : ', ';
+      setText(p, (head + glue + piece + (tail ? (/^[.!?]/.test(tail) ? '' : ', ') + tail : '')).trim());
+    } else setText(p, insertName(txt0, piece));
+    if (p.readDropAt) { delete p.readDropAt[piece]; if (!Object.keys(p.readDropAt).length) delete p.readDropAt; }
+    p.readDropped = p.readDropped.filter(x => x !== piece);
+    if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'drop' && d.from === piece));   // v2.91
+  }
   function readAdd(p, piece) {
     if ((p.readDropped || []).includes(piece)) {                        // v2.38: a name you took out comes back
-      const was = (p.readDropAt || {})[piece], txt0 = p.ingredientsText || '';
-      if (was && was.at <= txt0.length) {                               // v2.47: at the same place as before
-        const head = txt0.slice(0, was.at).replace(/[\s,;]+$/, ''), tail = txt0.slice(was.at).replace(/^[\s,;]+/, '');
-        const glue = /[.!?:]$/.test(head) || !head ? ' ' : ', ';
-        setText(p, (head + glue + piece + (tail ? (/^[.!?]/.test(tail) ? '' : ', ') + tail : '')).trim());
-      } else setText(p, insertName(txt0, piece));
-      if (p.readDropAt) { delete p.readDropAt[piece]; if (!Object.keys(p.readDropAt).length) delete p.readDropAt; }
-      p.readDropped = p.readDropped.filter(x => x !== piece);
-      if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'drop' && d.from === piece));   // v2.91
+      dropBack(p, piece);
       readChanged(p, t('read.addedToast', { text: piece.length > 40 ? piece.slice(0, 38) + '…' : piece }));
       return;
     }
@@ -3138,6 +3146,8 @@
         if (!tokens.length) return;
         let idx = matchName(tokens, W, from);
         if (!idx && (tokens.length >= 2 || tokens[0].length >= 5)) idx = matchName(tokens, W, 0);
+        // v3.06: the list can start after 60 words (a label in 3 languages, BiH / BG / GR): until the first name is found, look further on
+        if (!idx && !frames.length && (tokens.length >= 2 || tokens[0].length >= 4)) for (let st = 55; st < W.length && !idx; st += 55) idx = matchName(tokens, W, st);
         if (!idx || idx.some(j => used.has(j))) return;
         const nx = Math.max(...idx) + 1;   // "(37" + "%)," : the bit with no letters right after the name goes in its frame
         if (nx < W.length && !W[nx] && !used.has(nx) && /[%)\]]/.test(words[nx][0]) && /[%(\[]/.test(readText(p, it))) idx.push(nx);
@@ -3185,7 +3195,7 @@
           const st = f.it.state, cls = unkState(f.it) ? 'q' : st === 'kept' ? 'kept' : 'ok', name = cleanSeg(f.it.fixed ? f.it.fixed.to : f.it.r.text);
           f.rects.forEach((r, j) => {
             const fr = el(cls === 'q' ? 'button' : 'span', { class: 'phf ' + cls, type: cls === 'q' ? 'button' : null, 'aria-label': cls === 'q' ? t('ph.checkAria', { name }) : null, 'aria-hidden': cls === 'q' ? null : 'true',
-              onclick: cls === 'q' ? () => { readPick = { code: p.code, text: f.it.r.text }; readEdit = false; renderResult(p); setTimeout(() => { const x = $('rdX'); if (x) x.scrollIntoView({ block: 'nearest', behavior: smooth() }); }, 0); } : null });
+              onclick: cls === 'q' ? () => { if (doubtOf(p, f.it) && !okedBy(p)) { openFix(p, f.it); return; } readPick = { code: p.code, text: f.it.r.text }; readEdit = false; renderResult(p); setTimeout(() => { const x = $('rdX'); if (x) x.scrollIntoView({ block: 'nearest', behavior: smooth() }); }, 0); } : null });   // v3.06
             at(fr, r, 0.006);
             if (j) fr.classList.add('more');
             wrap.append(fr);
@@ -3369,7 +3379,7 @@
       const on = picked === it;
       const cls = 'chip' + (q || dq === 'dis' ? ' q' : '') + (dq === 'one' ? ' one' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
       return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by === 'auto' ? 'rd.pickAria' : ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
-        onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },
+        onclick: () => { if (doubtOf(p, it) && !okedBy(p)) { openFix(p, it); return; } readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },   // v3.06
         label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null,
         dq === 'one' || dq === 'dis' ? el('small', { class: 'chip-mk', text: t(dq === 'one' ? 'rq.mkOne' : 'rq.mkDis') }) : null);
     };
@@ -3389,7 +3399,8 @@
     return el('div', { class: 'readB' + (todo.length ? ' flag' : '') + (phBox && phBox.dataset.on ? ' hasph' : ''), id: 'readCard' },
       el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: todo.length ? String(todo.length) : '✓' }), el('b', { text: t('read.title') }),
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
-      mm ? (todo.length ? rqCard(p, items, todo) : el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') })) : null,
+      mm ? (todo.length && !okedBy(p) ? el('button', { class: 'btn btn-ghost hot rq-go', type: 'button', id: 'rqFix', onclick: () => openFix(p) }, icon(ICON.pen), el('span', { class: 'grow', text: tn('step.fix', todo.length) }), icon(ICON.chev, 'chev'))   // v3.06: the check card is the fix screen
+        : todo.length ? null : el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') })) : null,
       mm && !listOn ? el('div', { class: 'rq-fold', id: 'rqFold' }, el('b', { text: '✓ ' + t(sure === 1 ? 'read.names1' : 'read.namesN', { n: sure }) }),
         el('span', { text: todo.length ? t(p.read.marks.ph.length > 2 ? 'rq.agreeN' : 'rq.agree2') : t('rq.allOk') }),
         el('button', { type: 'button', class: 'linkbtn', id: 'rqShow', 'aria-expanded': 'false', text: t('rq.show'), onclick: () => { readListOpen.add(p.code); renderResult(p); } })) : null,
@@ -3544,6 +3555,336 @@
     const row = fxDo(p, it, v);
     fxAfter(p, !v.drop && !v.keep && !v.typed && it.r.kind !== 'food',
       t(row.how === 'drop' ? 'fx.savedDrop' : row.how === 'keep' ? 'fx.savedKeep' : 'fx.saved', { from: row.from, to: row.to }));
+  }
+
+  // ---------- v3.06 (UX walk 7 Dec, points 5-7; user's mockup choice "B · strip 84px · next by itself on · rare under More on · green OK
+  // names off · to-check #F2B544"): "Fix N names" opens its own screen for EVERY list with names to fix (also after 1 photo; before, the
+  // card with the photo spot came only for 2+ photos). One name at a time: the spot on the photo (84 px; a tap shows the whole photo,
+  // pinch to zoom), "Is it this name?", the ready-made choices FIRST (a stray "2" or "з" left out, a split at a class word, the app's
+  // guesses, the best typing suggestion), then "✎ Type it", "More…" (Not an ingredient, Keep as read), "Later". After a choice:
+  // "Saved: “was” → now · Undo" and the next name comes by itself; at the end "All names checked", the changes with Undo and
+  // "See the result". A list from 2+ photos keeps its readings and marks inside the same screen.
+  const FX_H = 84;                                          // strip height (px)
+  let fixOn = null;                                         // { code, done: [change], later: [key], cur: key, typing, more }
+  let fixToList = false;                                    // "See all N names": the result opens at "What the app read"
+  const fxKey = (p, it) => mkKey(readText(p, it));
+  function fixQueue(p, items) {
+    if (!fixOn || okedBy(p)) return [];
+    const done = new Set(fixOn.done.map(d => d.key)), lk = it => fixOn.later.indexOf(fxKey(p, it));
+    return items.map((it, i) => [it, i]).filter(([it]) => doubtOf(p, it) && !done.has(fxKey(p, it)))
+      .sort((a, b) => lk(a[0]) - lk(b[0]) || a[1] - b[1]).map(x => x[0]);
+  }
+  function openFix(p, it) {
+    if (!fixOn || fixOn.code !== p.code) fixOn = { code: p.code, done: [], later: [], cur: null, typing: false, more: false };
+    fixOn.cur = it ? fxKey(p, it) : null; fixOn.typing = false; fixOn.more = false;
+    readPick = null; readEdit = false; readAddOpen = null;
+    try { history.pushState(Object.assign({}, history.state || {}, { fix: 1 }), ''); } catch (e) { /* ignore */ }
+    renderResult(p);
+    window.scrollTo({ top: 0 });
+  }
+  function closeFix(p, toList) {
+    if (toList) { readShown.add(p.code); fixToList = true; }
+    if (history.state && history.state.fix) { try { history.back(); return; } catch (e) { /* fall through */ } }
+    fixOn = null;
+    renderResult(p);
+    if (fixToList) { fixToList = false; const c = $('readCard'); if (c) c.scrollIntoView({ block: 'start' }); }
+  }
+  function fixScreen(p, a) {
+    const items = readItems(p, a), q = fixQueue(p, items);
+    const bar = el('div', { class: 'appbar' }, el('button', { class: 'iconbtn panel-back round', id: 'fixBack', type: 'button', 'aria-label': t('d.back'), onclick: () => closeFix(p) }, icon(ICON.back)),
+      el('h2', { text: t('fxs.title') }));
+    rdOwner = { code: p.code, map: editOwners(p, items) };
+    const it = (fixOn.cur && q.find(x => fxKey(p, x) === fixOn.cur)) || q[0] || null;
+    if (!it) { fixOn.cur = null; return [bar, fixEnd(p, items)]; }
+    fixOn.cur = fxKey(p, it);
+    const nd = fixOn.done.length, n = nd + q.length, kind = doubtOf(p, it), mk = photoMark(p, it), M = p.read && p.read.marks;
+    const dots = el('div', { class: 'fxs-dots', id: 'fxsDots', 'aria-hidden': 'true' }, ...Array.from({ length: n }, (_, j) => el('i', { class: j < nd ? 'ok' : j === nd ? 'on' : null })));
+    const ch = rdChange(p, it), raw = rawSeg(it.r.text).replace(/\.$/, '');
+    const read = el('p', { class: 'fxs-read', id: 'fxsRead' });
+    if ((kind === 'dis' || kind === 'one') && mk) read.append(kind === 'dis' ? t('rq.whyDis') : t('rq.whyOne', { i: photoNo(M, Math.max(0, mk.r.findIndex(Boolean))) }));
+    else if (ch && !ch.added) read.append(t('rd.read') + ' ', el('b', { text: '“' + ch.from + '”' }), ' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
+    else read.append(t('rd.read') + ' ', el('b', { text: '“' + raw + '”' }));
+    read.append(' · ' + t('fxs.of', { i: nd + 1, n }));
+    const head = el('div', { class: 'fxs-head' }, el('p', { class: 'fxs-q', id: 'fxsQ', text: t(kind === 'dis' ? 'rq.qDis' : kind === 'one' ? 'rq.qOne' : 'rq.qUnk') }), read);
+    return [bar, el('div', { class: 'fxs', id: 'fixScreen' }, dots, fixStrips(p, items, it, mk), head,
+      ...(fixOn.typing ? fixType(p, it) : fixChoices(p, it, kind, mk)),
+      el('button', { type: 'button', class: 'linkbtn fxs-all', id: 'fxsAll', text: t('fxs.all', { n: items.length }), onclick: () => closeFix(p, true) }))];
+  }
+  function fixChoices(p, it, kind, mk) {
+    const M = p.read && p.read.marks, name = cleanSeg(readText(p, it)), opts = [];
+    if (kind === 'dis' && mk) {
+      const seen = new Set();
+      mk.r.forEach((r, f) => { if (!r || seen.has(mkKey(r))) return; seen.add(mkKey(r)); opts.push({ label: cleanSeg(r), sub: t('rq.readBy', { i: photoNo(M, f) }), to: cleanSeg(r), run: () => rqPick(p, it, r), typed: [r] }); });
+    } else if (kind === 'one' && mk) {
+      const f = Math.max(0, mk.r.findIndex(Boolean));
+      opts.push({ label: t('rq.right', { name }), sub: t('rq.readBy', { i: photoNo(M, f) }), to: t('rq.sureAs'), run: () => rqSure(p, it) });
+    } else readyFixes(p, it).forEach(o => opts.push(o));
+    const big = opts.slice(0, 3).map((o, j) => el('button', { type: 'button', class: 'fxs-best' + (j ? '' : ' best'), id: 'rdOpt' + j, onclick: () => fixGo(p, it, o.to, o.run, o.typed) },
+      el('span', { text: o.label }), o.sub ? el('small', { text: o.sub }) : null));
+    const rare = [el('button', { type: 'button', class: 'fx-opt', id: 'rdDrop', text: t('read.notIng'), onclick: () => fixGo(p, it, t('fxs.out'), () => fxSave(p, it, { drop: true })) }),
+      kind === 'unk' ? el('button', { type: 'button', class: 'fx-opt', id: 'rdKeep', text: t('read.keep'), onclick: () => fixGo(p, it, t('rd.keptAs'), () => fxSave(p, it, { keep: true })) }) : null];
+    return [big.length ? el('div', { class: 'fxs-opts', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...big) : null,
+      el('div', { class: 'fxs-row' },
+        el('button', { type: 'button', class: 'fx-opt' + (big.length ? '' : ' best'), id: 'rdType', text: '✎ ' + t('rd.type'), onclick: () => { fixOn.typing = true; renderResult(p); } }),
+        ...(fixOn.more ? rare : [el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxsMore', 'aria-expanded': 'false', text: t('fxs.more'), onclick: () => { fixOn.more = true; renderResult(p); } })]),
+        el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxsLater', text: t('rq.later'), onclick: () => fixLater(p, it) }))];
+  }
+  function fixType(p, it) {
+    const r = it.r, name = rawSeg(r.text).replace(/\.$/, '');
+    const inp = el('input', { class: 'fixinput fxs-in', id: 'fxInput', type: 'text', value: name.replace(/\*+/g, '').trim(), 'aria-label': t('fx.typeLab'), autocomplete: 'off', spellcheck: 'false' });
+    const list = el('div', { class: 'fxs-sugs', id: 'fxSugs' });
+    const use = val => {
+      const x = String(val || '').trim();
+      if (!x) return;
+      const names = x.split(',').map(s => s.trim()).filter(Boolean);
+      fixGo(p, it, names.map(cleanSeg).join(' · '), () => fxSave(p, it, { to: x, typed: true }), names);
+    };
+    const fill = () => {
+      const v = inp.value.split(',').pop().trim();
+      const sug = v.length >= 2 && !inp.value.includes(',') ? LCDB.suggestNames(v, r.kind === 'food' ? 'food' : r.kind, 4, LANG) : [];
+      list.replaceChildren(...sug.map((x, j) => el('button', { type: 'button', class: 'fxs-sug', id: 'fxSug' + j, text: x.name, onclick: () => use(x.name) })));
+    };
+    inp.addEventListener('input', fill);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); use(inp.value); } });
+    fill();
+    setTimeout(() => { try { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* ignore */ } }, 0);
+    return [inp, el('p', { class: 'fxs-hint', text: cap(t('rd.typeHint')) }), list,
+      el('div', { class: 'fxs-row' }, el('button', { type: 'button', class: 'btn btn-primary fxs-use', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
+        el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { fixOn.typing = false; renderResult(p); } }))];
+  }
+  function fixLater(p, it) {
+    const k = fxKey(p, it);
+    fixOn.later = fixOn.later.filter(x => x !== k).concat(k);
+    const q = fixQueue(p, readItems(p, state.current && state.current.p === p ? state.current.a : analyze(p))), nx = q.find(x => fxKey(p, x) !== k);
+    fixOn.cur = nx ? fxKey(p, nx) : k; fixOn.typing = false; fixOn.more = false;
+    renderResult(p);
+  }
+  // one choice: saved at once (the existing save of each kind), then "Saved: … · Undo" and the next name
+  function fixGo(p, it, to, run, typed) {
+    const key = fxKey(p, it), from = cleanSeg(readText(p, it)), before = fixSnap(p);
+    fixOn.typing = false; fixOn.more = false; fixOn.cur = null;
+    run();
+    if (typed && typed.length) fixKeepTyped(p, typed);
+    const rec = Object.assign(fixDiff(p, before), { key, from, to: String(to || '') });
+    const changed = rec.textBefore !== rec.textAfter || FX_FIELDS.some(f => rec[f].length) || rec.dropAt.length || Object.keys(rec.taught).length;
+    if (changed && fixOn && fixOn.code === p.code) fixOn.done.push(rec);
+    renderResult(p);
+    window.scrollTo({ top: 0 });
+    const short = x => (x.length > 34 ? x.slice(0, 32).trim() + '…' : x);
+    if (changed) toast(t('fxs.saved', { from: short(from), to: short(rec.to) }), { label: t('fx.undo'), run: () => fixUndo(p, rec) });
+  }
+  // a name you typed (or a reading you chose) that the app does not know yet: it is the name on the label, so "checked by you"
+  function fixKeepTyped(p, names) {
+    const want = new Set(names.map(x => cleanSeg(x).toLowerCase()));
+    let n = 0;
+    for (const it of readItems(p, analyze(p))) if (unkState(it) && want.has(cleanSeg(it.r.text).toLowerCase())) { readKeep(p, it, true); n++; }
+    if (n) readChanged(p);
+  }
+  // what one choice changed (new entries only), so each change can be undone by itself, also later from the end list
+  const FX_FIELDS = ['readFixed', 'readEdited', 'readDropped', 'readKept', 'readSure', 'fxLog'];
+  function fixSnap(p) {
+    const s = { text: p.ingredientsText, taught: Object.assign({}, state.taught), dropAt: Object.keys(p.readDropAt || {}) };
+    FX_FIELDS.forEach(f => { s[f] = (p[f] || []).slice(); });
+    return s;
+  }
+  const fxAdded = (a0, a1) => { const m = new Map(); a0.forEach(x => m.set(x, (m.get(x) || 0) + 1)); return (a1 || []).filter(x => { const c = m.get(x) || 0; if (c) { m.set(x, c - 1); return false; } return true; }); };
+  function fixDiff(p, s) {
+    const d = { textBefore: s.text, textAfter: p.ingredientsText, taught: {} };
+    FX_FIELDS.forEach(f => { d[f] = fxAdded(s[f], p[f]); });
+    d.dropAt = Object.keys(p.readDropAt || {}).filter(k => !s.dropAt.includes(k));
+    for (const k of new Set(Object.keys(state.taught).concat(Object.keys(s.taught)))) if (state.taught[k] !== s.taught[k]) d.taught[k] = s.taught[k];   // the value before
+    return d;
+  }
+  function fixUndo(p, d) {
+    const txt0 = p.ingredientsText || '';
+    let txt = txt0;
+    const back = txt === d.textAfter;                       // nothing changed since: the text as it was
+    if (back) txt = d.textBefore || '';
+    else {
+      for (const e of d.readEdited.slice().reverse()) if (e.to) { const i = txt.indexOf(e.to); if (i >= 0) txt = txt.slice(0, i) + e.from + txt.slice(i + e.to.length); }
+      for (const f of d.readFixed.slice().reverse()) { const i = txt.indexOf(f.to); if (i >= 0) txt = txt.slice(0, i) + f.from + txt.slice(i + f.to.length); }
+    }
+    if (txt !== txt0) setText(p, txt);
+    if (!back && !d.readEdited.length && !d.readFixed.length) d.readDropped.forEach(piece => dropBack(p, piece));   // a name taken out goes back in its place
+    FX_FIELDS.forEach(f => {
+      if (!d[f].length || !p[f]) return;
+      const out = p[f].slice();
+      d[f].forEach(x => { const i = out.lastIndexOf(x); if (i >= 0) out.splice(i, 1); });
+      p[f] = out;
+    });
+    d.dropAt.forEach(k => { if (p.readDropAt) delete p.readDropAt[k]; });
+    if (p.readDropAt && !Object.keys(p.readDropAt).length) delete p.readDropAt;
+    const tk = Object.keys(d.taught);
+    if (tk.length) { tk.forEach(k => { if (d.taught[k] === undefined) delete state.taught[k]; else state.taught[k] = d.taught[k]; }); store.set('taught', state.taught); renderTaught(); }
+    if (fixOn && fixOn.code === p.code) { fixOn.done = fixOn.done.filter(x => x !== d); fixOn.cur = d.key; fixOn.typing = false; fixOn.more = false; }
+    readPick = null; readEdit = false;
+    readChanged(p, t('fx.undone', { name: d.from }));
+  }
+  function fixEnd(p, items) {
+    const by = okedBy(p), you = items.filter(x => x.state === 'kept').length + (by ? items.filter(unkState).length : 0);
+    const miss = by ? 0 : items.filter(unkState).length, ok = items.length - miss - you;
+    const rows = fixOn.done.map((d, j) => el('div', { class: 'fxs-chg' },
+      el('span', {}, el('s', { text: d.from }), el('br'), '→ ' + d.to),
+      el('button', { type: 'button', class: 'fx-opt', id: 'fxsUndo' + j, text: '↶ ' + t('fx.undo'), onclick: () => fixUndo(p, d) })));
+    return el('div', { class: 'fxs-done', id: 'fixDone' },
+      el('div', { class: 'fxs-big', 'aria-hidden': 'true', text: '✓' }),
+      el('h3', { text: t('fxs.allDone') }),
+      el('p', { class: 'rd-count', id: 'fxsCount', text: t('cnt.of', { n: ok, of: items.length }) + (you ? ' · ' + tn('cnt.you', you) : '') + '. ' + t('fxs.uses') }),
+      rows.length ? el('div', { class: 'fxs-chgs', id: 'fxsChanges' }, ...rows) : null,
+      el('button', { class: 'btn btn-primary', type: 'button', id: 'fxsSee', text: t('fxs.see'), onclick: () => closeFix(p) }));
+  }
+  // the ready-made choices for a name the app does not know (user 7 Dec: "show options to choose, or only then write/edit"). Only
+  // names the app knows; the label's own letters stay (a capital inside a word, "горчИца", is a reading mistake: small).
+  let fxRx = null;
+  const fxRxs = () => fxRx || (fxRx = { inner: new RegExp('\\s(?=(?:' + CLASS_W + ')\\s*[:：])', 'iu'), head: new RegExp('^(?:' + CLASS_W + ')\\s*[:：]\\s*', 'iu') });
+  const classRestKnown = s => { const m = String(s || '').match(fxRxs().head); return !!m && m[0].length < String(s).length && nameKnown(String(s).slice(m[0].length)); };
+  const fxKnown = s => String(s || '').replace(/[^\p{L}]/gu, '').length >= 3 && (nameKnown(s) || classRestKnown(s));
+  const fxCaps = s => String(s || '').replace(/[\p{L}]+/gu, w => (/\p{Ll}\p{Lu}/u.test(w) && !/^\p{Lu}+$/u.test(w) ? w.charAt(0) + w.slice(1).toLocaleLowerCase() : w));
+  function fxTidy(s) {
+    let x = String(s || '').replace(/\s+/g, ' ').trim().replace(/[\s,;:]+$/, '').replace(/^[\s,;:.)\]]+/, '');
+    const n = c => (x.match(new RegExp('\\' + c, 'g')) || []).length;
+    while (/\)$/.test(x) && n(')') > n('(')) x = x.slice(0, -1).trim();   // "розмарин)": a bracket that closes nothing
+    while (/^\(/.test(x) && n('(') > n(')')) x = x.slice(1).trim();
+    return fxCaps(x.replace(/[\s,;:]+$/, ''));
+  }
+  function readyFixes(p, it) {
+    const out = [], r = it.r, s = rawSeg(r.text).replace(/\.$/, ''), seen = new Set([fwN(s)]);
+    const add = (o, key) => { const k = String(key).split(',').map(fwN).filter(Boolean).join('|'); if (!k || seen.has(k)) return; seen.add(k); out.push(o); };   // a split is not the name itself
+    const typed = (to, label, sub) => add({ label, sub, to: label, run: () => fxSave(p, it, { to, typed: true }) }, to);
+    // 1. two names in one, or a name + a sentence (v2.79 smartFixes)
+    for (const f of smartFixes(r.text)) {
+      if (f.parts) { const parts = f.parts.map(x => fxCaps(x.replace(/[\s.]+$/, ''))); add({ label: t('rd.split', { a: parts.map(x => cap(x.replace(/\*+$/, ''))).join(' · ') }), sub: t('fxs.subSplit', { n: parts.length }), to: parts.map(x => cap(x.replace(/\*+$/, ''))).join(' · '), run: () => readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })) }, parts.join(','));
+      } else { const keep = String(f.keep).replace(/[*.]+$/, ''); add({ label: t('rd.only', { a: keep }), sub: t('rq.known'), to: cap(keep), run: () => { p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.'); readReplace(p, it, f.keep, t('fix.kept', { a: f.keep })); } }, f.keep); }
+    }
+    // 2. a stray bit left out: ")" read as "2" ("2 чесън" -> чесън), "натриев з бикарбонат", a lone sign; or only the bracket / the capitals
+    const w = s.split(' '), stray = (x, nx) => (/^\d{1,2}$/.test(x) && !/^%/.test(nx || '')) || /^[^\p{L}\p{N}]+$/u.test(x) || /^\p{L}$/u.test(x);
+    const tidy = fxTidy(s);
+    if (fwN(tidy) !== fwN(s) || tidy !== s) { if (fxKnown(tidy)) typed(tidy, cap(tidy), t('rq.known')); }
+    const sx = w.map((x, i) => (stray(x, w[i + 1]) ? i : -1)).filter(i => i >= 0);
+    if (w.length > 1) {
+      for (const i of sx) { const c = fxTidy(w.filter((_, j) => j !== i).join(' ')); if (fxKnown(c)) typed(c, cap(c), t('fxs.subWithout', { w: w[i] })); }
+      if (sx.length > 1) { const c = fxTidy(w.filter((_, j) => !sx.includes(j)).join(' ')); if (fxKnown(c)) typed(c, cap(c), t('fxs.subWithout', { w: sx.map(i => w[i]).join(' ') })); }
+    }
+    // 3. split before a class word ("… пипер антиоксидант: екстракт от розмарин)")
+    const cs = s.split(fxRxs().inner);
+    if (cs.length === 2) {
+      const a = fxTidy(cs[0]), b = fxTidy(cs[1]);
+      if (fxKnown(a) && fxKnown(b)) add({ label: t('rd.split', { a: cap(a) + ' · ' + cap(b) }), sub: t('fxs.subSplit', { n: 2 }), to: cap(a) + ' · ' + cap(b), run: () => fxSave(p, it, { to: a + ', ' + b, typed: true }) }, a + ',' + b);
+    }
+    // 4. the app's guesses (look-alike letters), 5. the best typing suggestion
+    (it.guesses || []).forEach(g => add({ label: fxLabel(it, g), sub: t('rq.known'), to: fxLabel(it, g), run: () => fxSave(p, it, { to: g }) }, g));
+    try {
+      const sg = LCDB.suggestNames(tidy, r.kind === 'food' ? 'food' : r.kind, 1, LANG)[0];
+      if (sg && sg.name) typed(sg.name, sg.name, t('fxs.subClose'));
+    } catch (e) { /* no suggestion */ }
+    return out;
+  }
+  // the spot of the name on the photo: 84 px, the whole name (all its lines) in an orange frame; a tap shows the whole photo
+  const fxPc = v => (Math.round(v * 10000) / 100) + '%';
+  const fxUnion = rs => { const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y)); return { x: x0, y: y0, w: Math.max(...rs.map(r => r.x + r.w)) - x0, h: Math.max(...rs.map(r => r.y + r.h)) - y0 }; };
+  function fxStrip(src, rects, capText) {
+    const rs = rects && rects.length ? rects : null;
+    const strip = el(rs ? 'button' : 'div', { class: 'fxs-img' + (rs ? '' : ' none'), type: rs ? 'button' : null, 'aria-label': rs ? t('fxs.wholeAria') : null,
+      onclick: rs ? () => openPhotoView(src, rs) : null });
+    if (rs) {
+      const img = el('img', { alt: '', src, draggable: 'false' }), frs = rs.map(r => el('span', { class: 'rq-f' + (r.gap ? ' gap' : ''), 'aria-hidden': 'true' }));
+      const place = () => {
+        const W = strip.clientWidth || 300, H = strip.clientHeight || FX_H, nw = img.naturalWidth, nh = img.naturalHeight;
+        if (!nw || !nh) return;
+        const u = fxUnion(rs), lh = Math.max(0.004, Math.min(...rs.map(r => r.h)));
+        const fit = Math.min(H / (Math.max(u.h * 2.2, 0.012) * nh), (W - 12) / (u.w * 1.1 * nw));   // the lines around stay in view
+        const sc = Math.max(Math.min(fit, H / (lh * 2.6 * nh)), Math.min(16 / (lh * nh), H / (lh * 2.6 * nh)));
+        const left = u.w * nw * sc <= W - 12 ? W / 2 - (u.x + u.w / 2) * nw * sc : 8 - u.x * nw * sc, top = H / 2 - (u.y + u.h / 2) * nh * sc;
+        Object.assign(img.style, { width: nw * sc + 'px', height: nh * sc + 'px', left: left + 'px', top: top + 'px' });
+        rs.forEach((r, j) => Object.assign(frs[j].style, { left: left + r.x * nw * sc - 3 + 'px', top: top + r.y * nh * sc - 3 + 'px', width: r.w * nw * sc + 6 + 'px', height: r.h * nh * sc + 6 + 'px' }));
+      };
+      img.addEventListener('load', () => requestAnimationFrame(place));
+      strip.append(img, ...frs, el('span', { class: 'fxs-zoom', 'aria-hidden': 'true', text: '⤢ ' + t('fxs.whole') }));
+    }
+    return el('div', { class: 'fxs-c' }, strip, capText ? el('small', { text: capText }) : null);
+  }
+  function fixStrips(p, items, it, mk) {
+    const box = el('div', { class: 'fxs-strips', id: 'fxsStrips', hidden: true });
+    const toks = s => String(s || '').split(/[^\p{L}\p{N}]+/u).map(fwN).filter(v => v.length >= 2).slice(0, 8);
+    const build = rec => {
+      if (!rec || !rec.list || !rec.boxes) return;
+      const M = p.read && p.read.marks, kids = [];
+      if (mk && M) {                                       // 2+ photos: the spot on each photo, with what that photo read
+        M.ph.forEach((pi, f) => {
+          const words = pi >= 0 && rec.list[pi] ? rec.boxes[pi] : null;
+          if (!words || !words.length || kids.length >= 3) return;
+          const W = words.map(w => fwN(w[0])), reading = mk.r[f], anchor = mk.a ? mk.a[f] : null;
+          let rects = null;
+          if (reading) { const idx = matchName(toks(reading), W, 0); if (idx) rects = lineRects(idx.map(j => words[j])); }
+          if (!rects && !reading && anchor) {               // not read on this photo: the spot right after the name before it
+            const idx = matchName(toks(anchor), W, 0);
+            if (idx) { const ls = lineRects(idx.map(j => words[j])), r = ls[ls.length - 1]; rects = [{ x: r.x + r.w, y: r.y, w: Math.max(0.02, Math.min(0.2, 1 - r.x - r.w)), h: r.h, gap: true }]; }
+          }
+          kids.push(fxStrip(rec.list[pi], rects, reading ? t('rq.photoRead', { i: photoNo(M, f), t: cleanSeg(reading) }) : t('rq.notRead', { i: photoNo(M, f) })));
+        });
+      } else {                                             // 1 photo (or photos joined end to end): where this name is
+        for (const ph of photoFrames(p, items, rec)) {
+          const fr = ph.frames.find(x => x.it === it);
+          if (fr) { kids.push(fxStrip(ph.src, fr.rects, rec.list.length > 1 ? t('fxs.photoN', { i: rec.list.indexOf(ph.src) + 1 }) : null)); break; }
+        }
+      }
+      if (kids.length) { box.replaceChildren(...kids); box.hidden = false; }
+    };
+    if (photoRecNow.has(p.code)) build(photoRecNow.get(p.code));
+    else getPhotoRec(p.code).then(rec => rec || (p.read && p.read.off ? offPhotoRec(p) : null)).then(rec => { if (box.isConnected) build(rec); }).catch(() => { /* no photo store */ });
+    return box;
+  }
+  // the whole photo, full screen: the name framed, pinch (2 fingers) to zoom, drag to move, a double tap zooms in / out; Back closes it
+  function openPhotoView(src, rects) {
+    closePhotoView(true);
+    const from = document.activeElement;
+    const img = el('img', { alt: t('ph.alt'), src, draggable: 'false' });
+    const big = el('div', { class: 'pv-big' }, img, ...rects.map(r => { const f = el('span', { class: 'pv-f' + (r.gap ? ' gap' : ''), 'aria-hidden': 'true' }); Object.assign(f.style, { left: fxPc(r.x - 0.006), top: fxPc(r.y - 0.006), width: fxPc(r.w + 0.012), height: fxPc(r.h + 0.012) }); return f; }));
+    const pan = el('div', { class: 'pv-pan', id: 'pvPan' }, big);
+    const shut = el('button', { type: 'button', class: 'pv-x', id: 'pvClose', text: t('rd.close'), onclick: () => closePhotoView() });
+    const ov = el('div', { class: 'pview', id: 'phView', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('pv.title') },
+      el('div', { class: 'pv-bar' }, el('b', { text: t('pv.title') }), shut), pan, el('p', { class: 'pv-hint', text: t('pv.hint') }));
+    ov.lcFrom = from;
+    document.body.append(ov);
+    document.documentElement.classList.add('noscroll');
+    try { history.pushState(Object.assign({}, history.state || {}, { photo: 1 }), ''); } catch (e) { /* ignore */ }
+    let z = 1, z0 = 1, pinch = null;
+    const setZ = (nz, cx, cy) => {
+      nz = Math.min(8, Math.max(1, nz));
+      const bw = big.offsetWidth || 1, bh = big.offsetHeight || 1;
+      const fx = (pan.scrollLeft + cx - big.offsetLeft) / bw, fy = (pan.scrollTop + cy - big.offsetTop) / bh;
+      z = nz; big.style.width = (z * 100) + '%';
+      pan.scrollLeft = fx * big.offsetWidth + big.offsetLeft - cx; pan.scrollTop = fy * big.offsetHeight + big.offsetTop - cy;
+    };
+    img.addEventListener('load', () => {
+      const u = rects.length ? fxUnion(rects) : null, lh = rects.length ? Math.min(...rects.map(r => r.h)) : 0;
+      const line = lh * pan.clientWidth * img.naturalHeight / Math.max(1, img.naturalWidth);
+      z0 = u ? Math.min(6, Math.max(1.5, 30 / Math.max(1, line))) : 1;
+      z = z0; big.style.width = (z * 100) + '%';
+      requestAnimationFrame(() => {
+        if (!u) return;
+        pan.scrollLeft = (u.x + u.w / 2) * big.offsetWidth + big.offsetLeft - pan.clientWidth / 2;
+        pan.scrollTop = (u.y + u.h / 2) * big.offsetHeight + big.offsetTop - pan.clientHeight / 2;
+      });
+    });
+    const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const mid = e => { const b = pan.getBoundingClientRect(); return [(e.touches[0].clientX + e.touches[1].clientX) / 2 - b.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - b.top]; };
+    pan.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { d: dist(e) || 1, z }; }, { passive: true });
+    pan.addEventListener('touchmove', e => { if (e.touches.length === 2 && pinch) { e.preventDefault(); const [cx, cy] = mid(e); setZ(pinch.z * dist(e) / pinch.d, cx, cy); } }, { passive: false });
+    pan.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+    pan.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const b = pan.getBoundingClientRect(); setZ(z * Math.exp(-e.deltaY / 300), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+    pan.addEventListener('dblclick', e => { const b = pan.getBoundingClientRect(); setZ(z > z0 * 0.9 && z > 1.05 ? 1 : z0, e.clientX - b.left, e.clientY - b.top); });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closePhotoView(); } });
+    setTimeout(() => { try { shut.focus(); } catch (e) { /* ignore */ } }, 0);
+  }
+  function closePhotoView(quiet) {
+    const v = $('phView');
+    if (!v) return;
+    const from = v.lcFrom;
+    v.remove();
+    document.documentElement.classList.remove('noscroll');
+    if (!quiet && history.state && history.state.photo) { try { history.back(); } catch (e) { /* ignore */ } }
+    if (from && from.isConnected) { try { from.focus(); } catch (e) { /* ignore */ } }
   }
 
   // v2.33: text the app read on the photos but did not take into the list: sentences after the list, pieces dropped as
@@ -7800,6 +8141,9 @@
     if (moreBack) { const done = moreBack; moreBack = null; done(); return; }   // v2.34: the ⋯ menu took its step back
     closeMore(true);
     const st = e.state || { tab: 'scan' };
+    if (!st.photo) closePhotoView(true);                                 // v3.06: the whole photo
+    const fixShut = !!fixOn && !(st.view === 'result' && st.fix && st.code === fixOn.code);   // v3.06: Back from "Fix names"
+    if (fixShut) fixOn = null;
     if (st.view !== 'code' && !$('manualForm').hidden) hideCodeForm();
     if (st.view !== 'scan' && (stream || camStarting || $('scanner').classList.contains('scanning'))) stopCamera();   // v2.60
     if (!st.detail) hideDetail();
@@ -7808,7 +8152,11 @@
     if (st.view === 'result') {
       const p = state.current && state.current.p.code === st.code ? state.current.p : productBy(st.code);
       if (!p || !DBINFO) showScanner();
-      else if ($('result').hidden || !state.current || state.current.p !== p) renderResult(p);
+      else if (fixShut || (fixOn && st.fix && fixOn.code === p.code) || $('result').hidden || !state.current || state.current.p !== p) {
+        renderResult(p);
+        if (fixShut) { const c = fixToList && $('readCard'); if (c) c.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 }); }
+      }
+      fixToList = false;
     } else if (st.view === 'search') {
       if (!st.pick) pickFor = null;
       showPanel('searchPanel');

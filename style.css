@@ -1839,3 +1839,71 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .rq-fold b { color: var(--green-ink); }
 .rq-fold .linkbtn { margin-left: auto; min-height: 40px; }
 .readB #rqFoldBtn { justify-self: start; min-height: 40px; }
+
+/* v3.06 (UX walk 7 Dec; user's mockup choice "B · strip 84px · next by itself on · rare under More on · green OK names off ·
+   to-check #F2B544"): colour only on the names to check; the names that are OK are plain (no green), on the chips and on the photo */
+.readB .chip:not(.q):not(.one):not(.left):not(.none) { border-color: var(--line); background: transparent; }
+.readB .chip.q { border-color: var(--mk); background: color-mix(in srgb, var(--mk) 26%, transparent); color: var(--ink); }
+.readB .chip.q::after { color: var(--orange-ink); }
+.readB .phf:not(.q):not(.kept) { border: 1.5px solid rgba(255, 255, 255, .75); background: transparent; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.readB .phf.q { border-color: var(--mk); background: color-mix(in srgb, var(--mk) 26%, transparent); }
+.readB .rq-go { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 0 14px; color: var(--orange-ink); }
+.readB .rq-go .grow { flex: 1; min-width: 0; text-align: left; }
+.readB .rq-go svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.readB .rq-go .chev { width: 18px; height: 18px; color: var(--muted); }
+/* "Fix names": its own screen, one name at a time */
+.fxs, .fxs-done, .pview { --mk: #F2B544; }
+.fxs { display: grid; gap: 14px; padding: 2px 0 24px; }
+.fxs-dots { display: flex; gap: 6px; justify-content: center; }
+.fxs-dots i { flex: 0 1 28px; min-width: 6px; height: 6px; border-radius: 3px; background: var(--line); }
+.fxs-dots i.on { background: var(--mk); }
+.fxs-dots i.ok { background: var(--green); }
+.fxs-strips { display: grid; gap: 8px; }
+.fxs-c { display: grid; gap: 4px; min-width: 0; }
+.fxs-c small { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.fxs-img { position: relative; display: block; width: 100%; height: 84px; padding: 0; margin: 0; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: var(--card2, #E9E1CC); cursor: zoom-in; font: inherit; color: inherit; }
+.fxs-img img { position: absolute; max-width: none; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.fxs-img .rq-f { border: 2.5px solid var(--mk); border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.fxs-img .rq-f.gap { border-style: dashed; }
+.fxs-img.none { cursor: default; background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--muted) 12%, transparent) 8px 16px); }
+.fxs-zoom { position: absolute; right: 6px; bottom: 6px; background: rgba(0, 0, 0, .62); color: #fff; border-radius: 8px; padding: 2px 8px; font-size: .75rem; line-height: 1.4; pointer-events: none; }
+.fxs-q { margin: 0; font-size: 1.35rem; font-weight: 800; line-height: 1.25; }
+.fxs-read { margin: 4px 0 0; color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
+.fxs-read b { color: var(--ink); }
+.fxs-opts { display: grid; gap: 8px; }
+.fxs-best { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 64px; margin: 0; padding: 10px 16px; border-radius: 16px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--line)); background: var(--card); color: var(--ink); font: inherit; font-weight: 800; font-size: 1.08rem;
+  text-align: left; line-height: 1.25; cursor: pointer; overflow-wrap: anywhere; }
+.fxs-best.best { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+.fxs-best small { font-weight: 500; font-size: .8rem; color: var(--muted); }
+.fxs-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fxs-row .fx-opt, .fxs-row .rx-lnk { min-height: 44px; }
+.fxs-row .fx-opt { padding: 0 14px; border-radius: 22px; font-size: .95rem; }
+.fxs-row .fxs-use { flex: 1; margin: 0; min-height: 48px; }
+.fxs-in { width: 100%; box-sizing: border-box; min-height: 48px; font-size: 1.05rem; }
+.fxs-hint { margin: -6px 0 0; color: var(--muted); font-size: .85rem; }
+.fxs-sugs { display: grid; gap: 6px; }
+.fxs-sugs:empty { display: none; }
+.fxs-sug { min-height: 44px; text-align: left; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.fxs .fxs-all { justify-self: center; min-height: 44px; padding: 0 8px; color: var(--muted); font-weight: 500; }
+.fxs-done { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 20px 0 24px; }
+.fxs-big { font-size: 3rem; line-height: 1; color: var(--green); }
+.fxs-done h3 { margin: 0; font-size: 1.3rem; }
+.fxs-done .rd-count { margin: 0; }
+.fxs-chgs { width: 100%; display: grid; gap: 6px; text-align: left; }
+.fxs-chg { display: flex; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: .92rem; }
+.fxs-chg span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fxs-chg s { color: var(--muted); }
+.fxs-chg .fx-opt { min-height: 44px; flex: none; }
+.fxs-done .btn { width: 100%; margin: 6px 0 0; }
+/* the whole photo, full screen (pinch to zoom) */
+.pview { position: fixed; inset: 0; z-index: 70; background: #000; color: #fff; display: grid; grid-template-rows: auto 1fr auto; padding-top: var(--sat); padding-bottom: var(--sab); }
+.pv-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.pv-bar b { flex: 1; font-size: 1.05rem; }
+.pv-x { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid rgba(255, 255, 255, .6); background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.pv-pan { display: flex; overflow: auto; min-height: 0; touch-action: pan-x pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.pv-big { position: relative; flex: none; width: 100%; margin: auto; }
+.pv-big img { width: 100%; height: auto; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.pv-f { position: absolute; border: 3px solid var(--mk); border-radius: 3px; box-sizing: border-box; pointer-events: none; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); }
+.pv-f.gap { border-style: dashed; }
+.pv-hint { margin: 0; padding: 10px 14px; color: #bbb; font-size: .85rem; text-align: center; }
