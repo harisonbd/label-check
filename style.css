@@ -1810,3 +1810,32 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .edgebtns .linkbtn { justify-self: start; min-height: 40px; padding: 0; font-weight: 600; text-decoration: none; color: var(--accent); }
 /* v2.94: the other languages on the label checked the list */
 .phcross { margin: 6px 2px 0; font-size: .8rem; color: var(--muted); }
+
+/* v3.03 (user 7 Dec, mockup "B · crops on · ask 1-photo on · fold sure on · 1-photo #5B8DEF · crop 55px"): a list read from 2+
+   photos: the check card asks about the doubtful names one at a time; the names the photos agree on fold into one green line */
+.readB { --one: #5B8DEF; }
+.readB .chip.one { --c: var(--one); border-style: dashed; border-width: 2px; }
+.readB .chip-mk { margin-left: 6px; font-size: .72em; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.readB .chip.one .chip-mk { color: var(--one); }
+.rq { display: grid; gap: 10px; padding: 12px; border-radius: 14px; border: 2px solid var(--mk); background: color-mix(in srgb, var(--mk) 8%, var(--card)); }
+.rq-head { display: flex; align-items: baseline; gap: 8px; }
+.rq-head b { font-size: 1rem; }
+.rq-head small { margin-left: auto; color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.rq .rx-read { margin: 0; }
+.rq .fx-opt { min-height: 40px; }
+.rq-crops { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.rq-c { display: grid; gap: 4px; min-width: 0; }
+.rq-c small { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.rq-img { position: relative; height: 55px; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); background: var(--card2, #E9E1CC); }
+.rq-img img { position: absolute; max-width: none; display: block; user-select: none; -webkit-user-drag: none; }
+.rq-img.none { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--muted) 12%, transparent) 8px 16px); }
+.rq-f { position: absolute; border: 2px solid var(--orange); border-radius: 3px; box-sizing: border-box; pointer-events: none; }
+.rq-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.rq-big .rq-opt { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; width: 100%; min-height: 52px; margin: 0; padding: 6px 12px; text-align: left; line-height: 1.2; background: var(--card); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--line)); overflow-wrap: anywhere; }
+.rq-big .rq-opt.best { border-color: var(--accent); }
+.rq-big .rq-opt small { display: block; margin-top: 2px; font-weight: 500; font-size: .76rem; color: var(--muted); }
+.rq-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 10px; border-radius: 12px; font-size: .9rem;
+  background: color-mix(in srgb, var(--green) 10%, transparent); border: 1px solid color-mix(in srgb, var(--green) 45%, var(--line)); }
+.rq-fold b { color: var(--green-ink); }
+.rq-fold .linkbtn { margin-left: auto; min-height: 40px; }
+.readB #rqFoldBtn { justify-self: start; min-height: 40px; }

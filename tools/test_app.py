@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.02' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.03' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v121')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v122')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v121'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v122'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v121' not in keys: break
+        if 'label-check-v122' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v121' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v122' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4944,6 +4944,77 @@ with sync_playwright() as p:
     ok(r[:len(K302)] == ['Zutaten: Zucker, %s, Salz' % t for t in K302], 'v3.02: a name with "mit / with / със" after a known name stays (%s)' % r[:len(K302)])
     ok(all(x == 'Zutaten: Zucker, Salz' for x in r[len(K302):]), 'v3.02: running text with "mit / with" still goes (%s)' % r[len(K302):])
     ctx.close()
+
+    # ---- v3.03 (multi-photo study 7 Dec + mockup "B · crops on · ask 1-photo on · fold sure on · 1-photo #5B8DEF · crop 55px") ----
+    print('v3.03: photos lined up by order, marks per name, the check card for 2+ photos')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    T1 = 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse (8 %), Reismehl, Magermilchpulver, Emulgator: Lecithine (Soja), Salz, Backtriebmittel: Natriumcarbonate'
+    T2 = 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse (8 %), Maismehl, Magermilchpulver, Emulgator: Lecithine (Soja), Backtriebmittel: Natriumcarbonate, Aroma'
+    AM = [[T1, T2], ['Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse', 'Palmfett, Haselnüsse, Kakaobutter, Vollmilchpulver, Salz, Aroma'],
+          ['Zutaten: Weizenmehl, Zucker', 'Kakaobutter, Vollmilchpulver, Salz'], ['Zutaten: Wasser, Zucker Salz, Essig, Senfsaat', 'Zutaten: Wasser, Zucker, Salz, Essig, Senfsaat'],
+          ['Zutaten: Weizenmehl, Zucker, Welzenmehl, Salz', 'Zutaten: Weizenmehl, Zucker, Weizenmehl, Salz'],
+          ['ZUTATEN: Mais, Zucker(37%), Gerstenmalz, Glukosesirup, Salz. Kann enthalten: Erdnüsse.', 'ZUTATEN: Mais, Zucker, Gerstenmalz, Glukosesirup, Salz. Kann enthalten: Gluten, Erdnüsse.']]
+    r = pg.evaluate("cs => cs.map(c => { const m = LC.alignMerge(c); return m && { text: m.text, marks: Object.fromEntries(m.marks.map(x => [x.n, [x.st, x.r, x.a || null]])) }; })", AM)
+    ok(r[0]['text'] == T1 + ', Aroma' and r[0]['marks']['Reismehl'][:2] == ['dis', ['Reismehl', 'Maismehl']] and r[0]['marks']['Salz'] == ['one', ['Salz', None], [None, 'Emulgator: Lecithine (Soja)']]
+       and r[0]['marks']['Zucker'][0] == 'two' and 'Aroma' not in r[0]['marks'],
+       'v3.03: 2 photos of one list: "Reismehl / Maismehl" = 2 readings, "Salz" = 1 photo (spot after "Emulgator"), "Aroma" after the cut list goes in at the end (%s)' % r[0])
+    ok(r[1]['text'] == 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse, Kakaobutter, Vollmilchpulver, Salz, Aroma' and sorted(r[1]['marks']) == ['Haselnüsse', 'Palmfett'],
+       'v3.03: 2 photos of 2 parts: one list in order; names only one photo could see get no mark (%s)' % r[1])
+    ok(r[2] is None and r[3]['text'] == 'Zutaten: Wasser, Zucker, Salz, Essig, Senfsaat' and r[4]['text'] == 'Zutaten: Weizenmehl, Zucker, Salz' and r[4]['marks']['Weizenmehl'][0] == 'two',
+       'v3.03: no shared names -> no merge (old way); "Zucker Salz" = 2 names; "Welzenmehl" read once is the same name (%s)' % r[2:])
+    ok(r[5]['text'].startswith('ZUTATEN: Mais, Zucker') and ', Glukosesirup, Salz. Kann enthalten:' in r[5]['text'], 'v3.03: "Salz. Kann enthalten: …" stays one piece, no dot before "Salz" (%s)' % r[5]['text'])
+    SETUP303 = """async ([t1, t2]) => {
+      const am = LC.alignMerge([t1, t2]);
+      const mk = async (text) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 700; const g = c.getContext('2d');
+        g.fillStyle = '#e9e1cc'; g.fillRect(0, 0, 1200, 700); g.fillStyle = '#2a2016'; g.font = 'bold 34px Arial'; const words = []; let x = 30, y = 80;
+        for (const w of text.split(' ')) { const ww = g.measureText(w + ' ').width; if (x + ww > 1170) { x = 30; y += 56; } g.fillText(w, x, y); words.push([w, x / 1200, (y - 30) / 700, g.measureText(w).width / 1200, 38 / 700]); x += ww; }
+        const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); return [new File([b], 'p.jpg', { type: 'image/jpeg' }), words]; };
+      const [f1, w1] = await mk(t1), [f2, w2] = await mk(t2);
+      await LC.savePhotos('label-mp303', [f1, f2], [w1, w2]);
+      LC.showProduct({ code: 'label-mp303', kind: 'food', source: 'label', name: 'Muesli bars', ingredientsText: am.text, texts: [am.text], read: { photo: true, list: true, photos: 2, marks: { ph: [0, 1], m: am.marks } }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() });
+    }"""
+    pg.evaluate(SETUP303, [T1, T2]); pg.wait_for_selector('#fixBtn')
+    ok(pg.inner_text('#fixBtn') == 'Fix 2 names', 'v3.03: "Fix 2 names" counts the names the photos disagree on / only 1 photo read (%s)' % pg.inner_text('#fixBtn'))
+    pg.click('#fixBtn'); pg.wait_for_selector('#rqCard'); pg.wait_for_function("() => document.querySelectorAll('#rqCrops .rq-c img').length === 2", timeout=10000); pg.wait_for_timeout(300)
+    crop = pg.evaluate("() => { const s = document.querySelector('#rqCrops .rq-img'), f = s.querySelector('.rq-f').getBoundingClientRect(), r = s.getBoundingClientRect(); return [Math.round(r.height), Math.round(f.left + f.width / 2 - r.left - r.width / 2)]; }")
+    ok(pg.inner_text('#rqCard .rq-head') == 'Which name is right?\n1 of 2' and pg.locator('#rqShow').count() == 1 and pg.locator('#readChips').count() == 0
+       and pg.inner_text('#rqOpt0') == 'Reismehl\nPhoto 1 read this' and pg.inner_text('#rqOpt1') == 'Maismehl\nPhoto 2 read this'
+       and pg.locator('#rqCrops .rq-c small').all_inner_texts() == ['Photo 1: “Reismehl”', 'Photo 2: “Maismehl”'] and crop[0] == 55 and abs(crop[1]) <= 2
+       and '2' in pg.inner_text('#readCard .rd-badge') and 'both photos agree' in pg.inner_text('#rqFold'),
+       'v3.03: the check card: question, "1 of 2", the spot from each photo (55 px, name in the middle), a big button per reading; the list is folded (%s, %s)' % (pg.inner_text('#rqCard').replace('\n', ' | '), crop))
+    big = pg.evaluate("() => [...document.querySelectorAll('#rqCard .rq-opt, #rqCard .fx-opt')].map(e => Math.round(e.getBoundingClientRect().height))")
+    ok(min(big) >= 40, 'v3.03: buttons at least 40 px (%s)' % big)
+    pg.click('#rqShow'); pg.wait_for_selector('#readChips')
+    chips = pg.evaluate("() => [...document.querySelectorAll('#readChips .chip')].map(c => [c.textContent, c.className])")
+    ok(['Reismehl / Maismehl2 readings', 'chip q'] in chips and ['Salz1 photo', 'chip one'] in chips and pg.locator('#rdPhoto').count() == 1 and pg.locator('#rqFoldBtn').count() == 1,
+       'v3.03: "Show list": the list and the photos as before; marks "2 readings" (orange) and "1 photo" (dashed blue) (%s)' % chips)
+    pg.click('#rqFoldBtn'); pg.wait_for_timeout(300)
+    ok(pg.locator('#readChips').count() == 0 and pg.locator('#rqFold').count() == 1, 'v3.03: "Fold the list" folds it again')
+    pg.click('#rqLater'); pg.wait_for_timeout(300)
+    ok(pg.inner_text('#rqCard .rq-head').startswith('Is this name on the label?'), 'v3.03: "Later" shows the next name first (%s)' % pg.inner_text('#rqCard .rq-head'))
+    pg.wait_for_function("() => document.querySelectorAll('#rqCrops .rq-c').length === 2", timeout=10000)
+    ok(pg.locator('#rqCrops .rq-c small').all_inner_texts() == ['Photo 1: “Salz”', 'Photo 2: not read'] and pg.inner_text('#rqOpt0') == '✓ Right: Salz\nPhoto 1 read this',
+       'v3.03: a name only 1 photo read: "✓ Right: Salz", the spot on the other photo says "not read" (%s)' % pg.inner_text('#rqCard').replace('\n', ' | '))
+    pg.click('#rqOpt0'); pg.wait_for_timeout(500)
+    ok(pg.inner_text('#rqCard .rq-head') == 'Which name is right?\n2 of 2' and pg.evaluate("LC.state.current.p.readSure.length") == 1, 'v3.03: "✓ Right" checks the name, the card goes on (%s)' % pg.inner_text('#rqCard .rq-head'))
+    pg.click('#rqOpt1'); pg.wait_for_timeout(500)
+    txt = pg.evaluate("LC.state.current.p.ingredientsText")
+    ok(pg.locator('#rqCard').count() == 0 and pg.is_visible('#rdDone') and 'all checked' in pg.inner_text('#rqFold') and 'Maismehl' in txt and 'Reismehl' not in txt
+       and pg.inner_text('#fixBtn') == 'Check the names',
+       'v3.03: the reading of photo 2 replaces the name; all checked: "✓ All names checked", "10 names · all checked" (%s | %s | %s)' % (pg.inner_text('#readCard').replace('\n', ' | ')[:200], txt, pg.inner_text('#fixBtn')))
+    pg.click('#rqShow'); pg.wait_for_selector('#readChips')
+    pg.click('#readChips .chip:has-text("Salz")'); pg.wait_for_selector('#rdUndo')
+    ok('checked by you' in pg.inner_text('#rdX').lower(), 'v3.03: a name you checked shows "→ now: checked by you" + Undo (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
+    pg.click('#rdUndo'); pg.wait_for_timeout(500)
+    ok(pg.inner_text('#fixBtn') == 'Fix 1 name' and pg.locator('#rqCard').count() == 1, 'v3.03: Undo asks about "Salz" again (%s)' % pg.inner_text('#fixBtn'))
+    ctx.close()
+    for lang, q in (('de-AT', 'Welcher Name stimmt?'), ('bg-BG', 'Кое име е вярно?')):
+        ctx, pg = new_page(b, base, lang)
+        pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+        pg.evaluate(SETUP303, [T1, T2]); pg.wait_for_selector('#fixBtn'); pg.click('#fixBtn'); pg.wait_for_selector('#rqCard')
+        ok(pg.inner_text('#rqCard .rq-head').startswith(q) and no_side_scroll(pg), 'v3.03: the check card in %s (%s)' % (lang, pg.inner_text('#rqCard .rq-head')))
+        ctx.close()
     b.close()
 srv.shutdown()
 

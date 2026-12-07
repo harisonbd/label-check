@@ -1690,7 +1690,7 @@
   const readShown = new Set();                                     // codes whose "What the app read" card you opened
   function nextSteps(p, a, rc, known) {
     const items = rc ? readItems(p, a) : [];
-    const miss = okedBy(p) ? 0 : items.filter(unkState).length, open = readShown.has(p.code);   // v2.68: after "All correct" nothing to fix (v2.84: or Claude's check)
+    const miss = okedBy(p) ? 0 : items.filter(it => doubtOf(p, it)).length, open = readShown.has(p.code);   // v3.03: + photos disagree / 1 photo   // v2.68: after "All correct" nothing to fix (v2.84: or Claude's check)
     // v2.77 (user 3 Dec: "format it so it fits the screen and looks better"; chose B): full-width rows with an icon and an arrow
     const row = (ic, text, more) => [icon(ic), el('span', { class: 'grow', text }), icon(ICON.chev, 'chev' + (more ? ' more' : ''))];
     const steps = [
@@ -3221,13 +3221,128 @@
       else { loadPhoto(files[0]); if (findTask) await findTask; await onOcrRead(); }   // the list finder sets the box first
     } finally { ocrOnce = null; renderOcrLang(); }
   }
+  // ---------- v3.03 (user 7 Dec, mockup "B · crops on · ask 1-photo on · fold sure on · 1-photo #5B8DEF · crop 55px"): a list read from
+  // 2+ photos (alignMerge marks): a check card brings only the doubtful names, one at a time: the photos read 2 different names, only
+  // 1 photo read it, or the app does not know it. It shows the spot from each photo and big buttons. The names the photos agree on are
+  // folded into one green line ("Show list" opens the list and the photos as before). A list from 1 photo shows the card as before.
+  const RQ_H = 55;                                          // crop height (px)
+  const rqLater = new Map();                                // code -> keys put back with "Later"
+  const readListOpen = new Set();                           // codes whose folded list you opened
+  const mkKey = s => crossKey(s) || String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const marksOn = p => !!(p && p.read && p.read.marks && p.read.marks.m && p.read.marks.m.length);
+  function photoMark(p, it) {
+    if (!marksOn(p)) return null;
+    const k = mkKey(readText(p, it));
+    return k ? p.read.marks.m.find(m => mkKey(m.n) === k) || null : null;
+  }
+  const isSure = (p, it) => (p.readSure || []).includes(mkKey(readText(p, it)));
+  function doubtOf(p, it) {                                 // what the check card asks: 'dis' | 'one' | 'unk' | ''
+    if (it.state === 'fixed' || it.state === 'kept') return '';
+    if (unkState(it)) return 'unk';
+    if (!marksOn(p) || isSure(p, it) || readText(p, it) !== it.r.text) return '';   // checked by you, or changed by you
+    const mk = photoMark(p, it);
+    return mk && (mk.st === 'dis' || mk.st === 'one') ? mk.st : '';
+  }
+  const photoNo = (M, f) => (M.ph.every(x => x >= 0) ? M.ph[f] + 1 : f + 1);
+  function rqSure(p, it) {
+    p.readSure = (p.readSure || []).concat(mkKey(readText(p, it)));
+    readPick = null; readEdit = false;
+    readChanged(p, t('rq.sureToast', { name: cleanSeg(readText(p, it)) }));
+  }
+  function rqPick(p, it, reading) {                         // the reading of one photo: the name stays, or it becomes that reading
+    if (mkKey(reading) === mkKey(it.r.text)) { rqSure(p, it); return; }
+    readPick = null; fxSave(p, it, { to: reading, typed: true });
+  }
+  // one strip of a photo, RQ_H px high, the name in the middle (orange frame); no rect = the photo did not read it there
+  function rqCrop(src, rect, cap) {
+    const strip = el('div', { class: 'rq-img' + (rect ? '' : ' none') });
+    if (rect) {
+      const img = el('img', { alt: '', src }), fr = rect.gap ? null : el('span', { class: 'rq-f', 'aria-hidden': 'true' });
+      const place = () => {
+        const W = strip.clientWidth || 160, nw = img.naturalWidth, nh = img.naturalHeight;
+        if (!nw || !nh) return;
+        const sc = RQ_H / (Math.max(rect.h * 1.9, 0.015) * nh), cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+        Object.assign(img.style, { width: nw * sc + 'px', height: nh * sc + 'px', left: W / 2 - cx * nw * sc + 'px', top: RQ_H / 2 - cy * nh * sc + 'px' });
+        if (fr) Object.assign(fr.style, { width: rect.w * nw * sc + 6 + 'px', height: rect.h * nh * sc + 6 + 'px', left: W / 2 - (rect.w * nw * sc) / 2 - 3 + 'px', top: RQ_H / 2 - (rect.h * nh * sc) / 2 - 3 + 'px' });
+      };
+      img.addEventListener('load', () => requestAnimationFrame(place));
+      strip.append(img); if (fr) strip.append(fr);
+    }
+    return el('div', { class: 'rq-c' }, strip, el('small', { text: cap }));
+  }
+  function rqCrops(p, it, mk) {
+    const box = el('div', { class: 'rq-crops', id: 'rqCrops', hidden: true });
+    const toks = s => String(s || '').split(/[^\p{L}\p{N}]+/u).map(fwN).filter(v => v.length >= 2).slice(0, 8);
+    const build = rec => {
+      if (!rec || !rec.list || !rec.boxes) return;
+      const M = p.read && p.read.marks, plan = [];
+      if (mk && M) M.ph.forEach((pi, f) => { if (pi >= 0 && rec.list[pi]) plan.push({ pi, no: photoNo(M, f), reading: mk.r[f], anchor: mk.a ? mk.a[f] : null }); });
+      else rec.list.forEach((_, pi) => plan.push({ pi, no: pi + 1, reading: readText(p, it), only: true }));
+      const kids = [];
+      for (const x of plan) {
+        if (kids.length >= 3) break;
+        const words = rec.boxes[x.pi];
+        if (!words || !words.length) continue;
+        const W = words.map(w => fwN(w[0]));
+        let rect = null;
+        if (x.reading) { const idx = matchName(toks(x.reading), W, 0); if (idx) rect = lineRects(idx.map(j => words[j]))[0]; }
+        if (!rect && !x.reading && x.anchor) {                 // not read on this photo: the spot right after the name before it
+          const idx = matchName(toks(x.anchor), W, 0);
+          if (idx) { const rs = lineRects(idx.map(j => words[j])), r = rs[rs.length - 1]; rect = { x: r.x + r.w, y: r.y, w: Math.max(0.02, Math.min(0.2, 1 - r.x - r.w)), h: r.h, gap: true }; }
+        }
+        if (x.only && !rect) continue;
+        kids.push(rqCrop(rec.list[x.pi], rect, x.reading ? t('rq.photoRead', { i: x.no, t: cleanSeg(x.reading) }) : t('rq.notRead', { i: x.no })));
+      }
+      if (kids.length) { box.replaceChildren(...kids); box.hidden = false; }
+    };
+    if (photoRecNow.has(p.code)) build(photoRecNow.get(p.code));
+    else getPhotoRec(p.code).then(build);
+    return box;
+  }
+  // the choices for one doubtful name: in the check card (big buttons) or under its name in the list
+  function rqBody(p, it, kind, big) {
+    if (readEdit && readPick && readPick.code === p.code && readPick.text === it.r.text && !!readPick.card === big) return [rdChoices(p, it)];   // "Type it"
+    const mk = photoMark(p, it), M = p.read && p.read.marks, name = cleanSeg(readText(p, it)), opts = [];
+    let why = t('rq.whyUnk');
+    if (kind === 'dis' && mk) {
+      why = t('rq.whyDis');
+      const seen = new Set();
+      mk.r.forEach((r, f) => { if (!r || seen.has(mkKey(r))) return; seen.add(mkKey(r)); opts.push({ label: cleanSeg(r), sub: t('rq.readBy', { i: photoNo(M, f) }), go: () => rqPick(p, it, r) }); });
+    } else if (kind === 'one' && mk) {
+      const f = mk.r.findIndex(Boolean);
+      why = t('rq.whyOne', { i: photoNo(M, Math.max(0, f)) });
+      opts.push({ label: t('rq.right', { name }), sub: t('rq.readBy', { i: photoNo(M, Math.max(0, f)) }), go: () => rqSure(p, it) });
+    } else unkOpts(p, it).slice(0, 2).forEach(o => opts.push({ label: o.label, sub: o.guess ? t('rq.known') : '', go: o.go }));
+    const btns = big
+      ? el('div', { class: 'rq-big' }, ...opts.map((o, j) => el('button', { type: 'button', class: 'btn rq-opt' + (j === 0 ? ' best' : ''), id: 'rqOpt' + j, onclick: o.go },
+        el('span', { text: o.label }), o.sub ? el('small', { text: o.sub }) : null)))
+      : el('div', { class: 'rx-row' }, ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (j === 0 ? ' best' : ''), id: 'rdOpt' + j, text: o.label, onclick: o.go })));
+    const more = el('div', { class: 'rx-row' },
+      el('button', { type: 'button', class: 'fx-opt', id: big ? 'rqType' : 'rdType', text: '✎ ' + t('rd.type'), onclick: () => { readPick = { code: p.code, text: it.r.text, card: big }; readEdit = true; renderResult(p); } }),
+      el('button', { type: 'button', class: 'fx-opt', id: big ? 'rqDrop' : 'rdDrop', text: t('read.notIng'), onclick: () => { readPick = null; fxSave(p, it, { drop: true }); } }),
+      kind === 'unk' ? el('button', { type: 'button', class: 'rx-lnk mut', id: big ? 'rqKeep' : 'rdKeep', text: t('read.keep'), onclick: () => { readPick = null; fxSave(p, it, { keep: true }); } }) : null,
+      big ? el('button', { type: 'button', class: 'rx-lnk mut', id: 'rqLater', text: t('rq.later'), onclick: () => { const k = mkKey(readText(p, it)), l = (rqLater.get(p.code) || []).filter(x => x !== k); rqLater.set(p.code, l.concat(k)); renderResult(p); } })
+        : el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdClose', text: t('rd.close'), onclick: () => { readPick = null; readEdit = false; renderResult(p); } }));
+    return [el('p', { class: 'rx-read' }, why), rqCrops(p, it, mk), opts.length ? btns : null, more];
+  }
+  function rqCard(p, items, todo) {
+    const later = rqLater.get(p.code) || [], lk = it => later.indexOf(mkKey(readText(p, it)));
+    const cur = todo.slice().sort((a, b) => lk(a) - lk(b))[0], kind = doubtOf(p, cur);
+    const asked = items.filter(it => { const mk = photoMark(p, it); return doubtOf(p, it) || (mk && (mk.st === 'dis' || mk.st === 'one')) || it.state === 'fixed' || it.state === 'kept'; }).length;
+    const n = Math.max(asked, todo.length), i = n - todo.length + 1;
+    return el('div', { class: 'rq', id: 'rqCard' },
+      el('div', { class: 'rq-head' }, el('b', { text: t(kind === 'dis' ? 'rq.qDis' : kind === 'one' ? 'rq.qOne' : 'rq.qUnk') }), el('small', { text: t('rq.of', { i, n }) })),
+      ...rqBody(p, cur, kind, true));
+  }
   function readCard(p, a) {
     const items = readItems(p, a);
     if (!items.length) return null;
     const q = items.filter(x => x.state === 'q');
     const left0 = (p.readLeft || []).slice(0, LEFT_MAX);
     const left = (p.readDropped || []).concat(left0.filter(x => !(p.readDropped || []).includes(x)), (p.readAdded || []).filter(x => !left0.includes(x)));
-    const todo = items.filter(unkState);   // v2.89: every name to fix ("Fix N names" list: unclear + not in the data)
+    rdOwner = { code: p.code, map: editOwners(p, items) };
+    const mm = marksOn(p);                 // v3.03: a list from 2+ photos: the check card
+    const todo = items.filter(it => doubtOf(p, it));   // v2.89: every name to fix ("Fix N names" list: unclear + not in the data); v3.03: + photos disagree / 1 photo
     if (p.source !== 'label' && !todo.length) return null;
     // v2.38: a read you marked as correct is one line (open it again with "Покажи")
     if ((p.readOk || p.claude) && !q.length && !readOpen.has(p.code)) {
@@ -3241,40 +3356,52 @@
     // place", photo on): the photo = what was read; the chips = the list the app uses, in label order. Orange = to check: a tap
     // opens what was read + the choices right there ("Split: Rotbusch · Kamille" first). ✎ = changed by you: a tap shows
     // "was → now" + Undo. "+ Add a name" at the end. No legend, no second list.
-    const picked = readPick && readPick.code === p.code ? items.find(x => x.r.text === readPick.text) || null : null;
+    const picked = readPick && readPick.code === p.code && !readPick.card ? items.find(x => x.r.text === readPick.text) || null : null;
     const phBox = p.source === 'label' && p.read && p.read.photo ? photoPanel(p, items) : null;   // v2.92: frames on the photo
-    rdOwner = { code: p.code, map: editOwners(p, items) };
     const chip = it => {
-      const r = it.r, ch = rdChange(p, it), q = unkState(it);
-      const label = it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : q || it.state === 'kept' ? cleanSeg(r.text) : (r.label || cleanSeg(r.text));
+      const r = it.r, ch = rdChange(p, it), q = unkState(it), dq = mm ? doubtOf(p, it) : '', mk = dq === 'dis' ? photoMark(p, it) : null;
+      let label = it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : q || it.state === 'kept' ? cleanSeg(r.text) : (r.label || cleanSeg(r.text));
+      if (mk) label = [...new Map(mk.r.filter(Boolean).map(x => [mkKey(x), cleanSeg(x)])).values()].join(' / ');   // v3.03: "Reismehl / Maismehl"
       const on = picked === it;
-      const cls = 'chip' + (q ? ' q' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
+      const cls = 'chip' + (q || dq === 'dis' ? ' q' : '') + (dq === 'one' ? ' one' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
       return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by === 'auto' ? 'rd.pickAria' : ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
         onclick: () => { readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },
-        label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null);
+        label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null,
+        dq === 'one' || dq === 'dis' ? el('small', { class: 'chip-mk', text: t(dq === 'one' ? 'rq.mkOne' : 'rq.mkDis') }) : null);
     };
     const kids = [];
-    items.forEach(it => { kids.push(chip(it)); if (it === picked) kids.push(rdChoices(p, it)); });
+    items.forEach(it => {
+      kids.push(chip(it));
+      if (it !== picked || (readPick && readPick.card)) return;
+      const dq = mm ? doubtOf(p, it) : '';
+      kids.push(dq ? el('div', { class: 'rx', id: 'rdX' }, ...rqBody(p, it, dq, false)) : rdChoices(p, it));   // v3.03
+    });
     kids.push(el('button', { class: 'rd-addchip', type: 'button', id: 'rdAdd', 'aria-expanded': String(readAddOpen === p.code), text: '+ ' + t('rd.add'),
       onclick: () => { readAddOpen = readAddOpen === p.code ? null : p.code; readPick = null; renderResult(p); } }));
     if (readAddOpen === p.code) kids.push(rdAddBox(p));
     const leftOn = readLeftOpen.has(p.code);
+    const listOn = !mm || readListOpen.has(p.code) || readAll === p.code, sure = items.length - todo.length;   // v3.03: folded list
     if (items.length) rdLast.set(p.code, items[items.length - 1].r.text);
     return el('div', { class: 'readB' + (todo.length ? ' flag' : '') + (phBox && phBox.dataset.on ? ' hasph' : ''), id: 'readCard' },
       el('div', { class: 'rd-top' }, el('span', { class: 'rd-badge', text: todo.length ? String(todo.length) : '✓' }), el('b', { text: t('read.title') }),
         el('span', { class: 'rd-count', text: t(items.length === 1 ? 'read.names1' : 'read.namesN', { n: items.length }) })),
-      phBox,
-      readAll === p.code ? allPanel(p) : el('div', { class: 'rd-res' }, el('b', { text: t('rd.list', { n: items.length }) }),
-        todo.length ? el('small', { text: '· ' + tn('rd.toCheck', todo.length) }) : null),
-      readAll === p.code ? null : el('div', { class: 'rd-chips', id: 'readChips' }, ...kids),
-      readAll !== p.code && !todo.length ? el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') }) : null,
-      readAll !== p.code ? el('div', { class: 'rd-foot' },
+      mm ? (todo.length ? rqCard(p, items, todo) : el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') })) : null,
+      mm && !listOn ? el('div', { class: 'rq-fold', id: 'rqFold' }, el('b', { text: '✓ ' + t(sure === 1 ? 'read.names1' : 'read.namesN', { n: sure }) }),
+        el('span', { text: todo.length ? t(p.read.marks.ph.length > 2 ? 'rq.agreeN' : 'rq.agree2') : t('rq.allOk') }),
+        el('button', { type: 'button', class: 'linkbtn', id: 'rqShow', 'aria-expanded': 'false', text: t('rq.show'), onclick: () => { readListOpen.add(p.code); renderResult(p); } })) : null,
+      listOn ? phBox : null,
+      !listOn ? null : readAll === p.code ? allPanel(p) : el('div', { class: 'rd-res' }, el('b', { text: t('rd.list', { n: items.length }) }),
+        todo.length && !mm ? el('small', { text: '· ' + tn('rd.toCheck', todo.length) }) : null),
+      !listOn || readAll === p.code ? null : el('div', { class: 'rd-chips', id: 'readChips' }, ...kids),
+      !mm && readAll !== p.code && !todo.length ? el('p', { class: 'rd-done', id: 'rdDone', text: '✓ ' + t('rd.allSet') }) : null,
+      listOn && readAll !== p.code ? el('div', { class: 'rd-foot' },
         p.ingredientsText ? el('button', { type: 'button', class: 'linkbtn', id: 'fixAllLink', text: t('fix.editAll'), onclick: () => { readAll = p.code; readPick = null; readEdit = false; renderResult(p); } }) : el('span'),
         left.length ? el('button', { type: 'button', class: 'linkbtn mut', id: 'leftBtn', 'aria-expanded': String(leftOn), text: (leftOn ? '▾ ' : '+ ') + tn('rd.left', left.length),
           onclick: () => { if (leftOn) readLeftOpen.delete(p.code); else readLeftOpen.add(p.code); renderResult(p); } }) : null) : null,
-      left.length && leftOn ? el('p', { class: 'rd-lab', text: t('read.leftLab') }) : null,
-      left.length && leftOn ? el('div', { class: 'rd-chips', id: 'readLeft' }, ...left.map(piece => el('button', {
+      listOn && left.length && leftOn ? el('p', { class: 'rd-lab', text: t('read.leftLab') }) : null,
+      listOn && left.length && leftOn ? el('div', { class: 'rd-chips', id: 'readLeft' }, ...left.map(piece => el('button', {
         class: 'chip left' + ((p.readAdded || []).includes(piece) ? ' added' : ''), type: 'button', 'aria-pressed': String((p.readAdded || []).includes(piece)), onclick: () => readAdd(p, piece) }, piece))) : null,
+      mm && listOn && readAll !== p.code ? el('button', { type: 'button', class: 'linkbtn', id: 'rqFoldBtn', 'aria-expanded': 'true', text: t('rq.fold'), onclick: () => { readListOpen.delete(p.code); readPick = null; renderResult(p); } }) : null,
       !q.length && p.source === 'label' ? el('button', { class: 'btn btn-primary rd-ok', type: 'button', id: 'readOkBtn', text: '✓ ' + t('read.ok'),
         onclick: () => { p.readOk = Date.now(); readOpen.delete(p.code); readChanged(p, t('read.okToast')); } }) : null);
   }
@@ -3313,9 +3440,20 @@
     } };
     const add = (p.readAdded || []).find(x => cleanSeg(x) === name);
     if (add) return { from: '', to: add, added: true, undo: () => readAdd(p, add) };
+    if (marksOn(p) && isSure(p, it)) return { from: name, to: t('rq.sureAs'), undo: () => { const k = mkKey(readText(p, it)); p.readSure = (p.readSure || []).filter(x => x !== k); readChanged(p, t('fx.undone', { name })); } };   // v3.03
     return null;
   }
   // v2.93: the choices under a name you tapped: what was read, then split / guesses, then type it · not an ingredient · keep
+  // v3.03: the one-tap fixes of a name the app does not know (split, only X, guesses); also used by the check card
+  function unkOpts(p, it) {
+    const opts = [], r = it.r;
+    for (const f of smartFixes(r.text)) {   // two names in one ("Rotbusch*. Kamille"): split first
+      if (f.parts) { const parts = f.parts.map(x => x.replace(/[\s.]+$/, '')); opts.push({ label: t('rd.split', { a: parts.map(x => x.replace(/\*+$/, '')).join(' · ') }), go: () => { readPick = null; readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })); } }); }
+      else opts.push({ label: t('rd.only', { a: String(f.keep).replace(/[*.]+$/, '') }), go: () => { readPick = null; p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.'); readReplace(p, it, f.keep, t('fix.kept', { a: f.keep })); } });
+    }
+    (it.guesses || []).forEach(g => opts.push({ label: fxLabel(it, g), guess: true, go: () => { readPick = null; fxSave(p, it, { to: g }); } }));
+    return opts;
+  }
   function rdChoices(p, it) {
     const r = it.r, name = rawSeg(r.text).replace(/\.$/, ''), ch = rdChange(p, it), close = () => { readPick = null; readEdit = false; renderResult(p); };
     const read = el('p', { class: 'rx-read' }, t('rd.read') + ' ', el('b', { text: '“' + (ch && !ch.added ? ch.from : name) + '”' }));
@@ -3344,12 +3482,7 @@
         el('div', { class: 'rx-row' }, el('button', { type: 'button', class: 'fx-opt best', id: 'fxUse', text: t('fx.use'), onclick: () => use(inp.value) }),
           el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxCancel', text: t('fix.cancel'), onclick: () => { readEdit = false; renderResult(p); } })));
     }
-    const opts = [];
-    for (const f of smartFixes(r.text)) {   // two names in one ("Rotbusch*. Kamille"): split first
-      if (f.parts) { const parts = f.parts.map(x => x.replace(/[\s.]+$/, '')); opts.push({ label: t('rd.split', { a: parts.map(x => x.replace(/\*+$/, '')).join(' · ') }), go: () => { readPick = null; readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })); } }); }
-      else opts.push({ label: t('rd.only', { a: String(f.keep).replace(/[*.]+$/, '') }), go: () => { readPick = null; p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.'); readReplace(p, it, f.keep, t('fix.kept', { a: f.keep })); } });
-    }
-    (it.guesses || []).forEach(g => opts.push({ label: fxLabel(it, g), go: () => { readPick = null; fxSave(p, it, { to: g }); } }));
+    const opts = unkOpts(p, it);
     const q = unkState(it);
     return el('div', { class: 'rx', id: 'rdX' }, read,
       opts.length ? el('div', { class: 'rx-row', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...opts.map((o, j) => el('button', { type: 'button', class: 'fx-opt' + (j === 0 ? ' best' : ''), id: 'rdOpt' + j, text: o.label, onclick: o.go }))) : null,
@@ -4851,6 +4984,91 @@
   kept.sort((a, b) => a.first - b.first);
   return kept.map(c => c.best.name);
 }
+  // v3.03 (multi-photo study 7 Dec, user OK for mockup "B"): each photo is read alone; the lists are lined up BY ORDER with the list
+  // that has the most known names (dynamic programming on crossKey: same / near (a few letters) / one name read as two). Per place a
+  // known name beats an unknown one, then the majority, then the main list. A known name that only another photo read goes in at its
+  // place; an unknown one only before or after the main list (the part the main photo did not see). Marks per name: 'two' = 2+ photos
+  // read it, 'one' = 1 photo read it but another photo covers that part of the list, 'dis' = the photos read 2 different known names.
+  // A name outside the part another photo covers gets no mark. null when no other list shares 2+ names with the main list.
+  const MERGE_HEAD = /^\s*(?:sonstige\s+)?(?:bestandteile|inhaltsstoffe|zutaten|zutat|ingredients?|ingr[eé]dients?|съставки|състав)\s*[:：]?\s*/i;
+  function alignMerge(texts) {
+    const kOf = s => crossKey(s) || String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const near = (a, b) => { if (!a || !b) return false; if (a === b) return true; const L = Math.max(a.length, b.length), m = Math.floor(L * 0.25); return Math.min(a.length, b.length) >= 4 && m >= 1 && lev2(a, b, m) <= m; };
+    const glue = (a, b) => !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 6 && lev2(a, b, 1) <= 1));   // one name read as two: almost the same letters
+    const L = texts.map(tx => {
+      const s0 = String(tx || ''), hm = s0.match(MERGE_HEAD);
+      const segs = LCDB.splitIngredients(s0.replace(MERGE_HEAD, '')).map(s => s.trim().replace(/^[,;]\s*|\s*[,;]$/g, '')).filter(s => /\p{L}{2}/u.test(s));
+      return { head: hm ? hm[0] : '', segs, keys: segs.map(kOf), kn: segs.map(s => nameKnown(s)) };
+    });
+    if (L.filter(x => x.segs.length).length < 2) return null;
+    let bi = -1; L.forEach((x, i) => { if (x.segs.length && (bi < 0 || x.kn.filter(Boolean).length > L[bi].kn.filter(Boolean).length)) bi = i; });
+    const B = L[bi], n = B.segs.length;
+    const slots = B.segs.map((s, i) => ({ v: [{ s, k: B.keys[i], f: bi, kn: B.kn[i] }], ins: [], cov: new Set(), split: null }));
+    const pre = [];
+    let shared = 0;
+    L.forEach((O, oi) => {
+      if (oi === bi || !O.segs.length) return;
+      const m = O.segs.length, H = [], T = [];
+      for (let i = 0; i <= n; i++) { H.push(new Float32Array(m + 1)); T.push(new Uint8Array(m + 1)); }
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
+        if (!i && !j) continue;
+        let h = -1e9, tt = 0;
+        if (i && j) {
+          const a = B.keys[i - 1], b = O.keys[j - 1], v = H[i - 1][j - 1] + (a === b ? 3 : near(a, b) ? 1.5 : -1);
+          if (v > h) { h = v; tt = 1; }
+          if (j > 1 && glue(a.replace(/\s/g, ''), (O.keys[j - 2] + b).replace(/\s/g, ''))) { const v2 = H[i - 1][j - 2] + 2.5; if (v2 > h) { h = v2; tt = 2; } }
+          if (i > 1 && glue((B.keys[i - 2] + a).replace(/\s/g, ''), b.replace(/\s/g, ''))) { const v3 = H[i - 2][j - 1] + 2.5; if (v3 > h) { h = v3; tt = 3; } }
+        }
+        if (i) { const v = H[i - 1][j] - 0.5; if (v > h) { h = v; tt = 4; } }
+        if (j) { const v = H[i][j - 1] - 0.5; if (v > h) { h = v; tt = 5; } }
+        H[i][j] = h; T[i][j] = tt;
+      }
+      const hit = [], ins = [];
+      let i = n, j = m;
+      while (i > 0 || j > 0) {
+        const tt = T[i][j], x = j ? { s: O.segs[j - 1], k: O.keys[j - 1], f: oi, kn: O.kn[j - 1] } : null;
+        if (tt === 1) { if (near(x.k, B.keys[i - 1])) { slots[i - 1].v.push(x); hit.push(i - 1); } else ins.push([i - 1, x]); i--; j--; }
+        else if (tt === 2) { (slots[i - 1].split = slots[i - 1].split || []).push([O.segs[j - 2], O.segs[j - 1], oi]); hit.push(i - 1); i--; j -= 2; }
+        else if (tt === 3) { slots[i - 1].v.push(Object.assign({}, x, { glued: true })); slots[i - 2].v.push(Object.assign({}, x, { glued: true })); hit.push(i - 1, i - 2); i -= 2; j--; }
+        else if (tt === 4) i--;
+        else if (tt === 5) { ins.push([i - 1, x]); j--; }
+        else break;
+      }
+      if (hit.length < 2) return;
+      shared += hit.length;
+      const lo = Math.min(...hit), hi = Math.max(...hit);
+      for (let s = lo; s <= hi; s++) slots[s].cov.add(oi);
+      for (const [at, x] of ins) { if (at < 0) pre.push(x); else slots[at].ins.unshift(Object.assign(x, { inside: at >= lo && at < hi })); }
+    });
+    if (shared < 2) return null;
+    const out = [], have = new Set(), kn = s => nameKnown(s);
+    const reads = vs => { const r = texts.map(() => null); for (const x of vs) if (r[x.f] == null && !x.glued) r[x.f] = x.s; return r; };
+    const add = (name, st, r, a) => { const k = kOf(name); if (!k || have.has(k)) return; have.add(k); out.push({ n: name, st, r, a }); };
+    const prevOn = f => { for (let q = out.length - 1; q >= 0; q--) if (out[q].r && out[q].r[f]) return out[q].r[f]; return null; };
+    const insert = (x, inside, end) => {
+      if (!(x.kn || end) || B.keys.includes(x.k)) return;
+      const r = texts.map(() => null); r[x.f] = x.s;
+      add(x.s, inside ? 'one' : '', r, inside ? texts.map((_, f) => (f === x.f ? null : prevOn(f))) : null);
+    };
+    for (const x of pre.reverse()) insert(x, false, true);
+    slots.forEach((sl, si) => {
+      const sp = (sl.split || []).find(([a, b]) => kn(a) && kn(b));
+      if (sp && !B.kn[si]) { const r = texts.map(() => null); r[sp[2]] = sp[0]; add(sp[0], 'two', r); add(sp[1], 'two', r.map(x => (x ? sp[1] : null))); }
+      else {
+        const pool = sl.v.filter(x => x.kn && !x.glued).length ? sl.v.filter(x => x.kn && !x.glued) : sl.v.filter(x => !x.glued);
+        const cnt = new Map(); pool.forEach(x => cnt.set(x.k, (cnt.get(x.k) || 0) + 1));
+        let best = pool.find(x => x.f === bi) || pool[0];
+        for (const x of pool) if (cnt.get(x.k) > cnt.get(best.k)) best = x;
+        const knownKeys = new Set(sl.v.filter(x => x.kn && !x.glued).map(x => x.k));
+        const st = knownKeys.size >= 2 ? 'dis' : sl.v.length >= 2 || sl.split ? 'two' : sl.cov.size ? 'one' : '';
+        add(best.s, st, reads(sl.v), st === 'one' ? texts.map((_, f) => (f === bi ? null : prevOn(f))) : null);
+      }
+      for (const x of sl.ins) insert(x, x.inside && si < n - 1, si === n - 1);
+    });
+    const names = out.map(x => x.n);
+    const text = (B.head || (L.find(x => x.head) || {}).head || '') + names.map((x, i) => (i && (x.match(TRACE_LINE) || {}).index === 0 ? '. ' : i ? ', ' : '') + x).join('');   // a "may contain" sentence of its own after a dot
+    return { text, names, marks: out.filter(x => x.st), bi };
+  }
   const bigramDice = (a, b) => {
     const g = k => { const m = new Map(); for (let i = 0; i < k.length - 1; i++) m.set(k.slice(i, i + 2), (m.get(k.slice(i, i + 2)) || 0) + 1); return m; };
     const A = g(a), B = g(b); let inter = 0; for (const [k, n] of A) inter += Math.min(n, B.get(k) || 0);
@@ -4900,13 +5118,22 @@
     // frames that are too blurry (a sweep) add only junk: keep reads with confidence 50+ and some text
     const keep = got.filter(x => x.conf >= 50 && x.text.replace(/[^\p{L}]/gu, '').length >= 15);
     const use = oneListLang(keep.length ? keep : got);
-    let text = base && base.text ? base.text : '';
+    let text = base && base.text ? base.text : '', merged = null;
     for (const x of use) text = text ? joinParts(text, x.text) : x.text;
     if (use.length + (base && base.text ? 1 : 0) > 1) {
       text = dedupeNames(text);                                 // fallback
-      const names = consensusNames((base && base.text ? [base.text] : []).concat(use.map(x => x.text)), { split: tx => LCDB.splitIngredients(tx), known: nameKnown, dice: bigramDice, ident: nameIdent, allergen: hasAllergen, trace: x => TRACE_LINE.test(x) });
-      if (names.length >= 3) text = 'Ingredients: ' + names.join('; ');
-      rep.merge = { used: use.length, of: got.length, names, joined: names.length >= 3 };
+      // v3.03: the lists are lined up by order (alignMerge); consensusNames only when the photos share no names (other parts of a list)
+      const ins = (base && base.text ? [{ text: base.text, ph: -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - wholes.length + x.idx })));
+      const am = alignMerge(ins.map(x => x.text));
+      if (am && am.names.length >= 3) {
+        text = am.text;
+        merged = am.marks.length ? { ph: ins.map(x => x.ph), m: am.marks } : null;
+        rep.merge = { used: use.length, of: got.length, names: am.names, joined: true, aligned: true };
+      } else {
+        const names = consensusNames(ins.map(x => x.text), { split: tx => LCDB.splitIngredients(tx), known: nameKnown, dice: bigramDice, ident: nameIdent, allergen: hasAllergen, trace: x => TRACE_LINE.test(x) });
+        if (names.length >= 3) text = 'Ingredients: ' + names.join('; ');
+        rep.merge = { used: use.length, of: got.length, names, joined: names.length >= 3 };
+      }
     }
     const confs = use.map(x => x.conf).concat(base && typeof base.conf === 'number' ? [base.conf] : []);
     const lw = use.find(x => x.fr && x.fr.head) || use[0];
@@ -4920,6 +5147,7 @@
     lastRead = { photo: true, list: use.some(x => x.list) || !!(base && base.list), single: use.length === 1 && !(base && base.text) && !!use[0].single, conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: files.length + (base && base.text ? 1 : 0),
       lang: lw && lw.fr ? lw.fr.lang : undefined, head: lw && lw.fr && lw.fr.head ? lw.fr.head : undefined };   // v2.92: the language and the word that told it
     if (crossLangs.size) lastRead.cross = { langs: [...crossLangs], fixes: crossFix };
+    if (merged) lastRead.marks = merged;                          // v3.03: which photo read each name
     clearParts();
     setPhotoMode(true);
     $('labelText').value = text;
@@ -8519,7 +8747,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
+    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
 })();
