@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.03' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.04' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v122')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v123')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v122'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v123'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v122' not in keys: break
+        if 'label-check-v123' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v122' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v123' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2868,8 +2868,10 @@ with sync_playwright() as p:
         ingredientsText: 'zucchero, grasso vegetale (cocco, palmisti), burro di cacao, latte intero in polvere, pasta di cacao, lattoo, burro anidro, latte scremato in po)vere, emulsionante (lecitina di soiaaromi naturali', read: { photo: true, list: true, conf: 80 } };
       LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
     pg.wait_for_selector('#qCount')
-    ok(word(pg) == 'Incomplete result' and pg.locator('#oneLine').count() == 0 and pg.locator('#capHint').count() == 0,
-       'v2.66: a photo read with names not recognised is not "Clear" but "Incomplete result" (no extra line, no photo tip: "Fix 2 names" is the way)')
+    # v3.04: changed on purpose (user 7 Dec "yes go"): a list from ONE photo with orange names asks for a 2nd photo of the same list
+    ok(word(pg) == 'Incomplete result' and pg.locator('#oneLine').count() == 0 and pg.inner_text('#capHint p').startswith('Tip: a 2nd photo of the same list checks the orange names')
+       and pg.inner_text('#secondBtn') == 'Add 2nd photo',
+       'v2.66: a photo read with names not recognised is not "Clear" but "Incomplete result"; v3.04: the tip asks for a 2nd photo of the same list (%s)' % (pg.inner_text('#capHint') if pg.locator('#capHint').count() else None))
     # v2.67: "Latte scremato in po)vere" now counts: Italian "latte" is milk; v2.69: "lecitina" is E322 (was 6 of 9)
     ok(pg.inner_text('#qCount .qcnt') == '8 of 9 checked' and pg.inner_text('#qCount .qmiss') == '1 not recognised ›' and pg.locator('#qCount .qseg i.unk').count() == 1 and pg.locator('#qCount .qseg i').count() == 9,
        'v2.65 / v2.69: the misread Lindor: a bar of 9 blocks, 1 striped, "8 of 9 checked", "1 not recognised" (%s)' % pg.inner_text('#qCount'))
@@ -5015,6 +5017,20 @@ with sync_playwright() as p:
         pg.evaluate(SETUP303, [T1, T2]); pg.wait_for_selector('#fixBtn'); pg.click('#fixBtn'); pg.wait_for_selector('#rqCard')
         ok(pg.inner_text('#rqCard .rq-head').startswith(q) and no_side_scroll(pg), 'v3.03: the check card in %s (%s)' % (lang, pg.inner_text('#rqCard .rq-head')))
         ctx.close()
+
+    # ---- v3.04 (user 7 Dec "yes go"): ask for a 2nd photo only for a 1-photo list with orange or cut names; no tip once 2 photos are lined up ----
+    print('v3.04: the 2nd-photo tip')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    pg.evaluate(SETUP303, [T1, T2]); pg.wait_for_selector('#fixBtn')
+    ok(pg.locator('#capHint').count() == 0, 'v3.04: a list from 2 photos (lined up) shows no 2nd-photo tip')
+    pg.evaluate("""() => LC.showProduct({ code: 'label-1p304', kind: 'food', source: 'label', name: 'One photo', ingredientsText: 'Zutaten: Weizenmehl, Zucker, Xqzvbt Lomrha, Salz', texts: ['Zutaten: Weizenmehl, Zucker, Xqzvbt Lomrha, Salz'],
+      read: { photo: true, list: true, conf: 90 }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() })"""); pg.wait_for_selector('#fixBtn')
+    ok(pg.locator('#capHint').count() == 1 and pg.inner_text('#secondBtn') == 'Add 2nd photo', 'v3.04: a list from 1 photo with an orange name asks for a 2nd photo (%s)' % (pg.inner_text('#capHint') if pg.locator('#capHint').count() else None))
+    pg.evaluate("""() => LC.showProduct({ code: 'label-1p304b', kind: 'food', source: 'label', name: 'One photo ok', ingredientsText: 'Zutaten: Weizenmehl, Zucker, Palmfett, Salz.', texts: ['Zutaten: Weizenmehl, Zucker, Palmfett, Salz.'],
+      read: { photo: true, list: true, conf: 90 }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() })"""); pg.wait_for_selector('#answer'); pg.wait_for_timeout(300)
+    ok(pg.locator('#capHint').count() == 0, 'v3.04: a clear list from 1 photo asks for nothing')
+    ctx.close()
     b.close()
 srv.shutdown()
 

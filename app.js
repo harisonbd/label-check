@@ -1438,6 +1438,10 @@
       el('span', { text: t(typedP ? 'type.edit' : p.source === 'label' ? 'btn.again' : 'btn.photoLabel') }));
     const next = el('button', { class: 'btn ' + (grey ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', text: t('btn.nextProduct'), onclick: scanNext });
     const rc = known && !typedP ? readCard(p, a) : null;
+    // v3.04 (user 7 Dec "yes go"; multi-photo study): a list read from ONE photo with orange names, or cut off, asks for a 2nd photo of
+    // the same list; the two lists are then lined up and the check card asks only about the names they do not agree on
+    const orangeN = rc && !okedBy(p) ? readItems(p, a).filter(unkState).length : 0;
+    const ask2 = photo && p.source === 'label' && known && !marksOn(p) && !((p.read && p.read.photos) >= 2) && (orangeN > 0 || a.weak === 'Cut');
     // v2.70 (user 30 Nov: "If it's all clear and checked why do we need the photo the label option?"; chose "Hide on Clear"):
     // a Clear result from a database or our list shows only "Next product"; "Photo the label" is in the ⋯ menu.
     const lone = labelInMenu(p, a);
@@ -1449,11 +1453,11 @@
       answerCard(p, a),
       nextSteps(p, a, rc, known),   // v2.65: "Fix N names" · "+ Barcode" · "Ingredients"
       rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v2.35: not for typed lists; v2.65: opened with "Fix N names")
-      grey && photo && !a.unrec ? el('div', { class: 'qtip', id: 'capHint' },   // v2.66: not for names to fix ("Fix N names" is the way)
+      (grey && photo && !a.unrec) || ask2 ? el('div', { class: 'qtip', id: 'capHint' },   // v2.66: not for names to fix ("Fix N names" is the way)
         icon(ICON.scan),
-        el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) }),
+        el('p', { text: t('cap.' + (ask2 ? (orangeN ? 'Orange' : 'Cut') : a.weak || (a.unknown ? 'Glare' : 'Few'))) }),
         a.verdict !== 'unknown' ? el('button', { class: 'btn btn-ghost', id: 'secondBtn', type: 'button', onclick: () => secondPhoto(p) },
-          icon(ICON.again), el('span', { text: t('btn.second') })) : null) : null,
+          icon(ICON.again), el('span', { text: t(ask2 ? 'btn.second2' : 'btn.second') })) : null) : null,
       p.kind === 'cosmetic' && known && needsUse(p, a) ? useBar(p) : null,
       el('div', { id: 'details', class: 'details', hidden: known ? !state.detailsOpen : null }, ...[
         known ? detailsTop(p, a) : null,
@@ -5123,7 +5127,7 @@
     if (use.length + (base && base.text ? 1 : 0) > 1) {
       text = dedupeNames(text);                                 // fallback
       // v3.03: the lists are lined up by order (alignMerge); consensusNames only when the photos share no names (other parts of a list)
-      const ins = (base && base.text ? [{ text: base.text, ph: -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - wholes.length + x.idx })));
+      const ins = (base && base.text ? [{ text: base.text, ph: rep.photos.length - wholes.length === 1 ? 0 : -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - wholes.length + x.idx })));
       const am = alignMerge(ins.map(x => x.text));
       if (am && am.names.length >= 3) {
         text = am.text;
@@ -6652,7 +6656,11 @@
       if (!rep.boxes) rep.boxes = rep.photos.map(() => null);
       rep.frames.push(frame); rep.photos.push(ocrFile); rep.boxes.push(words);
       if (prevPart) {                                                   // v2.16: second photo: join with the first
-        text = joinParts(prevPart.text, text);
+        // v3.04 (user 7 Dec "yes go"): the 2nd photo of the same list is lined up with the first (alignMerge, marks); joinParts only
+        // when the two share no names (2 parts of a list)
+        const am = alignMerge([prevPart.text, text]), n = rep.photos.length;
+        if (am && am.names.length >= 3) { text = am.text; if (am.marks.length) lastRead.marks = { ph: [n >= 2 ? n - 2 : -1, n - 1], m: am.marks }; }
+        else text = joinParts(prevPart.text, text);
         lastRead.list = lastRead.list || prevPart.list;
         lastRead.photos = 2;
         if (typeof prevPart.conf === 'number') lastRead.conf = Math.min(lastRead.conf, prevPart.conf);
