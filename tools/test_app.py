@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v2.99' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.00' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v118')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v119')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1385,7 +1385,7 @@ with sync_playwright() as p:
     ok(pg.is_hidden('#photoCam') and not pg.evaluate("document.getElementById('labelPanel').classList.contains('reading')"), 'v2.18.3: after reading the small pictures are gone and the result shows')
     pg.wait_for_selector('#result:not([hidden]) #moreBtn', timeout=20000)
     rp = pg.evaluate("async () => { const d = await LC.buildReport(true); const n = await LC.buildReport(false); return { v: d.version, kind: d.kind, verdict: !!d.verdict, frames: d.frames.length, f0: Object.keys(d.frames[0] || {}).sort().join(','), photos: (d.photos || []).length, noPhotos: !('photos' in n), text: d.text.length, rows: d.rows.length, bytes: JSON.stringify(d).length } }")
-    ok(rp['v'].startswith('v2.') and rp['frames'] == 2 and rp['photos'] == 2 and rp['noPhotos'] and rp['text'] > 20 and rp['rows'] >= 1 and 'conf' in rp['f0'] and 'read' in rp['f0'], 'v2.21: the report has version, type, verdict, text of both photos (frames), the photos (and none when switched off) (%s)' % rp)
+    ok(rp['v'].startswith('v3.') and rp['frames'] == 2 and rp['photos'] == 2 and rp['noPhotos'] and rp['text'] > 20 and rp['rows'] >= 1 and 'conf' in rp['f0'] and 'read' in rp['f0'], 'v2.21: the report has version, type, verdict, text of both photos (frames), the photos (and none when switched off) (%s)' % rp)
     pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
     items = pg.evaluate("[...document.querySelectorAll('#moreMenu .mitem')].map(b => b.id)")
     ok(pg.is_visible('#repBtn') and pg.locator('#repPhotos').count() == 0 and not any(i in items for i in ('mName', 'mFront', 'mDetails', 'mSecond')),
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v118'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v119'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v118' not in keys: break
+        if 'label-check-v119' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v118' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v119' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4877,6 +4877,31 @@ with sync_playwright() as p:
     ok(r[1] == 'Zutaten: Wasser, Backtriebmittel Natriumhydrogencarbonat, Haselnüsse* gemahlen, Kakaobutter*', 'v2.99: a class stays with its additive; the split with capital starts wins (%s)' % r[1])
     ok(r[2] == 'Zutaten: Weizenmehl, Weizenmalzmehl, natives Olivenöl extra, Kakaobutter, vOLLMILCHPULVER, Hefe', 'v2.99: a name may start small ("natives Olivenöl extra") or be misread capitals ("vOLLMILCHPULVER") (%s)' % r[2])
     ok('coloured cheddar cheese (milk)' in r[3] and 'diglycerides of fatty acids' in r[3] and 'banana caramel flavour preparation' in r[3], 'v2.99: no split into generic words or names known only by an additive inside (%s)' % r[3])
+    ctx.close()
+
+    # ---- v3.00 (reader plan step 3b "error table" + glued names, user 6 Dec: "yes go for it") ----
+    print('v3.00: misreads table, Bulgarian soft sign, names glued inside brackets')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.fixMisreads('utaten') === 'zutaten'", timeout=20000)
+    T300 = ['Съставки: белтьк, фъстьци, СЬДЪРЖА, шофьор, ШОФЬОР', 'Состав: растительное масло, пальмовое масло, соль', 'Хранить в сухом месте',
+            'ЪСТАВКИ: ВОДА, СОЛ', 'utaten: Wasser, Slt, Farbstof (E150)', 'Zucker, Salz, Store in a cool, dry place.', 'Orangenscbalen, Zucker', 'bake at 180']
+    r = pg.evaluate("ts => ts.map(t => LC.fixMisreads(t))", T300)
+    ok(r[0] == 'Съставки: белтък, фъстъци, СЪДЪРЖА, шофьор, ШОФЬОР', 'v3.00: Bulgarian "ь" before a consonant is "ъ" ("белтьк"), "ьо" stays ("шофьор") (%s)' % r[0])
+    ok(r[1] == T300[1] and r[2] == T300[2], 'v3.00: a Russian line keeps its "ь" ("растительное", "соль"); a "ь" at the word end stays ("Хранить") (%s)' % r[1:3])
+    ok(r[3] == 'СЪСТАВКИ: ВОДА, СОЛ' and r[4] == 'zutaten: Wasser, Salt, Farbstoff (E150)', 'v3.00: words of the table are fixed, capitals stay (%s)' % r[3:5])
+    ok(r[5] == T300[5] and r[7] == T300[7], 'v3.00: known and real words stay ("Store", "cool", "bake") (%s)' % [r[5], r[7]])
+    ok(r[6] == 'Orangenschalen, Zucker', 'v3.00: a letter group of the table ("b" read for "h") gives the one known word (%s)' % r[6])
+    r = pg.evaluate("() => LC.repairNames(LC.cleanOcr(LC.fixMisreads('Bio Brot\\nutaten: Weizenmehl, Wasser, Slt')))")
+    ok(r == 'zutaten: Weizenmehl, Wasser, Salt', 'v3.00: the fixed heading starts the list (%s)' % r)
+    M300 = ['ZUTATEN: Getreideextrudat (Weizenmehl Reismehl, Maismehl), Zucker', 'Ingredients: Wheat Flour (Wheat Flour, Calcium Carbonate, Iron, Niacin Thiamin), Salt',
+            'Ingredients: Spinach Filling (35% Ricotta Soft Cheese (Milk), Sesame Seed), Salt', 'Съставки: тесто (пшенично брашно, слънчогледово брашно, сол), вода',
+            'Ingredients: Seed Mix (5%) (Sesame Seed, Mustard Seeds), Salt']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames(t))", M300)
+    ok(r[0] == 'ZUTATEN: Getreideextrudat (Weizenmehl, Reismehl, Maismehl), Zucker', 'v3.00: two names with the comma lost inside brackets are split (%s)' % r[0])
+    ok(r[1] == 'Ingredients: Wheat Flour (Wheat Flour, Calcium Carbonate, Iron, Niacin, Thiamin), Salt', 'v3.00: ... also two vitamins ("Niacin Thiamin") (%s)' % r[1])
+    ok(r[2:] == M300[2:], 'v3.00: no split where a word only describes the next one ("Ricotta Soft Cheese", "Sesame Seed", "слънчогледово брашно") (%s)' % r[2:])
+    nw = pg.evaluate("async () => (await (await fetch('data/misreads.txt')).text()).split('\\n').filter(l => /^w\\t/.test(l)).length")
+    ok(nw >= 40, 'v3.00: data/misreads.txt has the word lines (%s)' % nw)
     ctx.close()
     b.close()
 srv.shutdown()

@@ -239,10 +239,11 @@
   const META = () => (DBINFO ? LCDB.meta() : null);
   // v2.97: the photo reader's word list (data/lexicon.txt, with the frequent Bulgarian label words) also tells which Cyrillic words
   // are known when the reader glued two together (LCDB.splitGlued) and which Latin words may stay in a Bulgarian list (latinOk)
-  let LEXLAT = null;
+  let LEXLAT = null, LEXALL = null;   // v3.00: LEXALL = every word of the list (fixMisreads)
   const lexWords = () => fetch('data/lexicon.txt').then(r => (r.ok ? r.text() : '')).then(txt => {
     const w = txt.split('\n'); LCDB.addWords(w.filter(x => /^[а-я]{3,}$/.test(x))); LEXLAT = new Set(w.filter(x => /^[a-z]{3,}$/.test(x)));
-  }).catch(() => { /* offline before the first visit: the old rules */ });
+    LEXALL = new Set(w.filter(Boolean));
+  }).catch(() => { /* offline before the first visit: the old rules */ }).then(() => misreadsLoad());
   const dbReady = (window.LCDB ? LCDB.load('data/') : Promise.reject(new Error('db.js missing')))
     .then(info => (LCDB.addWords ? lexWords().then(() => info) : info))
     .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); setTimeout(() => { try { if (LCDB.guessFood) LCDB.guessFood('Warmupx'); } catch (e) { /* ignore */ } }, 4000); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
@@ -5360,6 +5361,52 @@
   }
   // v2.97: LCDB.fixScript (photo rules) decides with the text around a word and the Bulgarian letter forms (т/m, и/u, д/g, г/r, п/n)
   const fixMixed = s => (window.LCDB && LCDB.fixScript ? LCDB.fixScript(String(s || ''), true) : String(s || '').replace(/[\p{L}\p{M}]+/gu, fixWord));
+  // v3.00 (reader plan step 3b, 6 Dec: "error table"): the photo reader's own mistakes, counted on 2,000 Open Food Facts photos
+  // (data/misreads.txt, made by tools/build_misreads.js from its reads lined up with the typed lists): words it reads wrong in the
+  // same way on several products (w lines: "utaten" -> "zutaten", "ъставки" -> "съставки") and letter groups it reads as other
+  // letters (c lines: "r" for "n"). Only for the Paddle reader's text, right after fixMixed. A word changes only when it is not a
+  // known word (data/lexicon.txt); a letter group change must give exactly one known word, and real words printed on other labels
+  // stay (k lines: "store" is not "stone"). Capitals stay as read.
+  let MISREAD = null;
+  function misreadsLoad() {
+    return fetch('data/misreads.txt').then(r => (r.ok ? r.text() : '')).then(txt => {
+      const w = new Map(), c = [], k = new Set();
+      for (const line of txt.split('\n')) {
+        const f = line.split('\t');
+        if (f[0] === 'w' && f[1] && f[2]) w.set(f[1], f[2]);
+        else if (f[0] === 'c' && f[1] && f.length >= 3) c.push([f[1], f[2]]);
+        else if (f[0] === 'k' && f[1]) k.add(f[1]);
+      }
+      MISREAD = { w, c, k };
+    }).catch(() => { /* offline before the first visit: no misread fixes */ });
+  }
+  const RU_LINE = /[ыэё]|\p{Script=Cyrillic}(?:ое|ый|ые)(?!\p{L})/iu;
+  const caseLike = (orig, w) => (orig.length > 1 && orig === orig.toUpperCase() && orig !== orig.toLowerCase() ? w.toUpperCase()
+    : /^\p{Lu}/u.test(orig) ? w.charAt(0).toUpperCase() + w.slice(1) : w);
+  function fixMisreads(s) {
+    // Bulgarian writes "ь" only before "о"; the Cyrillic reader often reads "ъ" as "ь" (the most frequent mix-up of the error
+    // table, 25 of 2,000 photos: "белтьк", "фъстьци", "сьдържа"): before a consonant it is "ъ". Not on a Russian line (ы э ё or
+    // a word on -ое/-ый/-ые: "растительное", "пальмовое"), where "ь" is right. tools/build_misreads.js does the same (bgSoft).
+    s = String(s || '').split('\n').map(line => (RU_LINE.test(line) ? line : line.replace(/ь(?=[бвгджзйклмнпрстфхцчшщ])/g, 'ъ').replace(/Ь(?=[БВГДЖЗЙКЛМНПРСТФХЦЧШЩ])/g, 'Ъ'))).join('\n');
+    if (!MISREAD || !LEXALL) return s;
+    return s.replace(/[\p{L}\p{M}]+/gu, word => {
+      if (word.length < 3) return word;
+      const k = LCDB.norm(word).replace(/ /g, '');
+      if (!k || LEXALL.has(k)) return word;
+      const to = MISREAD.w.get(k);
+      if (to) return caseLike(word, to);
+      if (k.length < 4 || k.length !== word.length || MISREAD.k.has(k)) return word;   // letter groups: letters one to one, not a real word (k)
+      const low = word.toLowerCase(), hits = new Map();
+      for (const [a, b] of MISREAD.c) {
+        for (let i = 0; i <= k.length - a.length; i++) {
+          if (!k.startsWith(a, i)) continue;
+          const cand = k.slice(0, i) + b + k.slice(i + a.length);
+          if (LEXALL.has(cand) && !hits.has(cand)) hits.set(cand, low.slice(0, i) + b + low.slice(i + a.length));
+        }
+      }
+      return hits.size === 1 ? caseLike(word, [...hits.values()][0]) : word;
+    });
+  }
   // v2.79 (user 3 Dec: "EIER gekOCht"): big and small letters mixed by the reader in one word. Letters whose big and small
   // forms differ only in size (c o s u v w x z k j ö ü ø …, most Cyrillic letters) and "i" take the case of the other letters
   // of the word ("gekOCht" -> "gekocht", "WEizEN" -> "WEIZEN"); "l" in a word of big letters is "I" ("ElER" -> "EIER", at
@@ -5425,7 +5472,8 @@
   }
   async function ocrRun(image, lang, opts) {
     const m = await ocrRead(image, lang, opts);
-    m.text = fixHeads(fixCases(fixMixed(m.text))); if (m.tsv) m.tsv = fixHeads(fixCases(fixMixed(m.tsv)));   // v2.79: fixCases
+    const fm = m.engine === 'paddle' ? fixMisreads : (x => x);   // v3.00: the table is the Paddle reader's
+    m.text = fixHeads(fixCases(fm(fixMixed(m.text)))); if (m.tsv) m.tsv = fixHeads(fixCases(fm(fixMixed(m.tsv))));   // v2.79: fixCases
     return m;
   }
   async function ocrRead(image, lang, opts) {
@@ -5539,6 +5587,33 @@
   const CLASS_W = 'säuerungsmittel|säureregulator(?:en)?|trennmittel|schaumverhüter|antioxidationsmittel|antioxidans|füllstoffe?|farbstoffe?|emulgator(?:en)?|schmelzsalze?|festigungsmittel|geschmacksverstärker|mehlbehandlungsmittel|schaummittel|geliermittel|überzugsmittel|feuchthaltemittel|konservierungsstoffe?|treibgas|backtriebmittel|komplexbildner|stabilisator(?:en)?|sü(?:ß|ss)ungsmittel|verdickungsmittel|acidity\\s+regulators?|anti-?\\s?caking\\s+agents?|anti-?\\s?foaming\\s+agents?|antioxidants?|bulking\\s+agents?|colou?rs?|emulsifiers?|emulsifying\\s+salts?|firming\\s+agents?|flavou?r\\s+enhancers?|flour\\s+treatment\\s+agents?|gelling\\s+agents?|glazing\\s+agents?|humectants?|preservatives?|raising\\s+agents?|sequestrants?|stabili[sz]ers?|sweeteners?|thickeners?|(?:регулатор|коректор)и?\\s+на\\s+киселинност(?:та)?|подкиселители?|антиоксиданти?|оцветители?|емулгатори?|стабилизатори?|сгъстители?|консерванти?|подсладители?|овкусители?|набухватели?|глазиращи?\\s+агенти?|влагозадържащи?\\s+агенти?|желиращи?\\s+агенти?|(?:противо|анти)слепващи?\\s+агенти?';
   const CLASS_ONLY = new RegExp('^(?:' + CLASS_W + ')$', 'iu'), CLASS_VAL = new RegExp('^(?:' + CLASS_W + ')(?!\\p{L})\\s*[(:：]?\\s*\\S', 'iu');
   const GENERIC_ONE = /^(?:extra[ck]te?|extrakte?|pulver|powder|aroma|aromen|konzentrat|concentrate|flavou?rs?|flavou?rings?|preparation|zubereitung|mischung|mix|blend|sirup|syrup|essig|vinegar|öl|oil|saft|juice|mehl|flour|starch|stärke)$/iu;
+  // v3.00 (glued names; user 6 Dec: "yes go for it"): names with the comma lost INSIDE brackets ("Getreideextrudat (Weizenmehl
+  // Reismehl, Maismehl)", "Iron, Niacin Thiamin)") were never split: the v2.95/v2.99 split looks only at the top level. The same split
+  // here, only into names known by themselves (strongName), and not when a name only describes the next word ("Sesame Seed",
+  // "Mustard Seeds", "Ricotta Soft Cheese", "слънчогледово брашно").
+  const MODIFIER_NEXT = /^(?:seeds?|samen|kerne|soft\s+cheese|cream\s+cheese|брашно|семена|ядки|масло|олио|сирене|нишесте)(?!\p{L})/iu;
+  const BG_ADJ = /^\p{Script=Cyrillic}+(?:ово|ова|ови|ево|ева|еви|но|на|ни|ско|ска|ски)$/iu;
+  function innerGlued(seg) {
+    if (!/[(\[]/.test(seg)) return seg;
+    let out = '', depth = 0, buf = '';
+    const flush = () => {
+      const b = buf; buf = '';
+      const core = b.trim();
+      if (!core || !/\p{L}{3}/u.test(core) || /[()\[\]:：]/.test(core)) return b;
+      if (nameKnown(core) && !(hasAdditive(core) && !LCDB.knownFood(core) && !LCDB.foodExact(core) && !LCDB.cosExact(core))) return b;   // as v2.99
+      const g = gluedNames(core, strongName);
+      if (!g || g.length < 2) return b;
+      for (let i = 0; i + 1 < g.length; i++) if (MODIFIER_NEXT.test(g[i + 1].replace(/^[\d.,\s%]+/, '')) || BG_ADJ.test(g[i].trim())) return b;
+      return b.match(/^\s*/)[0] + g.join(', ') + b.match(/\s*$/)[0];
+    };
+    for (const ch of seg) {
+      if (ch === '(' || ch === '[') { if (depth) out += flush(); depth++; out += ch; continue; }
+      if (ch === ')' || ch === ']') { if (depth) out += flush(); depth = Math.max(0, depth - 1); out += ch; continue; }
+      if (depth && (ch === ',' || ch === ';')) { out += flush() + ch; continue; }
+      if (depth) buf += ch; else out += ch;
+    }
+    return out + (depth ? flush() : '');
+  }
   function strongName(x) {
     const t = String(x).trim(), core = t.replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').replace(/[*¹²³†‡]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!/^[\d.,\s%]*\p{L}/u.test(t) || !core || GENERIC_ONE.test(core) || (CLASS_ONLY.test(core) && !/[(\[]/.test(t))) return false;
@@ -5611,7 +5686,7 @@
     // A piece of a name that is already in the list ("YL GLYCOL" next to "Caprylyl Glycol") is no name of its own
     const kk = n => n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const done = out.filter(n => nameKnown(n)).map(kk);
-    const res = out.filter(n => nameKnown(n) || kk(n).length < 5 || !done.some(d => d.length > kk(n).length && d.includes(kk(n))));
+    const res = out.filter(n => nameKnown(n) || kk(n).length < 5 || !done.some(d => d.length > kk(n).length && d.includes(kk(n)))).map(innerGlued);   // v3.00
     if (res.length === segs.length && res.every((n, i) => n === segs[i])) return text;    // nothing to repair: the text stays exactly as read
     return head + res.join(', ');
   }
@@ -8296,7 +8371,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
+    buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
 })();
