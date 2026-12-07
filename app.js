@@ -5191,6 +5191,9 @@
     img.dataset.url = URL.createObjectURL(file);
     img.src = img.dataset.url;
     Object.assign(crop, { x: 0.06, y: 0.3, w: 0.88, h: 0.4 });
+    // v3.05 (user 7 Dec: "it makes me think it narrowed it more than it did ... can we remove it?"): a photo cut to your edges is read
+    // whole, so no box on it (the box of the photo before was drawn on the cut photo)
+    $('cropBox').hidden = !!noFind;
     cropTouched = false;
     nameHint = '';
     drawCrop();
@@ -5546,7 +5549,7 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-8.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-9.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word; v3.05: 9 = word beam search
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
@@ -5822,7 +5825,7 @@
     for (let i = 1; i <= toks.length; i++) {
       best[i] = null;
       for (let j = 0; j < i; j++) {
-        if (!best[j] || (j === 0 && i === toks.length)) continue;
+        if (!best[j] || (j === 0 && i === toks.length) || (j > 0 && pctTie(toks, j))) continue;   // v3.05: never "Vollmilch | 3,5 % Fett"
         const part = toks.slice(j, i).join(' '), k = capK(part);
         if (!k || !known(part)) continue;
         const c = cost[j] + 10 + (k === 2 ? 1 : 0);
@@ -5947,6 +5950,20 @@
   // "95% пилешко филе 5% билкова марината". Not "Vollmilch 3,5 % Fett", "mit 12 % Kakao", "Magnesium 300 mg 80 % NRV".
   const PCT_BEFORE_NO = /^(?:mit|with|von|of|from|aus|mindestens|min\.?|at|least|bis|up|to|und|and|и|с|със|от|над|до|max\.?|ca\.?|approx\.?|zu|um|tr\.?|mg|g|µg|μg|mcg|kg|ml|l|kcal|kj|iu|ie|мг|г|мкг|ккал|кдж|e)$/iu;
   const PCT_AFTER_NO = /^(?:fett(?:gehalt|anteil|stufe)?|milchfett|fat|kakao(?:anteil|gehalt|bestandteile|trockenmasse)?|cocoa|protein|eiwei(?:ß|ss)(?:gehalt)?|alkohol|alcohol|vol\.?|alc\.?|frucht(?:anteil|gehalt)?|fruit|trockenmasse|trockensubstanz|mindestens|min\.?|nrv|nrw|ri|rda|rdi|brw|dv|der|des|of|from|in|im|aus|i\.?|herkunft|origin|масленост|мазнини?|протеини?|алкохол|сухо|от|в|на|минимум)$/iu;
+  // v3.05 (open since 7 Dec: "Vollmilch 3,5 % Fett" -> "Vollmilch", "3,5 % Fett"; "Schokolade 12 % Kakao (…)" -> "Schokolade 12 %",
+  // "Kakao (…)"): a percent with a word that says what the percent is (PCT_AFTER_NO: Fett, fat, Kakao, NRV …), or after a word such as
+  // "mit / with / mg" (PCT_BEFORE_NO), belongs to the name before it. pctNames already kept this; the glued-name split (gluedNames) and
+  // the lost-comma rule after a percent (lineCommas) did not. pctTie(toks, j) = a cut before toks[j] would break such a piece.
+  const PCT_TOK = /^\d{1,3}(?:[.,]\d{1,2})?%$/, NUM_TOK = /^\d{1,3}(?:[.,]\d{1,2})?$/;
+  const pctWord = x => (String(x || '').match(/^\p{L}+\.?/u) || [''])[0];
+  // A word with its own percent after it is its own name: "Haselnüsse 13 % Kakao 7 %" = 2 names.
+  const pctAt = (toks, i) => PCT_TOK.test(toks[i] || '') || (NUM_TOK.test(toks[i] || '') && toks[i + 1] === '%');
+  function pctTie(toks, j) {
+    const k = PCT_TOK.test(toks[j]) ? j + 1 : (NUM_TOK.test(toks[j]) && toks[j + 1] === '%' ? j + 2 : -1);
+    if (k > 0 && (PCT_BEFORE_NO.test(String(toks[j - 1] || '').replace(/[*'’]+$/, '')) || (k < toks.length && PCT_AFTER_NO.test(pctWord(toks[k])) && !pctAt(toks, k + 1)))) return true;
+    const p = toks[j - 1] || '';
+    return (PCT_TOK.test(p) || (p === '%' && NUM_TOK.test(toks[j - 2] || ''))) && PCT_AFTER_NO.test(pctWord(toks[j])) && !pctAt(toks, j + 1);
+  }
   function pctNames(seg) {
     const toks = []; let d = 0, cur = '';
     for (const ch of String(seg).trim()) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (/\s/.test(ch) && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
@@ -6180,6 +6197,9 @@
         if (/\)$/.test(before.trimEnd())) comma = /\n/.test(m[0]);
         else if (/%$/.test(before.trimEnd())) {
           comma = /\p{L}/u.test(prev.replace(/\d[\d.,\s]*%$/, '')) && nameKnown(next);   // "gekocht 43%", not "Wasser, 5%"
+          // v3.05: not "Schokolade 12 % Kakao", "Schokolade mit 12 % Kakao", "Kekse mit 12 % Schokolade" (as pctNames); still
+          // "Haselnüsse 13 % Kakao 7 %"
+          if (comma && ((PCT_AFTER_NO.test(pctWord(next)) && !/\d\s?%/.test(next)) || PCT_BEFORE_NO.test((before.replace(/\s*\d{1,3}(?:[.,]\d+)?\s?%\s*$/, '').match(/(\S+)\s*$/) || ['', ''])[1].replace(/[*'’]+$/, '')))) comma = false;
           // after a bracket in a percent-first list the percent belongs to the next name: the comma goes before it
           const num = before.match(/\d{1,3}(?:[.,]\d+)?\s?%\s*$/);
           if (comma && num && /[)\]]\s*$/.test(before.slice(0, num.index)) && (first === null ? (first = pctFirst(s)) : first)) lead = num.index;
@@ -8687,7 +8707,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-8.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-9.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {

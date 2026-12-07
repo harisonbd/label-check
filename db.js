@@ -342,6 +342,9 @@
     if (FOODNAMES) for (const w of SHORT_FOOD_N) FOODNAMES.add(w);
     return { version: META.version, cosmetics: COS.items.length, additives: FOOD.additives.length, foodNames: FOODNAMES ? FOODNAMES.size : 0 };
   }
+  // v3.05: a percent with the word that says what it is ("Vollmilch 3,5 % Fett", "Schokolade 12 % Kakao", "мляко 3,6 % масленост")
+  // is no part of the name: the name is the words before it. Same words as PCT_AFTER_NO in app.js (only those that fit a food name).
+  const PCT_OF = /\d+[.,]?\d*\s*%\s+(?:fett(?:gehalt|anteil|stufe)?|milchfett|fat|kakao(?:anteil|gehalt|bestandteile|trockenmasse)?|cocoa|protein|eiwei(?:ß|ss)(?:gehalt)?|frucht(?:anteil|gehalt)?|fruit|trockenmasse|trockensubstanz|масленост|мазнини?|протеини?)(?!\p{L})/giu;
   // Is this label name a plain food ingredient the app knows ("Weizenmehl (45 %)", "Манитол")?
   function knownFood(seg) {
     if (!FOODNAMES) return false;
@@ -349,7 +352,9 @@
     const sh = String(seg || '').match(/^(.*?)(\p{L}{3,})-\s+(?:und|oder|and|or|и|или|e|et|y)\s+(\p{L}{4,})(.*)$/u);
     if (sh && knownFood(sh[1] + sh[3] + sh[4]))
       for (let i = 1; i <= sh[3].length - 4; i++) if (knownFood(sh[1] + sh[2] + sh[3].slice(i) + sh[4])) return true;
-    const base = norm(String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' '));
+    let s0 = String(seg || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+    const s1 = s0.replace(PCT_OF, ' '); if (/\p{L}{3}/u.test(s1)) s0 = s1;   // v3.05: "Vollmilch 3,5 % Fett" = Vollmilch
+    const base = norm(s0.replace(/\d+[.,]?\d*\s*%/g, ' '));
     if (VIT_CODE.test(base)) return true;   // v2.73: "Vitamin C, B6, B12" -> "B6" alone is a vitamin
     return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg));
   }
