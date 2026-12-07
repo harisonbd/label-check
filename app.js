@@ -5619,10 +5619,138 @@
     if (!/^[\d.,\s%]*\p{L}/u.test(t) || !core || GENERIC_ONE.test(core) || (CLASS_ONLY.test(core) && !/[(\[]/.test(t))) return false;
     return LCDB.knownFood(t) || LCDB.cosExact(t) || (CLASS_VAL.test(t) && nameKnown(t));
   }
+  // v3.01 (reader plan 3a/3b leftovers, the DEV loss list 6 Dec): three more kinds of names joined into one piece.
+  // (1) A FOOTNOTE after a name: "Dattelsirup* *aus kontrolliert ökologischem Anbau **von Natur aus vegan", "Hartweizengrieß
+  // **Laktosegehalt <0,1 g/100g.", "Reismehl. 1aus kontrolliert biologischem Anbau", "Zimt *Rainforest Alliance-zertifiziert …",
+  // "Kräuter aus kontrolliert biologischer Erzeugung. Kann Spuren …": the footnote and the text after it go; a "may contain"
+  // sentence after it stays. A footnote starts with a mark glued to a footnote word ("*aus", "**Laktosegehalt", "1aus", "'Im
+  // Vergleich") or is the organic note itself ("aus kontrolliert biologischer Landwirtschaft"); not "Milch* aus Österreich".
+  const FOOT_MARK = /(^|[\s.])(?:\*{1,3}|['’´¹²³]|[1-3](?=\p{Ll}))\s?(?=(?:aus|as|from|von|vom|im|in|bio|eu|nicht|not|от|био)(?!\p{L})|organic|[öo]kolog|biolog|kontrol|certif|zertifiz|rainforest|fair|lakto|lacto|entspricht|correspond|equivalent|contain|enth(?:ä|a)lt|vergleich|ingredient|zutat|биологичн|съставк)/iu;
+  const FOOT_ORG = /(^|[\s.*'’¹²³])(?:aus|as|from|от)\s+(?:kontrol+iert\S*\s+)?(?:biolog|[öo]kolog|oekolog|organic|биологичн)\S*(?:\s+(?:anbau|landwirtschaft|erzeugung|farming|agriculture|земеделие|производство)\S*)?|(^|\s)\*?rainforest\s+alliance/iu;
+  function footTail(seg) {
+    const s = String(seg);
+    let at = -1, org = false;
+    for (const re of [FOOT_MARK, FOOT_ORG]) {
+      const m = s.match(re);
+      if (!m) continue;
+      const i = m.index + (m[1] || m[2] || '').length;
+      const before = s.slice(0, i);
+      if ((before.match(/[(\[]/g) || []).length > (before.match(/[)\]]/g) || []).length) continue;   // inside a bracket: no
+      if (at < 0 || i < at) { at = i; org = re === FOOT_ORG && m[1] !== undefined; }
+    }
+    if (at < 0) return null;
+    let head = s.slice(0, at).replace(/[\s.]+$/, '');
+    if (org && head) head = head.replace(/\s*[*'’´¹²³]{0,3}$/, '') + '*';   // as v2.95 ORG_TAIL: the organic note becomes one "*" ("Pfeffer** aus kontrolliert biologischem Anbau" -> "Pfeffer*")
+    const tail = s.slice(at), core = head.replace(/^[^:：(]{2,30}[:：]\s*/, '');
+    if (head && (!/\p{L}{3}/u.test(head) || !(nameKnown(head) || nameKnown(core)))) return null;
+    // a "may contain" sentence in the rest stays (as its own sentence)
+    let tr = '';
+    for (const m of tail.matchAll(/(?<![\p{L}\p{N}])(?=\p{L})/gu)) {   // also without a dot before it ("… Landwirtschaft Hinweis: Kann Spuren …")
+      if (!TRACE_START.test(tail.slice(m.index))) continue;
+      const pre = tail.slice(0, m.index).match(/(?:das|dieses|this|the|our|unser)\s+(?:produkt|erzeugnis|product)\s+$/iu);   // "Das Produkt kann Spuren …"
+      tr = tail.slice(pre ? m.index - pre[0].length : m.index).trim(); break;
+    }
+    // open = the footnote text goes on after this piece (no dot at its end): the pieces after it are footnote text too, when no
+    // known name follows ("… **von Natur aus vegan ** Verwendung: Vielseitig einsetzbar in VEGAN Backwaren, Getränken, Saucen & mehr.")
+    return { text: head ? (tr ? head + '. ' + tr : head) : tr, open: !tr && !/[.!]\s*$/.test(tail) };
+  }
+  // (2) "." BETWEEN NAMES (English lists, Coke): "Glucose Syrup. Roasted Peanuts (8%). Sunflower Oil", "Wholegrain Oat Flakes
+  // (44%). Cereal Crisps (…)": a dot before a capital is a comma when every piece is a name (or 2+ known names with the comma lost).
+  // A class word with a dot for its colon ("Konservierungsstoff. Lysozym") gets the colon. Never before a "may contain" sentence.
+  function dotNames(seg) {
+    const s = String(seg), parts = []; let d = 0, st = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1);
+      else if (ch === '.' && d === 0 && /^\s+\p{Lu}/u.test(s.slice(i + 1)) && /[\p{L})\]%*]$/u.test(s.slice(0, i)) && /\p{L}{3}/u.test(s.slice(st, i))) { parts.push(s.slice(st, i).trim()); st = i + 1; }
+    }
+    if (!parts.length) return null;
+    parts.push(s.slice(st).trim().replace(/\.$/, ''));
+    if (parts.some(p => !p || TRACE_LINE.test(p) || TRACE_START.test(p) || /^(?:contains?|enth(?:ä|a)lt|с[ъь]държа)(?!\p{L})/iu.test(p))) return null;
+    if (parts.length === 2 && CLASS_ONLY.test(parts[0]) && strongName(parts[1])) return [parts[0] + ': ' + parts[1]];
+    const out = []; let known = 0;
+    for (const p of parts) {
+      if (CLASS_ONLY.test(p)) return null;
+      if (strongName(p) || (nameKnown(p) && !SENTENCE_WORD.test(p))) { out.push(p); known++; continue; }
+      const g = gluedNames(p, strongName);
+      if (g) { out.push(...g); known += g.length; continue; }
+      if (!/^[\p{Lu}\d]/u.test(p) || p.split(/\s+/).length > 7 || SENTENCE_WORD.test(p)) return null;   // a sentence, not a name
+      out.push(p);
+    }
+    return out.length >= 2 && known >= 2 && known * 2 >= out.length ? out : null;
+  }
+  // (5) A name with a footnote mark and a new name with a capital right after it: "14 % Sultaninen* GERSTENVOLLKORNFLAKES*"
+  function starNames(seg) {
+    const toks = []; let d = 0, cur = '';
+    for (const ch of String(seg).trim()) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (/\s/.test(ch) && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
+    if (cur) toks.push(cur);
+    for (let i = 0; i + 1 < toks.length; i++) {
+      if (!/\p{L}[)\]]?\*{1,3}$/u.test(toks[i]) || !/^\p{Lu}/u.test(toks[i + 1])) continue;
+      const a = toks.slice(0, i + 1).join(' '), b = toks.slice(i + 1).join(' ');
+      if (!/\p{L}{3}/u.test(b) || TRACE_START.test(b) || TRACE_LINE.test(b) || !nameKnown(a)) continue;
+      return [a, b];
+    }
+    return null;
+  }
+  // (3) A PERCENT STARTS A NEW NAME: "13 % HASELNUSSKERNE* 7 % Kakaopulver* stark entölt", "5% Hühnerfett 2,1% Karottensaftpulver",
+  // "95% пилешко филе 5% билкова марината". Not "Vollmilch 3,5 % Fett", "mit 12 % Kakao", "Magnesium 300 mg 80 % NRV".
+  const PCT_BEFORE_NO = /^(?:mit|with|von|of|from|aus|mindestens|min\.?|at|least|bis|up|to|und|and|и|с|със|от|над|до|max\.?|ca\.?|approx\.?|zu|um|tr\.?|mg|g|µg|μg|mcg|kg|ml|l|kcal|kj|iu|ie|мг|г|мкг|ккал|кдж|e)$/iu;
+  const PCT_AFTER_NO = /^(?:fett(?:gehalt|anteil|stufe)?|milchfett|fat|kakao(?:anteil|gehalt|bestandteile|trockenmasse)?|cocoa|protein|eiwei(?:ß|ss)(?:gehalt)?|alkohol|alcohol|vol\.?|alc\.?|frucht(?:anteil|gehalt)?|fruit|trockenmasse|trockensubstanz|mindestens|min\.?|nrv|nrw|ri|rda|rdi|brw|dv|der|des|of|from|in|im|aus|i\.?|herkunft|origin|масленост|мазнини?|протеини?|алкохол|сухо|от|в|на|минимум)$/iu;
+  function pctNames(seg) {
+    const toks = []; let d = 0, cur = '';
+    for (const ch of String(seg).trim()) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (/\s/.test(ch) && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
+    if (cur) toks.push(cur);
+    const cuts = [];
+    for (let i = 1; i < toks.length - 1; i++) {
+      const pct = /^\d{1,3}(?:[.,]\d{1,2})?%$/.test(toks[i]) ? 1 : (/^\d{1,3}(?:[.,]\d{1,2})?$/.test(toks[i]) && toks[i + 1] === '%' ? 2 : 0);
+      if (!pct || i + pct >= toks.length) continue;
+      const prev = toks[i - 1], next = toks[i + pct];
+      if (!/[\p{L}*)\]'’]$/u.test(prev) || PCT_BEFORE_NO.test(prev.replace(/[*'’]+$/, '')) || !/^\p{L}/u.test(next) || PCT_AFTER_NO.test(next.replace(/[*.,]+$/, ''))) continue;
+      cuts.push(i);
+    }
+    if (!cuts.length) return null;
+    const out = []; let st = 0;
+    for (const c of cuts) { out.push(toks.slice(st, c).join(' ')); st = c; }
+    out.push(toks.slice(st).join(' '));
+    if (out.some(p => !/\p{L}{3}/u.test(p))) return null;
+    if (!out.some(p => nameKnown(p))) return null;
+    return out;
+  }
+  // (4) A second "class:" starts a new name ("Acid: Citric Acid Gelling Agent: Pectins", "Säuerungsmittel: Citronensäure Verdickungsmittel: Pektin")
+  const CLASS_COLON = new RegExp('(?<=[\\p{L})\\]*]\\s+)(?:' + CLASS_W + ')\\s*[:：]', 'giu');
+  function classColon(seg) {
+    const s = String(seg); if (!/[:：][^:：]+[:：]/.test(s)) return null;
+    const cuts = [];
+    for (const m of s.matchAll(CLASS_COLON)) { const b = s.slice(0, m.index); if ((b.match(/[(\[]/g) || []).length <= (b.match(/[)\]]/g) || []).length && /[:：]/.test(b)) cuts.push(m.index); }
+    if (!cuts.length) return null;
+    const out = []; let st = 0;
+    for (const c of cuts) { out.push(s.slice(st, c).trim()); st = c; }
+    out.push(s.slice(st).trim());
+    return out.every(p => /\p{L}{3}/u.test(p) && nameKnown(p)) ? out : null;
+  }
+  function splitMore(segs0) {
+    const segs = []; let foot = false;
+    segs0.forEach((g, i) => {
+      const t = String(g).trim();
+      if (foot) { if (TRACE_LINE.test(t) || TRACE_START.test(t)) foot = false; else return; }
+      const ft = footTail(g);
+      if (!ft) { segs.push(...splitMore1(g)); return; }
+      if (ft.text) segs.push(...splitMore1(ft.text));
+      if (ft.open) {
+        const rest = []; for (const x of segs0.slice(i + 1)) { if (TRACE_LINE.test(x) || TRACE_START.test(String(x).trim())) break; rest.push(x); }
+        foot = !rest.some(x => /\p{L}{3}/u.test(x) && nameKnown(x));
+      }
+    });
+    return segs;
+  }
+  function splitMore1(seg) {
+    for (const f of [dotNames, classColon, pctNames, starNames]) { const r = f(seg); if (r && r.length > 1) return r.flatMap(splitMore1); if (r && r.length === 1 && r[0] !== seg) return r; }
+    return [seg];
+  }
   function repairNames(text) {
     if (!DBINFO || !text) return text;
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
-    const segs = LCDB.splitIngredients(text), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
+    const segs0 = LCDB.splitIngredients(text), segs = splitMore(segs0), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));   // v3.01: splitMore
     let si = -1;
     for (let seg of segs) {
       si++;
@@ -5630,7 +5758,7 @@
       // ("V Wasser", "D Dill") goes; the organic footnote that lost its dot goes ("Pfeffer** aus kontrolliert biologischem Anbau")
       if (/^\s*\p{L}\s*[.,]?\s*$/u.test(seg)) continue;
       const ic = seg.match(/^\s*\p{Lu}\s+(\p{L}[\s\S]*)$/u);
-      if (ic && !nameKnown(seg) && nameKnown(ic[1])) seg = ic[1];
+      if (ic && (!nameKnown(seg) || si === 0) && nameKnown(ic[1]) && !nameKnown(seg.trim().split(/\s+/)[0])) seg = ic[1];   // v3.01: the first name too
       const org = seg.replace(ORG_TAIL, '$1*');
       if (org !== seg && nameKnown(org)) seg = org;
       // v2.99: the list's last name with a short scrap after it ("Sonnenblumenöl cu", "Xanthan 100 a"): the scrap goes
@@ -5687,7 +5815,7 @@
     const kk = n => n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const done = out.filter(n => nameKnown(n)).map(kk);
     const res = out.filter(n => nameKnown(n) || kk(n).length < 5 || !done.some(d => d.length > kk(n).length && d.includes(kk(n)))).map(innerGlued);   // v3.00
-    if (res.length === segs.length && res.every((n, i) => n === segs[i])) return text;    // nothing to repair: the text stays exactly as read
+    if (res.length === segs0.length && res.every((n, i) => n === segs0[i])) return text;   // v3.01: segs0    // nothing to repair: the text stays exactly as read
     return head + res.join(', ');
   }
   // v2.32 (tablets, 25 Nov): "Всяка таблетка съдържа:" / "Each tablet contains:" only say what follows: they go.

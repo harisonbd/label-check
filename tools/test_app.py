@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.00' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.01' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v119')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v120')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v119'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v120'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v119' not in keys: break
+        if 'label-check-v120' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v119' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v120' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4902,6 +4902,34 @@ with sync_playwright() as p:
     ok(r[2:] == M300[2:], 'v3.00: no split where a word only describes the next one ("Ricotta Soft Cheese", "Sesame Seed", "слънчогледово брашно") (%s)' % r[2:])
     nw = pg.evaluate("async () => (await (await fetch('data/misreads.txt')).text()).split('\\n').filter(l => /^w\\t/.test(l)).length")
     ok(nw >= 40, 'v3.00: data/misreads.txt has the word lines (%s)' % nw)
+    ctx.close()
+
+    # ---- v3.01 (reader plan 3a/3b leftovers: the rest of the joined-name rules) ----
+    print('v3.01: footnotes after a name, "." between names, a percent starts a name, a second class word')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    T301 = ['Zutaten: Zucker, 5% Hühnerfett 2,1% Karottensaftpulver, Salz', 'Zutaten: Rohrzucker*, 13 % HASELNUSSKERNE* 7 % Kakaopulver* stark entölt, Salz',
+            'Ingredients: Sugar, Glucose Syrup. Roasted Peanuts (8%). Sunflower Oil, Salt',
+            'Zutaten: Salz, Hartweizengrieß **Laktosegehalt <0,1 g/100g. Kann Spuren von Eiern, Fisch und Senf enthalten.',
+            'Zutaten: 100 % Dattelsirup* *aus kontrolliert ökologischem Anbau **von Natur aus vegan ** Verwendung: Vielseitig einsetzbar in Backwaren, Getränken, Saucen & mehr.',
+            'Zutaten: Haferflocken*, 2,5 % Datteln* *aus kontrolliert biologischer Landwirtschaft Hinweis: Kann Spuren von Milch, Nüssen und Soja enthalten.',
+            'Zutaten: Milch, Salz, Konservierungsstoff. Lysozym (aus Ei).', 'INGREDIENTS: S Wheat Flour (Wheat Flour, Calcium Carbonate), Sugar',
+            'Ingredients: Sugar, Water, Acid: Citric Acid Gelling Agent: Pectins.', 'Zutaten: 62 % Haferflocken*, 14 % Sultaninen* GERSTENVOLLKORNFLAKES*, Salz',
+            'Zutaten: Weizenmehl, Meersalz *aus kontrolliert biologischem Anbau, Hefe', 'Съставки: 95% пилешко филе 5% билкова марината, сол',
+            'Zutaten: Wasser, Milch* aus Österreich, Salz', 'Ingredients: Magnesium 300 mg 80 % NRV, Zinc', 'Ingredients: Sugar, Salt. May contain nuts.',
+            'Zutaten: Zucker, Kakaobutter, Kakao: 70 % mindestens.']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames(t))", T301)
+    ok(r[0] == 'Zutaten: Zucker, 5% Hühnerfett, 2,1% Karottensaftpulver, Salz' and r[1] == 'Zutaten: Rohrzucker*, 13 % HASELNUSSKERNE*, 7 % Kakaopulver* stark entölt, Salz'
+       and r[11] == 'Съставки: 95% пилешко филе, 5% билкова марината, сол', 'v3.01: a percent after a name starts a new name (%s)' % [r[0], r[1], r[11]])
+    ok(r[2] == 'Ingredients: Sugar, Glucose Syrup, Roasted Peanuts (8%), Sunflower Oil, Salt', 'v3.01: "." between names is a comma (%s)' % r[2])
+    ok(r[3] == 'Zutaten: Salz, Hartweizengrieß. Kann Spuren von Eiern, Fisch und Senf enthalten.' and r[4] == 'Zutaten: 100 % Dattelsirup*'
+       and r[5] == 'Zutaten: Haferflocken*, 2,5 % Datteln*. Kann Spuren von Milch, Nüssen und Soja enthalten.' and r[10] == 'Zutaten: Weizenmehl, Meersalz, Hefe',
+       'v3.01: the footnote after a name goes, the "may contain" sentence stays (also without a dot before it) (%s)' % [r[3], r[4], r[5], r[10]])
+    ok(r[6] == 'Zutaten: Milch, Salz, Konservierungsstoff: Lysozym (aus Ei)' and r[8] == 'Ingredients: Sugar, Water, Acid: Citric Acid, Gelling Agent: Pectins.',
+       'v3.01: a class word with a dot gets its colon; a second "class:" starts a new name (%s)' % [r[6], r[8]])
+    ok(r[7] == 'INGREDIENTS: Wheat Flour (Wheat Flour, Calcium Carbonate), Sugar', 'v3.01: an icon letter before the first name goes (%s)' % r[7])
+    ok(r[9] == 'Zutaten: 62 % Haferflocken*, 14 % Sultaninen*, GERSTENVOLLKORNFLAKES*, Salz', 'v3.01: a name with a footnote mark and a capital name after it (%s)' % r[9])
+    ok(r[12:] == T301[12:], 'v3.01: no change for "Milch* aus Österreich", "300 mg 80 %% NRV", a "may contain" sentence, "Kakao: 70 %% mindestens" (%s)' % r[12:])
     ctx.close()
     b.close()
 srv.shutdown()
