@@ -611,7 +611,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.01' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.02' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v120')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v121')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1699,16 +1699,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v120'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v121'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v120' not in keys: break
+        if 'label-check-v121' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v120' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v121' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4930,6 +4930,19 @@ with sync_playwright() as p:
     ok(r[7] == 'INGREDIENTS: Wheat Flour (Wheat Flour, Calcium Carbonate), Sugar', 'v3.01: an icon letter before the first name goes (%s)' % r[7])
     ok(r[9] == 'Zutaten: 62 % Haferflocken*, 14 % Sultaninen*, GERSTENVOLLKORNFLAKES*, Salz', 'v3.01: a name with a footnote mark and a capital name after it (%s)' % r[9])
     ok(r[12:] == T301[12:], 'v3.01: no change for "Milch* aus Österreich", "300 mg 80 %% NRV", a "may contain" sentence, "Kakao: 70 %% mindestens" (%s)' % r[12:])
+    ctx.close()
+
+    # ---- v3.02 (bug 7 Dec: a name with "mit" was dropped as running text) ----
+    print('v3.02: a name with "mit / with / със" stays, running text still goes')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    K302 = ['Schokolade mit 12 % Kakao', 'Schokolade mit 12 % Kakao (Zucker, Kakaomasse)', 'Chocolate with 12% cocoa', 'Irish Pork (98%) cured with natural Sea Salt',
+            'шоколад със 70 % какао', 'Kekse mit 12 % Schokolade']
+    D302 = ['Hergestellt in Deutschland mit Liebe', 'Mit Süßungsmitteln', 'Fortified With Vitamins & Iron', 'Das Produkt wird mit Sorgfalt hergestellt',
+            'Zucker mit der Hand gerührt', 'Serve with fresh salad', 'Schokolade mit Liebe gemacht in unserer Manufaktur in Wien']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames('Zutaten: Zucker, ' + t + ', Salz'))", K302 + D302)
+    ok(r[:len(K302)] == ['Zutaten: Zucker, %s, Salz' % t for t in K302], 'v3.02: a name with "mit / with / със" after a known name stays (%s)' % r[:len(K302)])
+    ok(all(x == 'Zutaten: Zucker, Salz' for x in r[len(K302):]), 'v3.02: running text with "mit / with" still goes (%s)' % r[len(K302):])
     ctx.close()
     b.close()
 srv.shutdown()

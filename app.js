@@ -5535,6 +5535,25 @@
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
   // v2.35: the same for a piece with a food additive ("агент за обработка на брашна (натриев метабисулфит)")
   function hasAdditive(seg) { try { return LCDB.checkFood(seg).additives.length > 0; } catch (e) { return false; } }
+  // v3.02 (bug 7 Dec: "Schokolade mit 12 % Kakao" was dropped as running text): "mit / with / със / с" joins the parts of ONE name
+  // ("Chocolate with 12% cocoa", "Irish Pork (98%) cured with natural Sea Salt"). Such a piece is a name when a known name stands
+  // before "mit", the piece has at most 8 words outside brackets, no sentence end inside and no sentence word other than
+  // und / and / и / на.
+  const WITH_WORD = /^(?:mit|with|със|с)$/iu, WITH_OK = /^(?:mit|with|със|с|und|and|и|на)$/iu;
+  function withName(seg) {
+    let top = String(seg);
+    for (let k = 0; k < 3; k++) top = top.replace(/\([^()]*\)|\[[^\[\]]*\]/g, ' ');
+    top = top.replace(/[(\[].*$/s, ' ');                                   // a bracket the reader never closed
+    if (/[.!?;:]\s+\p{L}/u.test(top)) return false;
+    const w = top.split(/\s+/).map(x => x.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(x => /\p{L}/u.test(x));
+    const at = w.findIndex(x => WITH_WORD.test(x));
+    if (at < 1 || w.length > 8 || w.some(x => SENTENCE_WORD.test(x) && !WITH_OK.test(x))) return false;
+    for (let i = 0; i < at; i++) for (let j = Math.min(at, i + 3); j > i; j--) {
+      const h = w.slice(i, j).join(' ');
+      if (h.replace(/[^\p{L}]/gu, '').length >= 4 && nameKnown(h)) return true;
+    }
+    return false;
+  }
   // v2.76 (Spezi Zero: "Polyoxyethylensorbi tantristearat"): a long name cut at the line end without a hyphen. Two
   // neighbour words are joined only when neither is a known name and the joined word is one.
   function joinCut(seg) {
@@ -5784,7 +5803,8 @@
       // v2.25: running text with known names inside ("... Gefahr. SODIUM C14-16 OLEFIN SULFONATE. Enthält MENTHA ARVENSIS LEAF OIL ..."):
       // keep the names, drop the sentences. Not for a "may contain / traces" line: that keeps its words.
       const allergen = hasAllergen(seg) || hasAdditive(seg);
-      if (SENTENCE_WORD.test(seg) && !TRACE_LINE.test(seg) && !allergen) {
+      const prose = SENTENCE_WORD.test(seg) && !withName(seg);             // v3.02: "Schokolade mit 12 % Kakao" is a name
+      if (prose && !TRACE_LINE.test(seg) && !allergen) {
         const nm = LCDB.findNames(seg).filter(n => { const k = n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); if (seenFix.has(k)) return false; seenFix.add(k); return true; });
         if (nm.length) {
           // the words of the EU detergent rule stay as their own pieces ("anionische Tenside", "Duftstoffe"): they are not INCI names
@@ -5800,7 +5820,7 @@
           out.push(...keep, ...nm); continue;
         }
       }
-      if (SENTENCE_WORD.test(seg) && !KEEP_LINE.test(seg) && !allergen) continue;        // a line of running text, not a name (never an allergen / traces line)
+      if (prose && !KEEP_LINE.test(seg) && !allergen) continue;                         // a line of running text, not a name (never an allergen / traces line)
       let parts = null;
       try { parts = LCDB.findInside(seg); } catch (e) { parts = null; }
       if (!parts) { out.push(seg); continue; }
