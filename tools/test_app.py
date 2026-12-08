@@ -214,6 +214,12 @@ def type_code(pg, code):
     if pg.is_hidden('#manualForm'): pg.click('#codeLink')
     pg.fill('#codeInput', code); pg.click('#manualForm button[type=submit]')
 
+def nf_pick(pg):
+    # v3.13: "Is it one you checked before?" is one row on the no-result screen; a tap opens the list
+    pg.wait_for_selector('#nfPanel:not([hidden])', timeout=8000)
+    if pg.is_visible('#nfPickRow'): pg.click('#nfPickRow')
+    pg.wait_for_selector('#pickBox:not([hidden])', timeout=8000)
+
 def own_without_codes(ctx):
     # v2.68: Magne got its barcode in our list; pick-list tests need a product of our list without one (as Magne was)
     o = json.load(open(os.path.join(ROOT, 'data', 'products.json'), encoding='utf-8'))
@@ -474,17 +480,19 @@ with sync_playwright() as p:
     ok(pg.is_hidden('#scanner'), 'start screen is hidden while checking')
     pg.screenshot(path=os.path.join(SHOTS, 'v24-checking.png'))
     for r in hold: r.abort()          # no connection: the offline message, with the start screen below it
-    pg.wait_for_selector('#status:not(.busy):not([hidden])')
-    ok(pg.is_visible('#cardScan') and 'No connection' in pg.inner_text('#status'), 'offline: message on top, start screen below')
+    pg.wait_for_selector('#nfPanel:not([hidden])')
+    # v3.13 (changed on purpose): no connection = its own screen (the start tiles are not under it any more)
+    ok(pg.is_hidden('#cardScan') and pg.inner_text('#nfWord') == 'No connection' and '9001234567899' in pg.inner_text('#nfCode'), 'offline: "No connection" screen with the barcode')
+    pg.click('#nfPanel .panel-back'); pg.wait_for_timeout(300)
     # Barcode not found
     type_code(pg, '3800123456781')
-    pg.wait_for_selector('#pickBox:not([hidden])')
-    st = pg.evaluate("() => document.getElementById('status').getBoundingClientRect().top")
-    ok(st >= 0 and st < 150 and 'not in the product databases yet' in pg.inner_text('#status'), 'not-found message is on screen at the top')
-    ok('Claude' not in pg.inner_text('#status'), 'not-found message does not send you to Claude')
+    pg.wait_for_selector('#nfPanel:not([hidden])')
+    st = pg.evaluate("() => document.getElementById('nfWord').getBoundingClientRect().top")
+    ok(st >= 0 and st < 300 and pg.inner_text('#nfWord') == 'Not found' and '3800123456781' in pg.inner_text('#nfCode'), 'not-found screen: "Not found" + the barcode at the top')
+    ok('Claude' not in pg.inner_text('#nfCard'), 'not-found message does not send you to Claude')
+    nf_pick(pg)
     first = pg.inner_text('#pickBox li:first-child')
     ok('Magne Amino Armour' in first and 'no barcode yet' in first, 'pick list: our product without a barcode comes first')
-    ok(pg.inner_text('#labelTitle') == 'Or read the label', 'label title: "Or read the label"')
     pg.screenshot(path=os.path.join(SHOTS, 'v24-notfound.png'))
     pg.click('#pickBox .more')
     pg.fill('#pickSearch', 'amino'); pg.wait_for_timeout(150)
@@ -691,7 +699,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.12' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.13' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -704,7 +712,7 @@ with sync_playwright() as p:
             db = pg.evaluate("(() => { const r = document.getElementById('detailBack').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()")
             ok(pg.is_visible('#detail') and bg2 not in ('rgba(0, 0, 0, 0)', 'transparent') and db == [44, 44], '%s: v2.61: Back on the ingredient detail is the round tinted 44 px ‹ (%s)' % (tag, db))
             pg.click('#detailBack'); pg.click('.tabbar button[data-go=scan]')
-            type_code(pg, '3800123456781'); pg.wait_for_selector('#pickBox:not([hidden])')
+            type_code(pg, '3800123456781'); nf_pick(pg)
             ok(pg.eval_on_selector_all('#pickBox li button', 'n => n.map(x => x.textContent)')[0] == 'Избери' and no_side_scroll(pg), '%s: "checked before" button says "Избери"' % tag)
             pg.screenshot(path=os.path.join(SHOTS, 'v26-pick-bg.png'))
         else:
@@ -1182,7 +1190,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v131')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v132')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1779,16 +1787,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v131'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v132'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v131' not in keys: break
+        if 'label-check-v132' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v131' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v132' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1891,8 +1899,8 @@ with sync_playwright() as p:
     pg.go_back(); pg.go_back(); pg.wait_for_timeout(300)
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
-    type_code(pg, '4001234567891'); pg.wait_for_selector('#labelPanel:not([hidden])')
-    pg.click('#typeBtn'); pg.wait_for_selector('#typePanel:not([hidden])')
+    type_code(pg, '4001234567891'); pg.wait_for_selector('#nfPanel:not([hidden])')
+    pg.click('#nfType'); pg.wait_for_selector('#typePanel:not([hidden])')   # v3.13: "Type the list" on the not-found screen
     ok('4001234567891' in pg.inner_text('#typeLead'), 'barcode not found: "Напиши съставките" knows the barcode (%s)' % pg.inner_text('#typeLead'))
     pg.fill('#typeInput', 'сол'); pg.press('#typeInput', 'Enter'); pg.fill('#typeInput', 'захар'); pg.press('#typeInput', 'Enter')
     kb_close(pg); pg.click('#typeSave'); pg.wait_for_selector('#result:not([hidden]) #answer')
@@ -2051,11 +2059,12 @@ with sync_playwright() as p:
     # unknown barcode -> "Напиши" is the first, big card
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
-    type_code(pg, '4001234567808'); pg.wait_for_selector('#labelPanel:not([hidden])')
-    # v2.79 (user 3 Dec): changed on purpose: the photo is first and big also for an unknown barcode (v2.37 had "type first")
-    r = pg.evaluate("['#takePhoto', '#typeBtn'].map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [Math.round(b.top), Math.round(b.width)]; })")
-    ok(r[0][0] < r[1][0] and r[0][1] > 1.8 * r[1][1] and not pg.evaluate("document.getElementById('photoStart').classList.contains('typefirst')"),
-       'barcode not found: the big photo card is first, Type is under it (%s)' % r)
+    type_code(pg, '4001234567808'); pg.wait_for_selector('#nfPanel:not([hidden])')
+    # v2.79 (user 3 Dec): the photo is first and big also for an unknown barcode; v3.13 (changed on purpose): on the not-found screen
+    # "Photo the label" is the big main button, "Type the list" a small link
+    r = pg.evaluate("['#nfMain', '#nfType'].map(q => { const b = document.querySelector(q).getBoundingClientRect(); return [Math.round(b.top), Math.round(b.height), document.querySelector(q).className]; })")
+    ok('btn-primary' in r[0][2] and 'linkbtn' in r[1][2] and r[0][1] >= 48 and pg.inner_text('#nfMain') == 'Снимай етикета',
+       'barcode not found: "Снимай етикета" is the big main button, Type is a small link (%s)' % r)
     pg.go_back(); pg.wait_for_timeout(200)
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -2744,6 +2753,7 @@ with sync_playwright() as p:
        'BG 320 px: the four tiles fit, nothing cut, no sideways scroll')
     pg.click('#codeLink'); pg.fill('#codeInput', '4006381333931'); pg.press('#codeInput', 'Enter'); pg.wait_for_selector('#nfSearchRow:not([hidden])', timeout=8000)
     ok(pg.inner_text('#nfSearch') == 'Търси по име', 'not found: "Търси по име" under the barcode message')
+    nf_pick(pg)
     pk = pg.evaluate("""(() => { const li = document.querySelector('#pickBox li'), s = li.querySelector('.nm strong'), b = li.querySelector('button');
         return { h: Math.round(s.getBoundingClientRect().height), below: b.getBoundingClientRect().top > s.getBoundingClientRect().bottom, wrap: getComputedStyle(document.querySelector('#pickBox h3')).textWrap }; })()""")
     ok(pk['h'] < 30 and pk['below'] and 'balance' in (pk['wrap'] or '') and '\u00a0е?' in pg.inner_text('#pickBox h3'),
@@ -3792,18 +3802,18 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB')
     pg.evaluate("([s, h]) => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.setItem('lc.history', JSON.stringify(h)); }", [prod80, hist80])
     reload_ready(pg)
-    type_code(pg, '4001234567808'); pg.wait_for_selector('#labelPanel:not([hidden])'); pg.wait_for_timeout(400)
+    type_code(pg, '4001234567808'); nf_pick(pg); pg.wait_for_timeout(200)
     names = pg.eval_on_selector_all('#pickBox li .nm strong', 'n => n.map(x => x.textContent)')
     ok(not any(x in ' '.join(names) for x in ('Halsfreund', 'ESN', 'Kichererbsen', 'Cookies')),
        'v2.80: "checked before" offers no product that has its own barcode (%s)' % names)
     pg.evaluate("h => { const s = JSON.parse(localStorage.getItem('lc.products')); s['label-r1'].name = 'Brot vom Markt'; localStorage.setItem('lc.products', JSON.stringify(s));"
                 " localStorage.setItem('lc.history', JSON.stringify([{ code: 'label-r1', name: 'Brot vom Markt', brand: '', kind: 'food', verdict: 'ok', time: Date.now() }].concat(h))); }", hist80)
-    reload_ready(pg); type_code(pg, '4001234567808'); pg.wait_for_selector('#pickBox:not([hidden])')
+    reload_ready(pg); type_code(pg, '4001234567808'); nf_pick(pg)
     names = pg.eval_on_selector_all('#pickBox li .nm strong', 'n => n.map(x => x.textContent)')
     ok('Brot vom Markt' in names and not any(x in ' '.join(names) for x in ('Halsfreund', 'ESN', 'Kichererbsen')), 'v2.80: a product without a barcode is still offered (%s)' % names)
-    reload_ready(pg); type_code(pg, '2208076002807'); pg.wait_for_selector('#labelPanel:not([hidden])'); pg.wait_for_timeout(400)
-    ok(pg.is_hidden('#pickBox') and 'shop code' in pg.inner_text('#nfStore') and pg.inner_text('#labelTitle') == 'Read a label',
-       'v2.80: a shop code (22…, price inside) gets a note, no "checked before" box (%s)' % pg.inner_text('#status'))
+    reload_ready(pg); type_code(pg, '2208076002807'); pg.wait_for_selector('#nfPanel:not([hidden])'); pg.wait_for_timeout(400)
+    ok(pg.is_hidden('#pickBox') and pg.is_hidden('#nfPickRow') and 'shop code' in pg.inner_text('#nfStore'),
+       'v2.80: a shop code (22…, price inside) gets a note, no "checked before" box (%s)' % pg.inner_text('#nfCard'))
     ok(pg.evaluate("[LC.storeCode('2208076002807'), LC.storeCode('20123456'), LC.storeCode('9001475095349'), LC.storeCode('4001234567808')]") == [True, True, False, False],
        'v2.80: shop codes = GS1 prefix 2 (EAN-13 and EAN-8)')
     ctx.close()
@@ -4662,8 +4672,9 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('LC.dbReady')
     pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
     type_code(pg, '4001234567892'); pg.wait_for_timeout(1500)
-    ok(pg.is_visible('#capBtn') and pg.inner_text('#capBtn') == '⚡ Quick capture: photos for Claude, no reading', 'v2.91: "not found": the quick capture button is on the label screen')
-    pg.click('#capBtn'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+    # v3.13 (changed on purpose): the not-found screen has the quick capture as a link
+    ok(pg.is_visible('#nfCap') and pg.inner_text('#nfCap') == '⚡ Quick capture for Claude', 'v2.91: "not found": the quick capture is on the not-found screen')
+    pg.click('#nfCap'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
     pg.click('#shutter'); pg.wait_for_timeout(1200); pg.click('#shutter'); pg.wait_for_timeout(1200)
     ok(pg.inner_text('#ocrRead') == 'Save 2 photos for Claude' and not pg.is_visible('.ocrlang') and pg.evaluate("LC.capOn()") and 'Nothing is read now' in pg.inner_text('#partsSum'),
        'v2.91: quick capture: "Save 2 photos for Claude", no language box, nothing is read (%s)' % pg.inner_text('#partsSum'))
@@ -5149,6 +5160,114 @@ with sync_playwright() as p:
     ok(pg.evaluate("getComputedStyle(document.querySelector('.vf-dot')).animationName") == 'none', 'v3.12: reduced motion: the dot does not pulse')
     ctx.close()
     b312.close()
+
+    # ---- v3.13 (UX walk: a barcode with no result; user's mockup line "A · checked-before fold · tips fold · auto retry on") ----
+    print('v3.13: not found / no connection / camera blocked = one screen like "No ingredients"')
+    b313 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    now313 = 1796700000000
+    P313 = {('label-31300000000%d' % i): {'code': 'label-31300000000%d' % i, 'name': nm, 'brand': '', 'kind': 'food', 'source': 'label', 'fetchedAt': now313 - i * 86400000, 'ingredientsText': txt}
+            for i, (nm, txt) in enumerate((('Salted pretzels', 'Wheat flour, water, salt, yeast'), ('Herbal tea', 'Peppermint, chamomile'), ('Oat biscuits', 'Oat flakes, wheat flour, sugar, salt')), 1)}
+    H313 = [{'code': c, 'name': v['name'], 'brand': '', 'kind': 'food', 'verdict': 'ok', 'time': v['fetchedAt']} for c, v in P313.items()]
+    W313 = {'en-GB': ['Not found', 'No connection', 'Camera blocked', 'Photo the label', 'Next product', 'Type the numbers', 'Try again'],
+            'de-AT': ['Nicht gefunden', 'Keine Verbindung', 'Kamera blockiert', 'Etikett fotografieren', 'Nächstes Produkt', 'Zahlen eingeben', 'Nochmal versuchen'],
+            'bg-BG': ['Не е намерен', 'Няма връзка', 'Камерата е блокирана', 'Снимай етикета', 'Следващ продукт', 'Въведи цифрите', 'Опитай пак']}
+    net313 = {'mode': 'none'}
+    def api313(route):
+        u = route.request.url
+        if net313['mode'] == 'off': route.abort(); return
+        if net313['mode'] == 'found' and '3870045000139' in u and 'openfoodfacts' in u:
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'code': '3870045000139', 'product_name': 'Kekse 313', 'ingredients_text': 'Weizenmehl, Zucker, Butter'}})); return
+        route.fulfill(status=200, content_type='application/json', body='{"status":0}')
+    def ctx313(loc, w, h, dark, blocked=False):
+        ctx = b313.new_context(viewport={'width': w, 'height': h}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
+        ctx.add_init_script("localStorage.setItem('lc.products', %s); localStorage.setItem('lc.history', %s); window.__code = '';"
+                            " window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } };"
+                            % (json.dumps(json.dumps(P313)), json.dumps(json.dumps(H313)))
+                            + ("navigator.mediaDevices.getUserMedia = async () => { const e = new Error('no'); e.name = 'NotAllowedError'; throw e; };" if blocked else ''))
+        ctx.route('https://world.openfoodfacts.org/**', api313); ctx.route('https://world.openbeautyfacts.org/**', api313)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        return ctx, pg
+    def scan313(pg, code):
+        pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+        pg.evaluate("c => { window.__code = c; }", code); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=10000); pg.evaluate("window.__code = ''"); pg.wait_for_timeout(300)
+    NFG = """() => ({ word: document.getElementById('nfWord').innerText, code: document.getElementById('nfCode').innerText, sub: document.getElementById('nfSub').innerText,
+        main: document.getElementById('nfMain').innerText, next: document.getElementById('nfNext').innerText, st: history.state, scroll: document.documentElement.scrollHeight - innerHeight,
+        row: !document.getElementById('nfPickRow').hidden, box: !document.getElementById('pickBox').hidden, tips: !document.getElementById('nfTips').hidden && !document.getElementById('nfTips').open,
+        links: [...document.querySelectorAll('#nfSearchRow button')].filter(b => !b.hidden && b.offsetParent).map(b => b.id), start: !!document.getElementById('cardScan').offsetParent,
+        auto: !document.getElementById('nfAuto').hidden, tryb: !document.getElementById('nfTry').hidden, prod: !document.getElementById('nfProd').hidden, status: !document.getElementById('status').hidden })"""
+    for loc, w, h, dark in (('en-GB', 390, 844, True), ('en-GB', 390, 844, False), ('de-AT', 360, 740, True), ('bg-BG', 360, 740, False)):
+        tag = '%s %dx%d %s' % (loc[:2], w, h, 'dark' if dark else 'light'); W = W313[loc]
+        # not found
+        net313['mode'] = 'none'; ctx, pg = ctx313(loc, w, h, dark); scan313(pg, '3870045000122'); g = pg.evaluate(NFG)
+        ok(g['word'] == W[0] and '3870045000122' in g['code'] and g['main'] == W[3] and g['next'] == W[4] and g['st'].get('view') == 'nf' and not g['start'] and not g['status'],
+           '%s: not found: "%s" + the barcode in the top bar, "%s" / "%s", own history step' % (tag, g['word'], g['main'], g['next']))
+        ok(g['row'] and not g['box'] and g['tips'] and g['links'] == ['nfGallery', 'nfType', 'nfSearch', 'nfCap'] and (g['scroll'] <= 1 or h < 800) and no_side_scroll(pg),
+           '%s: earlier products as one row, tips folded, links Gallery · Type the list · Search by name · Quick capture, no scroll on 390 x 844 (%d)' % (tag, g['scroll']))
+        if loc == 'en-GB' and dark:
+            ok('3 of your products have no barcode yet' in pg.inner_text('#nfPickRow'), 'v3.13: the row says how many products have no barcode (%s)' % pg.inner_text('#nfPickRow'))
+            pg.screenshot(path=os.path.join(SHOTS, 'v313-notfound.png'))
+            pg.click('#nfPickRow'); pg.wait_for_timeout(200)
+            ok(pg.is_visible('#pickBox') and pg.is_hidden('#nfPickRow') and pg.locator('#pickBox li').count() == 3, 'v3.13: a tap on the row opens the list (3 products)')
+            pg.click('#nfTips summary'); pg.wait_for_timeout(150)
+            ok(pg.eval_on_selector('#nfTips', 'd => d.open') and pg.locator('#nfTips .ptip').count() == 3, 'v3.13: the tips open')
+            pg.click('#nfSearch'); pg.wait_for_selector('#searchPanel:not([hidden])'); pg.go_back(); pg.wait_for_timeout(400)
+            ok(pg.is_visible('#nfPanel') and pg.inner_text('#nfWord') == 'Not found' and pg.is_visible('#pickBox'), 'v3.13: Back from Search = the not-found screen again')
+            pg.click('#nfType'); pg.wait_for_selector('#typePanel:not([hidden])'); pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#labelPanel') and pg.inner_text('#labelTitle') == 'Read a label', 'v3.13: "Type the list" opens Type; Back = "Read a label" for this barcode (as before)')
+            pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan'), 'v3.13: one more Back = the start tiles')
+            scan313(pg, '3870045000122'); pg.click('#nfMain'); pg.wait_for_timeout(1200)
+            ok(pg.evaluate('history.state.view') == 'cam' and pg.is_visible('#photoCam'), 'v3.13: "Photo the label" opens the label camera at once')
+            pg.go_back(); pg.wait_for_timeout(300); pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan'), 'v3.13: Back, Back from the label camera = the start tiles (the not-found step was replaced)')
+            scan313(pg, '3870045000122'); pg.click('#nfPanel .panel-back'); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan') and pg.is_hidden('#nfPanel'), 'v3.13: ‹ on the not-found screen = the start tiles')
+            scan313(pg, '3870045000122'); pg.click('#nfNext'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+            ok(pg.evaluate('history.state.view') == 'scan' and pg.is_hidden('#nfPanel'), 'v3.13: "Next product" = the barcode camera')
+            pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan'), 'v3.13: Back from that camera = the start tiles')
+            pg.click('#langSwitch button[data-lang=bg]'); pg.wait_for_timeout(200)
+            scan313(pg, '3870045000122')
+            ok(pg.inner_text('#nfWord') == 'Не е намерен' and pg.inner_text('#nfMain') == 'Снимай етикета', 'v3.13: in Bulgarian after the switch')
+            pg.click('#langSwitch button[data-lang=en]'); pg.wait_for_timeout(200)
+            ok(pg.inner_text('#nfWord') == 'Not found' and '3 of your products' in pg.inner_text('#nfPickRow'), 'v3.13: the screen follows the language switch')
+        ctx.close()
+        # no connection, then online again
+        net313['mode'] = 'off'; ctx, pg = ctx313(loc, w, h, dark); scan313(pg, '3870045000139'); g = pg.evaluate(NFG)
+        ok(g['word'] == W[1] and '3870045000139' in g['code'] and g['auto'] and g['tryb'] and g['row'] and g['links'] == ['nfCap'] and g['main'] == W[3] and not g['start'] and no_side_scroll(pg),
+           '%s: no connection: "%s" + the barcode, "Tries again by itself", Try again, the earlier products, "%s"' % (tag, g['word'], g['main']))
+        if loc == 'en-GB' and dark:
+            pg.screenshot(path=os.path.join(SHOTS, 'v313-offline.png'))
+            pg.click('#nfTry'); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=8000); pg.wait_for_timeout(300)
+            ok(pg.inner_text('#nfWord') == 'No connection' and pg.evaluate('history.state.view') == 'nf', 'v3.13: "Try again" with no connection: the same screen, still one step')
+            net313['mode'] = 'found'
+            pg.evaluate("window.dispatchEvent(new Event('online'))")
+            pg.wait_for_selector('#result:not([hidden])', timeout=10000); pg.wait_for_timeout(300)
+            ok('Kekse 313' in pg.inner_text('#prodName'), 'v3.13: online again: it looks again by itself and opens the product')
+            pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan'), 'v3.13: Back from that result = the start tiles (the result took the no-connection step)')
+        ctx.close()
+        # camera blocked
+        net313['mode'] = 'none'; ctx, pg = ctx313(loc, w, h, dark, blocked=True)
+        pg.click('#cardScan'); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=8000); pg.wait_for_timeout(4200); g = pg.evaluate(NFG)
+        ok(g['word'] == W[2] and not g['prod'] and g['main'] == W[5] and g['next'] == W[6] and g['links'] == ['nfSearch'] and not g['row'] and pg.is_hidden('#toast') and pg.is_visible('#nfPanel'),
+           '%s: camera blocked: "%s", stays after 4 s (no note), "%s" / "%s", Search by name' % (tag, g['word'], g['main'], g['next']))
+        if loc == 'en-GB' and dark:
+            pg.screenshot(path=os.path.join(SHOTS, 'v313-blocked.png'))
+            pg.click('#nfNext'); pg.wait_for_timeout(800)
+            ok(pg.is_visible('#nfPanel') and pg.inner_text('#nfWord') == 'Camera blocked', 'v3.13: "Try again" with the camera still blocked: the same screen')
+            pg.click('#nfMain'); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#manualForm') and pg.evaluate('history.state.view') == 'code', 'v3.13: "Type the numbers" opens the number box')
+            pg.go_back(); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#cardScan') and pg.is_hidden('#manualForm'), 'v3.13: Back = the start tiles')
+        ctx.close()
+    ctx = b313.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', reduced_motion='reduce')
+    ctx.route('https://world.openfoodfacts.org/**', lambda r: r.abort()); ctx.route('https://world.openbeautyfacts.org/**', lambda r: r.abort())
+    pg = ctx.new_page(); pg.goto(base); pg.evaluate('LC.dbReady'); type_code(pg, '3870045000146'); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=8000)
+    ok(pg.evaluate("getComputedStyle(document.querySelector('#nfAuto i')).animationName") == 'none' and pg.is_hidden('#nfPickRow'),
+       'v3.13: reduced motion: the dot does not pulse; no earlier products = no row')
+    ctx.close()
+    b313.close()
 
     # ---- v3.01 (reader plan 3a/3b leftovers: the rest of the joined-name rules) ----
     print('v3.01: footnotes after a name, "." between names, a percent starts a name, a second class word')

@@ -1321,6 +1321,8 @@
     $('searchPanel').hidden = true;
     $('typePanel').hidden = true;
     $('checkPanel').hidden = true;
+    $('nfPanel').hidden = true;                                          // v3.13
+    clearInterval(nfRetryT);
     $('status').hidden = true;
   }
 
@@ -1344,7 +1346,7 @@
 
   function closePanel() {
     const v = history.state && history.state.view;
-    if (v === 'label' || v === 'search' || v === 'type' || v === 'check') { try { history.back(); return; } catch (e) { /* fall through */ } }
+    if (v === 'label' || v === 'search' || v === 'type' || v === 'check' || v === 'nf') { try { history.back(); return; } catch (e) { /* fall through */ } }
     // v2.76: photos read from the in-app camera: the step under the camera is the label screen, so 2 steps back = the start screen
     if (v === 'cam' && history.length > 2) { try { closeCam(true); history.go(-2); return; } catch (e) { /* fall through */ } }
     showScanner();
@@ -1381,7 +1383,7 @@
       const cur = history.state || {};
       // v2.49 (user 28 Nov): a result after "Read a label" / "Type the list" takes that step's place, so one Back = the start screen
       // v2.60: the camera screen and the number box too
-      if (st.view === 'result' && !st.detail && ((cur.view === 'result' && !cur.detail) || ['label', 'type', 'scan', 'code'].includes(cur.view))) history.replaceState(st, '');
+      if (st.view === 'result' && !st.detail && ((cur.view === 'result' && !cur.detail) || ['label', 'type', 'scan', 'code', 'nf'].includes(cur.view))) history.replaceState(st, '');   // v3.13: + 'nf'
       else history.pushState(st, '', hash || undefined);
     } catch (e) { /* ignore */ }
   }
@@ -2397,20 +2399,110 @@
     }
   }
 
-  function showNotFound(code) {
+  function showNotFound(code) { showNf('nf', code); }
+
+  // ---------- v3.13: a barcode with no result (UX walk; user's mockup line "A · checked-before fold · tips fold · auto retry on") ----------
+  // Not found / no connection / camera blocked share one screen that looks like the "No ingredients" result: the barcode in the top
+  // bar, an icon + one word + one line, the next step as the big button at the bottom. Its own history step ({ view: 'nf' }), so Back
+  // = the screen before (mostly the start screen); a photo, Gallery or Type takes its place (as "Read a label" did before).
+  const NF_RETRY_MS = 15000;
+  let nfNow = null, nfPickOpen = false, nfRetryT = 0, nfRetrying = false;
+  function showNf(kind, code, replace, fromHistory) {
     hideAll();
-    showStatus(t('status.notFound', { code }));
-    // v2.72: no product data, but an EU Safety Gate alert has this barcode: say it here
-    const rc = recallOf(code);
-    if (rc) $('status').append(el('p', { class: 'status-text nfrecall', id: 'nfRecall' },
-      t(rc.fake ? 'recall.nfFake' : 'recall.nf', { date: fmtDate(Date.parse(rc.date)), what: rc.subst || rc.risks.map(k => t('recall.rt.' + k)).join(', ') }), ' ',
-      link(SAFETY_GATE(rc.id), t('recall.open'))));
-    // v2.80: shop codes (bakery, cheese or meat counter) hold the price or weight, so the code can change
-    if (storeCode(code)) $('status').append(el('p', { class: 'status-text nfstore', id: 'nfStore', text: t('nf.store') }));
-    openLabel({ code }, true);
-    renderPick(code);
-    $('nfSearchRow').hidden = false;   // v2.53
+    stopCamera();
+    $('scanner').hidden = true;
+    if (!nfNow || nfNow.kind !== kind || nfNow.code !== code) nfPickOpen = false;
+    nfNow = { kind, code: code || '' };
+    if (!fromHistory) {
+      const st = { tab: 'scan', view: 'nf', nf: kind, code: nfNow.code };
+      try { if (replace || (history.state && history.state.view === 'nf')) history.replaceState(st, ''); else history.pushState(st, ''); } catch (e) { /* ignore */ }
+    }
+    $('nfPanel').hidden = false;
+    renderNf();
     window.scrollTo({ top: 0 });
+    clearInterval(nfRetryT);
+    if (kind === 'off') nfRetryT = setInterval(nfRetry, NF_RETRY_MS);
+  }
+  function renderNf() {
+    const n = nfNow; if (!n) return;
+    const k = n.kind, code = n.code, blk = k === 'blk';
+    $('nfProd').hidden = blk; $('nfTitle').hidden = !blk;
+    $('nfTitle').textContent = t('scan.title');
+    $('nfCode').textContent = t('status.barcode', { code });
+    $('nfSub').textContent = blk ? '' : t('nf.sub.' + k);
+    $('nfIcNf').toggleAttribute('hidden', k !== 'nf'); $('nfIcOff').toggleAttribute('hidden', k !== 'off'); $('nfIcBlk').toggleAttribute('hidden', !blk);
+    $('nfWord').textContent = t('nf.w.' + k);
+    $('nfLine').textContent = t('nf.l.' + k);
+    const more = [];
+    if (k === 'nf') {
+      // v2.72: no product data, but an EU Safety Gate alert has this barcode: say it here
+      const rc = recallOf(code);
+      if (rc) more.push(el('p', { class: 'status-text nfrecall', id: 'nfRecall' },
+        t(rc.fake ? 'recall.nfFake' : 'recall.nf', { date: fmtDate(Date.parse(rc.date)), what: rc.subst || rc.risks.map(x => t('recall.rt.' + x)).join(', ') }), ' ',
+        link(SAFETY_GATE(rc.id), t('recall.open'))));
+      // v2.80: shop codes (bakery, cheese or meat counter) hold the price or weight, so the code can change
+      if (storeCode(code)) more.push(el('p', { class: 'status-text nfstore', id: 'nfStore', text: t('nf.store') }));
+    }
+    $('nfMore').replaceChildren(...more);
+    $('nfAuto').hidden = k !== 'off';
+    $('nfTry').hidden = k !== 'off';
+    nfPick();
+    $('nfSearchRow').hidden = false;
+    $('nfGallery').hidden = k !== 'nf'; $('nfType').hidden = k !== 'nf';
+    $('nfSearch').hidden = k === 'off';
+    $('nfCap').hidden = blk;                                             // v2.91 quick capture stays one tap away
+    $('nfTips').hidden = k !== 'nf';
+    $('nfMain').textContent = t(blk ? 'cam.typeBtn' : 'btn.photoLabel');
+    $('nfNext').textContent = t(blk ? 'btn.tryAgain' : 'btn.nextProduct');
+  }
+  // "Is it one you checked before?" as one row; a tap opens the list (the v2.43 / v2.80 pick box)
+  function nfPick() {
+    const box = $('pickBox'), n = nfNow;
+    if (!n || n.kind === 'blk' || !n.code) { box.hidden = true; $('nfPickRow').hidden = true; return; }
+    renderPick(n.code);
+    const has = !box.hidden, cnt = pickPool().filter(x => !isBarcode(x.p.code)).length;
+    $('nfPickN').textContent = t(cnt === 1 ? 'nf.pickN1' : 'nf.pickN', { n: cnt });
+    $('nfPickRow').hidden = !has || nfPickOpen;
+    $('nfPickRow').setAttribute('aria-expanded', String(has && nfPickOpen));
+    if (has && !nfPickOpen) box.hidden = true;
+  }
+  function nfOpenPick() {
+    nfPickOpen = true;
+    nfPick();
+    const b = $('pickBox').querySelector('button');
+    if (b) b.focus();
+  }
+  // Photo, Gallery and Type take the place of this screen (Back from them = the screen before, as with "Read a label" before)
+  function nfToLabel() {
+    const code = nfNow && nfNow.code;
+    try { history.replaceState({ tab: 'scan', view: 'label' }, ''); } catch (e) { /* ignore */ }
+    openLabel(code ? { code } : null);
+  }
+  function nfMain() {
+    if (!nfNow) return;
+    if (nfNow.kind === 'blk') {
+      try { history.replaceState({ tab: 'scan', view: 'code' }, ''); } catch (e) { /* ignore */ }
+      showScanner(); showCodeForm(true, true);
+      return;
+    }
+    nfToLabel();
+    openCam();
+  }
+  function nfNext() {
+    if (!nfNow) return;
+    if (nfNow.kind === 'blk') { showScanner(); openScan(true); return; }
+    scanNext();
+  }
+  // No connection: look again by itself when the phone is online (the 'online' event, and every 15 s while this screen shows).
+  // A quiet probe first, so the screen does not jump to "Checking …" while there is still no connection.
+  async function nfRetry() {
+    const n = nfNow;
+    if (!n || n.kind !== 'off' || $('nfPanel').hidden || currentTab !== 'scan' || document.hidden || nfRetrying || navigator.onLine === false) return;
+    nfRetrying = true;
+    try { await fetchJson(OFF + '/api/v2/product/' + n.code + '.json?fields=code', 6000); }
+    catch (e) { return; }
+    finally { nfRetrying = false; }
+    if (nfNow === n && !$('nfPanel').hidden) lookup(n.code);
   }
 
   // Products the user may mean: ours without a barcode first, then Recent, then everything saved.
@@ -2492,17 +2584,10 @@
   }
 
   function setLabelTitle() {
-    $('labelTitle').textContent = t($('pickBox').hidden ? 'label.title' : 'label.titleOr');
+    $('labelTitle').textContent = t('label.title');                     // v3.13: "Or read the label" went with the pick box
   }
 
-  function showOffline(code) {
-    hideAll();
-    $('scanner').hidden = false;
-    showStatus(t('status.offline'), [
-      el('button', { class: 'btn btn-primary', type: 'button', text: t('btn.tryAgain'), onclick: () => lookup(code) }),
-      el('button', { class: 'btn btn-ghost', type: 'button', text: t('btn.readLabel'), onclick: () => openLabel({ code }, true) })
-    ]);
-  }
+  function showOffline(code) { showNf('off', code); }   // v3.13
 
   // From a result: go back to the scanner (the state below a result is always the scanner).
   function resultBack() {
@@ -7648,6 +7733,8 @@
     fitCam();                                                            // v3.12
     // only when the camera could not start (not when a code was already found: that lookup takes the step back itself)
     return startCamera().then(r => {
+      if (r === 'blocked' && history.state && history.state.view === 'scan') { showNf('blk', '', true); return; }   // v3.13: Back = the screen before
+      if (r === 'blocked') { toast(t('toast.camBlocked')); return; }
       if (r === 'fail' && history.state && history.state.view === 'scan') { try { history.back(); } catch (e) { /* ignore */ } }
     });
   }
@@ -7683,7 +7770,8 @@
     } catch (e) {
       if (camCancelled(gen)) return 'cancel';
       stopCamera();
-      toast(e && e.name === 'NotAllowedError' ? t('toast.camBlocked') : t('toast.camFail'));
+      if (e && e.name === 'NotAllowedError') return 'blocked';         // v3.13: its own screen (openScan), not a 4 s note
+      toast(t('toast.camFail'));
       return 'fail';
     }
     if (camCancelled(gen)) { got.getTracks().forEach(tr2 => tr2.stop()); return 'cancel'; }   // stopped or left while the camera opened
@@ -8140,7 +8228,7 @@
     if (state.current) renderResult(state.current.p);
     if (!$('searchPanel').hidden) renderSearch();
     if (!$('labelPanel').hidden) $('labelLead').textContent = labelFor && isBarcode(labelFor.code) ? t('label.leadFor', { code: labelFor.code }) : '';
-    if (!$('labelPanel').hidden && !$('pickBox').hidden) renderPick();
+    if (!$('nfPanel').hidden) renderNf();                               // v3.13
     if (!$('typePanel').hidden) renderType();
     const vfs = $('viewfinder').dataset.st;                              // v3.12: the camera line in the new language
     if (vfs) camPill(vfs, ($('vfCode').textContent || '').replace(/^✓ /, ''));
@@ -8623,6 +8711,8 @@
     } else if (st.view === 'check') {
       showPanel('checkPanel');
       renderCheck();
+    } else if (st.view === 'nf') {                   // v3.13: Back from Search to the no-result screen
+      showNf(st.nf || 'nf', st.code || '', false, true);
     } else if (st.view === 'label' || st.view === 'cam') {
       // v2.76: phone Back while photos from the in-app camera are read: one more step, to the start screen (like ‹); the read is dropped
       if (st.view === 'label' && (ocrBusy || partsBusy)) { try { history.back(); return; } catch (e) { /* stay */ } }
@@ -8682,6 +8772,19 @@
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
     ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53
     $('nfSearch').addEventListener('click', () => openSearch());
+    // v3.13: the no-result screen
+    $('nfPickRow').addEventListener('click', nfOpenPick);
+    $('nfMain').addEventListener('click', nfMain);
+    $('nfNext').addEventListener('click', nfNext);
+    $('nfTry').addEventListener('click', () => { if (nfNow) lookup(nfNow.code); });
+    $('nfGallery').addEventListener('click', () => { nfToLabel(); $('photoPick').click(); });
+    $('nfType').addEventListener('click', () => { nfToLabel(); openType(labelFor); });
+    $('nfCap').addEventListener('click', () => {
+      const code = nfNow && nfNow.code;
+      try { history.replaceState({ tab: 'scan', view: 'label' }, ''); } catch (e) { /* ignore */ }
+      quickCapture(code ? { code } : null);
+    });
+    window.addEventListener('online', () => nfRetry());
     $('againPhoto').addEventListener('click', () => { prevPart = null; openCam(); });
     $('secondPhoto').addEventListener('click', () => secondPhoto(null));
     $('addSecond').addEventListener('click', () => { if (labelFor) secondPhoto(labelFor); });   // v2.64

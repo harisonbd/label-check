@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.12</span></h1>
+    <h1>Label Check <span class="ver">v3.13</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -118,8 +118,6 @@
       <!-- Read a label -->
       <section id="labelPanel" class="panel" hidden>
         <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="labelTitle">Read a label</h2></div>
-        <section class="pick" id="pickBox" hidden></section>
-        <p class="codelink nfsearch" id="nfSearchRow" hidden><button class="linkbtn" id="nfSearch" type="button" data-t="search.byName">Search by name</button></p>
         <p class="lead" id="labelLead"></p>
         <div id="photoStart">
           <div class="photocards three">
@@ -234,6 +232,23 @@
 
       <!-- v2.35: Type the ingredients (suggestions from the names the app knows, checked at once, offline) -->
       <!-- v2.40: "To check": photo reads -> one file to Claude -> import the answer -->
+        <!-- v3.13 (UX walk, user's mockup line "A · checked-before fold · tips fold · auto retry on"): a barcode with no result
+             (not found / no connection / camera blocked) looks like the "No ingredients" result: one look for all three -->
+        <section id="nfPanel" class="panel nfp" hidden>
+          <div class="appbar g2bar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="g2prod" id="nfProd"><span class="g2th none" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6v12M8 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg></span><span class="t"><b id="nfCode"></b><small id="nfSub"></small></span></div><h2 id="nfTitle" hidden></h2></div>
+          <section class="qa v-unknown" id="nfCard" aria-live="polite">
+            <div class="qw"><span class="qi"><svg id="nfIcNf" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.9-1.1 1.6v.4M12 17.5h.01"/></svg><svg id="nfIcOff" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-3.2-2.1M2 9.5a15 15 0 0 1 4.6-2.9M22 9.5A15 15 0 0 0 11 5.6M12 20h.01"/></svg><svg id="nfIcBlk" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 3l18 18M7 7H5.5A1.5 1.5 0 0 0 4 8.5v9A1.5 1.5 0 0 0 5.5 19h13M10 5h5l1.5 2h2A1.5 1.5 0 0 1 20 8.5V16M14.1 14.1A3 3 0 0 1 9.9 9.9"/></svg></span><b class="long" id="nfWord"></b></div>
+            <p class="qy one" id="nfLine"></p>
+            <div id="nfMore"></div>
+            <p class="nfauto" id="nfAuto" hidden><i aria-hidden="true"></i><span data-t="nf.auto">Tries again by itself when the phone is online.</span></p>
+            <button class="btn btn-ghost nftry" id="nfTry" type="button" data-t="btn.tryAgain" hidden>Try again</button>
+          </section>
+          <button class="srow tocheck" id="nfPickRow" type="button" aria-controls="pickBox" aria-expanded="false" hidden><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span><span class="lct"><strong data-t="pick.title">Is it one you checked before?</strong><small id="nfPickN"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <section class="pick" id="pickBox" hidden></section>
+          <p class="codelink nfsearch" id="nfSearchRow" hidden><button class="linkbtn" id="nfGallery" type="button" data-t="lbl.gallery">Gallery</button><button class="linkbtn" id="nfType" type="button" data-t="nf.typeList">Type the list</button><button class="linkbtn" id="nfSearch" type="button" data-t="search.byName">Search by name</button><button class="linkbtn" id="nfCap" type="button" data-t="qc.forClaude">⚡ Quick capture for Claude</button></p>
+          <details class="textfold nftips" id="nfTips" hidden><summary data-t="tips.title">For a good photo</summary><div class="phototips"><div class="ptip"><span class="ptn">1</span><div><b data-t="tips.1"></b><span data-t="tips.1s"></span></div></div><div class="ptip"><span class="ptn">2</span><div><b data-t="tips.2"></b><span data-t="tips.2s"></span></div></div><div class="ptip"><span class="ptn">3</span><div><b data-t="tips.3"></b><span data-t="tips.3s"></span></div></div></div></details>
+          <div class="qbar grey"><button class="btn btn-primary" id="nfMain" type="button"></button><button class="btn btn-ghost" id="nfNext" type="button"></button></div>
+        </section>
       <section id="checkPanel" class="panel" hidden>
         <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">Claude check</span> <span class="count" id="chkCount"></span></h2></div>
         <!-- v2.88 (user 5 Dec: "I don't know what was sent, if I'm waiting for something … or what is happening"; mockup
