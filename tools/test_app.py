@@ -689,7 +689,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.08' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.09' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1180,7 +1180,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v127')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v128')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1777,16 +1777,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v127'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v128'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v127' not in keys: break
+        if 'label-check-v128' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v127' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v128' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4693,12 +4693,12 @@ with sync_playwright() as p:
     bx = pg.evaluate("(async () => { const r = await LC.getPhotoRec(LC.state.current.p.code); return r && r.boxes && r.boxes[0] && r.boxes[0].find(w => w[0].startsWith('Zutaten')); })()")
     ok(bx and abs(bx[1] - 70 / 1200) < 0.02 and abs(bx[2] - 740 / 1600) < 0.02, 'v2.92: the word boxes are saved with the photo, on the whole photo ("Zutaten" at %s)' % (bx and bx[1:3]))
     read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden])', timeout=8000)
-    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#rdPhoto .phf.ok').count() >= 4, 'v2.92: every name has a frame on the photo; the 3 to check are orange')
-    ok(pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ') .startswith('Sprache') and 'aus „Zutaten“' in pg.inner_text('#rdPhoto .phstrip') and pg.input_value('#phLangSel') == 'deu' and pg.locator('#rdPhoto .phh').count() == 1,
-       'v2.92: strip "Sprache [Deutsch] aus „Zutaten“"; a blue line under "Zutaten" on the photo (%s)' % pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ')[:60])
-    ok(pg.evaluate("(() => { const a = document.querySelector('#rdPhoto .phwrap').getBoundingClientRect(), f = [...document.querySelectorAll('#rdPhoto .phf')].map(x => x.getBoundingClientRect()); return f.every(r => r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1); })()") and no_side_scroll(pg)
-       and pg.evaluate("document.querySelector('#rdPhoto .phbox').getBoundingClientRect().height") <= 241,
-       'v2.92: the frames sit inside the photo; the photo is at most 240 px high; no side scroll')
+    ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#rdPhoto .phm').count() >= 4 and pg.locator('#rdPhoto .phf.ok').count() == 0, 'v2.92/v3.09: every name is marked on the photo (v3.09: marker tint on the OK names); the 3 to check are striped frames')
+    ok(pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ') .startswith('Sprache') and 'aus „Zutaten“' in pg.inner_text('#rdPhoto .phstrip') and pg.input_value('#phLangSel') == 'deu' and pg.locator('#rdPhoto .phh').count() == 0,
+       'v2.92: strip "Sprache [Deutsch] aus „Zutaten“" (v3.09: no blue line under the word on the photo, the photo shows only the list) (%s)' % pg.inner_text('#rdPhoto .phstrip').replace('\n', ' ')[:60])
+    ok(pg.evaluate("(() => { const a = document.querySelector('#rdPhoto .phwrap').getBoundingClientRect(), f = [...document.querySelectorAll('#rdPhoto .phf, #rdPhoto .phm')].map(x => x.getBoundingClientRect()); return f.every(r => r.left >= a.left - 1 && r.right <= a.right + 1 && r.top >= a.top - 1 && r.bottom <= a.bottom + 1); })()") and no_side_scroll(pg)
+       and pg.evaluate("document.querySelector('#rdPhoto .phbox').getBoundingClientRect().height") <= 271,
+       'v2.92: the frames sit inside the photo; the photo is at most 270 px high (v3.09); no side scroll')
     chips = pg.evaluate("[...document.querySelectorAll('#readChips .chip')].map(c => c.textContent + (c.classList.contains('q') ? '?' : ''))")
     ok(chips == ['Weizenmehl', 'Zuckcr?', 'Palmfetl?', 'Kakaomase?', 'Haselnüsse', 'Salz', 'Emulgator: Sojalecithin'] and pg.inner_text('#rdAdd') == '+ Namen hinzufügen'
        and ' '.join(pg.inner_text('#readCard .rd-res').split()) == 'Zutaten (7) · 3 zu prüfen (gestreift), einen antippen'
@@ -4721,8 +4721,8 @@ with sync_playwright() as p:
     pg.click('#rdOpt0'); pg.wait_for_timeout(700); fx_back(pg); pg.wait_for_selector('#rdPhoto:not([hidden])', timeout=8000)
     ok(pg.locator('#rdPhoto .phf.q').count() == 2 and pg.locator('#readChips .chip.chg').count() == 1 and pg.inner_text('#readChips .chip.chg') == 'Zucker' and pg.locator('#rdX').count() == 0,
        'v2.93: the fixed name is no longer orange on the photo and in the list, with ✎ (changed by you)')
-    col = pg.evaluate("""() => { const c = s => getComputedStyle(document.querySelector(s)); return [c('#readChips .chip.chg').backgroundColor, c('#readChips .chip.q').borderTopColor, c('#rdPhoto .phf.ok').borderTopColor]; }""")
-    ok(col[0] == 'rgba(0, 0, 0, 0)' and col[1] == 'rgb(15, 27, 45)' and 'rgba(255, 255, 255' in col[2],
+    col = pg.evaluate("""() => { const c = s => getComputedStyle(document.querySelector(s)); return [c('#readChips .chip.chg').backgroundColor, c('#readChips .chip.q').borderTopColor, c('#rdPhoto .phm').backgroundColor]; }""")
+    ok(col[0] == 'rgba(0, 0, 0, 0)' and col[1] == 'rgb(15, 27, 45)' and '255, 216, 77' in col[2],
        'v3.06/v3.07 (user: "I don\'t see the yellow from the green"): only the names to check are marked (v3.07: navy stripes in light, no #F2B544); the names that are OK are plain, on the photo too (%s)' % col)
     pg.click('#readChips .chip.chg'); pg.wait_for_timeout(400)
     ok('„Zuckcr“' in pg.inner_text('#rdX').replace('“', '„').replace('”', '“') or ('Zuckcr' in pg.inner_text('#rdX') and 'jetzt: Zucker' in pg.inner_text('#rdX')), 'v2.93: a tap on a changed name shows "was → now" (%s)' % pg.inner_text('#rdX').replace('\n', ' | '))
@@ -4730,7 +4730,9 @@ with sync_playwright() as p:
     ok(pg.locator('#rdPhoto .phf.q').count() == 3 and pg.locator('#readChips .chip.chg').count() == 0 and 'Zuckcr' in pg.evaluate("LC.state.current.p.ingredientsText"),
        'v2.93: "↶ Rückgängig" puts the name back as read (orange again)')
     pg.select_option('#phLangSel', 'eng'); pg.wait_for_timeout(1000)
-    pg.wait_for_function("LC.state.current && LC.state.current.p.read && LC.state.current.p.read.lang === 'eng'", timeout=90000)
+    for _ in range(180):   # v3.09: polled from Python (a string wait_for_function hit the page's CSP "no eval" once while the page changed)
+        if pg.evaluate("!!(LC.state.current && LC.state.current.p.read && LC.state.current.p.read.lang === 'eng')"): break
+        pg.wait_for_timeout(500)
     ok(pg.evaluate("LC.state.current.p.code") == c92 and pg.evaluate("localStorage.getItem('lc.ocrPick')") in (None, '"auto"'),
        'v2.92: "Ändern" reads the saved photo again in that language, same product; the menu choice stays "auto"')
     ctx.close()
@@ -4869,9 +4871,9 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'de-AT')
     ctx.route('https://images.openfoodfacts.org/**', img94)
     type_code(pg, '9009999000017')
-    read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden]) .phf', timeout=10000)
-    ok(pg.locator('#rdPhoto .phf').count() == 3 and 'Open-Food-Facts' in pg.inner_text('#phOff') and 'Italienisch' in pg.inner_text('#phCross'),
-       'v2.94: the Open Food Facts photo shows with a frame on each of the 3 names, the CC BY-SA credit and "Geprüft mit der Liste auf Italienisch" (%s / %s)' % (pg.locator('#rdPhoto .phf').count(), pg.inner_text('#rdPhoto').replace('\n', ' | ')[:160]))
+    read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden]) .phm', timeout=10000)
+    ok(pg.locator('#rdPhoto .phm').count() == 3 and 'Open-Food-Facts' in pg.inner_text('#phOff') and 'Italienisch' in pg.inner_text('#phCross'),
+       'v2.94: the Open Food Facts photo shows with a frame on each of the 3 names, the CC BY-SA credit and "Geprüft mit der Liste auf Italienisch" (%s / %s)' % (pg.locator('#rdPhoto .phm').count(), pg.inner_text('#rdPhoto').replace('\n', ' | ')[:160]))
     ok(pg.get_attribute('#rdPhoto img', 'src').endswith('/2.jpg'), 'v2.94: the photo comes from images.openfoodfacts.org (not stored on the phone)')
     ctx.close()
     del ALT_PRODUCTS['9009999000017']
@@ -5337,10 +5339,10 @@ with sync_playwright() as p:
     st = pg.evaluate("getComputedStyle(document.querySelector('#fxsStrips .fxs-img .rq-f')).borderImageSource")
     ok('repeating-linear-gradient' in st and '15, 27, 45' in st, 'v3.07: the frame around the name on the photo strip: navy stripes (%s)' % st[:80])
     pg.click('#fxsAll'); pg.wait_for_selector('#readCard .phf.q', timeout=8000); pg.wait_for_timeout(300)
-    st = pg.evaluate("""() => { const c = document.querySelector('#readChips .chip.q'), f = document.querySelector('#readCard .phf.q'), o = document.querySelector('#readCard .phf:not(.q)');
+    st = pg.evaluate("""() => { const c = document.querySelector('#readChips .chip.q'), f = document.querySelector('#readCard .phf.q'), o = document.querySelector('#readCard .phm');
       return [getComputedStyle(c).backgroundImage.includes('repeating-linear-gradient'), getComputedStyle(c).borderTopColor, getComputedStyle(f).borderImageSource.includes('repeating-linear-gradient'),
-              parseFloat(getComputedStyle(f).borderTopWidth) > parseFloat(getComputedStyle(o).borderTopWidth), document.body.innerHTML.includes('F2B544')]; }""")
-    ok(st == [True, 'rgb(15, 27, 45)', True, True, False], 'v3.07: "What the app read": names to check = striped chips, the photo frames of names to fix striped and thicker than the OK frames (%s)' % st)
+              parseFloat(getComputedStyle(f).borderTopWidth) >= 3 && getComputedStyle(o).backgroundColor.includes('255, 216, 77') && parseFloat(getComputedStyle(o).borderTopWidth) === 0, document.body.innerHTML.includes('F2B544')]; }""")
+    ok(st == [True, 'rgb(15, 27, 45)', True, True, False], 'v3.07/v3.09: "What the app read": names to check = striped chips, the photo frames of names to fix striped; the OK names a marker tint with no frame (%s)' % st)
     ctx.close()
     b.close()
     # ---------- v3.08 (user 8 Dec): shutter tap signs (mockup line "A · flash on · ring on · slot on · fly off · extra tap sign"),
@@ -5411,6 +5413,80 @@ with sync_playwright() as p:
     ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result'), 'v3.08: then Back = the start screen')
     ctx.close()
     b8.close()
+
+    # ---------- v3.09 (UX walk point 1 "the photo in What the app read is too small"; user's mockup line "E marker · photo list only ·
+    # height 270px · dim 75% · marker #FFD84D · tap a name on · edge to edge on · opens at reading size · keep 1400px") ----------
+    print('\nv3.09: the photo in "What the app read": only the list, marker tint, card edges, tap = whole photo, tap a name')
+    # a label with 2 lists: the word that told the language ("Sastav") is in the first (Bosnian) list, the app uses the BG list below
+    P309 = 'Съставки: бяло пшенично брашно, растително масло, лук 21%, мед. горчица, малтодекстрин, захар, естествен ароматизант съдържа горчица, сол, мед 7%, синапено семе 3.8%, соев сос на прах, соеви зърна, пшеница, ечемичен малцов екстракт, вода, оцет, черен пипер, чесън, царевично нишесте, глюкоза, декстроза, сусамово масло, екстракт от червен пипер антиоксидант: екстракт от розмарин), магданоз, емулгатор: соев лецитин, морска сол, набухвател: натриев з бикарбонат. Може да съдържа сусам.'
+    BIH309 = 'Stisnuti pereci sa medom, senfom i lukom. Sastav: bijelo pšenično brašno, biljno ulje (od uljane repice, suncokreta u različitim omjerima), med, senf i luk u zacinu 6%, sol, med 7%, sjemenke gorušice 3,8%, umak od soje u prahu.'
+    SETUP309 = """async ([bih, t, code]) => {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 1500; const g = c.getContext('2d');
+      g.fillStyle = '#1d3f8f'; g.fillRect(0, 0, 1200, 1500); g.fillStyle = '#ffffff'; g.font = 'bold 30px Arial'; const words = []; let x = 30, y = 70;
+      const put = s => { for (const w of s.split(' ')) { const ww = g.measureText(w + ' ').width; if (x + ww > 1170) { x = 30; y += 50; } g.fillText(w, x, y); words.push([w, x / 1200, (y - 28) / 1500, g.measureText(w).width / 1200, 34 / 1500]); x += ww; } };
+      put(bih); const bihEnd = (y + 10) / 1500; x = 30; y += 260; put(t);
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      await LC.savePhotos(code, [new File([b], 'p.jpg', { type: 'image/jpeg' })], [words]);
+      LC.showProduct({ code, kind: 'food', source: 'label', ingredientsText: t, texts: [t], read: { photo: true, list: true, conf: 90, lang: 'bul', head: 'Sastav' }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() });
+      return bihEnd;
+    }"""
+    W309 = {'en-GB': ('no colour = not in the list', '⤢ whole photo', 'Tap a name to see what the app read.', 'name 1 of', 'to fix · name'),
+            'de-AT': ('ohne Farbe = nicht in der Liste', '⤢ ganzes Foto', 'Tippe auf einen Namen: so hat ihn die App gelesen.', 'Name 1 von', 'zu klären · Name'),
+            'bg-BG': ('без цвят = не е в състава', '⤢ цялата снимка', 'Докосни име, за да видиш какво е прочело приложението.', 'име 1 от', 'за поправка · име')}
+    b9 = force_tess(p.chromium.launch())
+    for loc, dark, w in [('en-GB', True, 390), ('de-AT', False, 390), ('bg-BG', True, 360), ('en-GB', False, 360)]:
+        cap9, badge9, hint9, of9, fix9 = W309[loc]; tag = 'v3.09 %s %s %d' % (loc[:2], 'dark' if dark else 'light', w)
+        ctx = b9.new_context(viewport={'width': w, 'height': 844}, device_scale_factor=2, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block')
+        ctx.add_init_script("try { localStorage.setItem('lc.ocrEngine', '\"tess\"'); localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}")
+        ctx.route('https://world.openfoodfacts.org/**', fake_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        bih_end = pg.evaluate(SETUP309, [BIH309, P309, 'label-309'])
+        pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+        read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden]) .phm', timeout=10000); pg.wait_for_timeout(500)
+        m = pg.evaluate("""() => { const q = s => document.querySelector(s), r = e => e.getBoundingClientRect(), img = q('#rdPhoto .phwrap img');
+          const y0 = -parseFloat(img.style.top) / parseFloat(img.style.height), c = r(q('#readCard')), wr = r(q('#rdPhoto .phwrap')), bx = r(q('#rdPhoto .phbox'));
+          const ms = [...document.querySelectorAll('#rdPhoto .phm')].map(r), fs = [...document.querySelectorAll('#rdPhoto .phf')];
+          return { y0, edge: [Math.round(wr.left - c.left), Math.round(c.right - wr.right)], box: Math.round(bx.height), phm: ms.length, ok: fs.filter(f => f.classList.contains('ok')).length, q: fs.filter(f => f.classList.contains('q')).length,
+            phh: document.querySelectorAll('#rdPhoto .phh').length, sep: ms.every((a, i) => ms.every((b, j) => i === j || Math.abs(a.top - b.top) < 2 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5)), inside: ms.every(x => x.top >= wr.top - 1 && x.bottom <= wr.bottom + 1 && x.left >= wr.left - 1 && x.right <= wr.right + 1),
+            cap: q('#rdPhoto .phcap').textContent, badge: q('#rdPhoto .fxs-zoom').textContent, role: q('#rdPhoto .phwrap').getAttribute('role'),
+            fill: getComputedStyle(q('#rdPhoto .phm')).backgroundColor, side: document.documentElement.scrollWidth - innerWidth }; }""")
+        ok(m['y0'] > bih_end - 0.005 and m['phh'] == 0, '%s: the photo shows only the list the app used (top %.3f, the Bosnian list with "Sastav" ends at %.3f); no blue line' % (tag, m['y0'], bih_end))
+        ok(m['phm'] >= 20 and m['ok'] == 0 and m['q'] >= 1 and m['inside'] and m['sep'] and '255, 216, 77' in m['fill'],
+           '%s: OK names = a marker tint (%d) that never reaches the next line, no white boxes; names to fix stay striped frames (%d); all inside the photo' % (tag, m['phm'], m['q']))
+        ok(m['edge'] == [0, 0] and m['box'] <= 271 and m['side'] <= 0, '%s: the photo reaches the card edges (%s), at most 270 px high (%d), no side scroll' % (tag, m['edge'], m['box']))
+        ok(m['cap'] == cap9 and m['badge'] == badge9 and m['role'] == 'button', '%s: caption "%s", badge "%s" on the photo, the photo is a button' % (tag, m['cap'], m['badge']))
+        # a tap on a striped frame still opens "Fix names" (not the whole photo)
+        pg.locator('#rdPhoto .phf.q').first.click(); pg.wait_for_selector('#fixScreen', timeout=8000)
+        ok(pg.locator('#phView').count() == 0, '%s: a tap on a striped frame opens "Fix names", not the whole photo' % tag)
+        fx_back(pg); read_open(pg); pg.wait_for_selector('#rdPhoto:not([hidden]) .phm', timeout=10000); pg.wait_for_timeout(300)
+        pg.locator('#rdPhoto .phwrap').click(position={'x': 6, 'y': 6}); pg.wait_for_selector('#phView'); pg.wait_for_timeout(800)
+        v = pg.evaluate("""() => { const v = document.getElementById('phView'), pan = document.getElementById('pvPan').getBoundingClientRect(), ms = [...v.querySelectorAll('.pv-m')].map(x => x.getBoundingClientRect());
+          const vis = ms.filter(x => x.left >= pan.left && x.right <= pan.right && x.top >= pan.top && x.bottom <= pan.bottom);
+          return { n: ms.length, f: v.querySelectorAll('.pv-f').length, vis: vis.length, h: ms.length ? Math.round(ms.map(x => x.height).sort((a, b) => a - b)[ms.length >> 1] / 0.6) : 0,
+            hint: v.querySelector('.pv-hint').textContent, st: history.state && history.state.photo, foc: document.activeElement.id }; }""")
+        ok(v['n'] >= 20 and v['f'] >= 1 and v['vis'] >= 1 and 18 <= v['h'] <= 32 and v['st'] == 1 and v['foc'] == 'pvClose' and v['hint'].startswith(hint9),
+           '%s: a tap on the photo = the whole photo full screen, every name marked as in the card, opens at reading size (words about %d px) at the start of the list (%s)' % (tag, v['h'], v))
+        # a tap on a name: a ring and what the app read
+        pt = pg.evaluate("(() => { const r = document.querySelector('#phView .pv-m').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+        pg.mouse.click(pt[0], pt[1]); pg.wait_for_timeout(300)
+        tg = pg.inner_text('#pvTag').split('\n') if pg.locator('#pvTag').count() else []
+        tb = pg.evaluate("(() => { const t = document.getElementById('pvTag'), p = document.getElementById('pvPan').getBoundingClientRect(); if (!t) return null; const r = t.getBoundingClientRect(); return r.left >= p.left - 1 && r.right <= p.right + 1; })()")
+        ok(len(tg) == 2 and tg[0].startswith('Бяло пшенично брашно') and tg[0].endswith('✓') and tg[1].startswith(of9) and pg.locator('#phView .pv-ring').count() >= 1 and tb,
+           '%s: a tap on a name shows a ring and what the app read, on the screen (%s)' % (tag, tg))
+        ptq = pg.evaluate("(() => { const r = document.querySelector('#phView .pv-f').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+        pg.evaluate("(([x, y]) => { const pan = document.getElementById('pvPan'), f = document.querySelector('#phView .pv-f').getBoundingClientRect(), p = pan.getBoundingClientRect(); pan.scrollLeft += f.left - p.left - 20; pan.scrollTop += f.top - p.top - 200; })(%s)" % json.dumps(ptq)); pg.wait_for_timeout(200)
+        ptq = pg.evaluate("(() => { const r = document.querySelector('#phView .pv-f').getBoundingClientRect(); return [r.x + Math.min(r.width / 2, 30), r.y + r.height / 2]; })()")
+        pg.mouse.click(ptq[0], ptq[1]); pg.wait_for_timeout(300)
+        tq = pg.inner_text('#pvTag').split('\n') if pg.locator('#pvTag').count() else []
+        ok(len(tq) == 2 and tq[0].endswith('?') and tq[1].startswith(fix9) and pg.locator('#phView .pv-tag').count() == 1, '%s: a name to fix: "?" and "to fix · name i of n"; one label at a time (%s)' % (tag, tq))
+        pg.go_back(); pg.wait_for_timeout(500)
+        ok(pg.locator('#phView').count() == 0 and pg.locator('#readCard').count() == 1 and pg.is_visible('#result #answer'), "%s: the phone's Back closes the whole photo, the card stays" % tag)
+        pg.locator('#rdPhoto .phwrap').focus(); pg.keyboard.press('Enter'); pg.wait_for_selector('#phView'); pg.click('#pvClose'); pg.wait_for_timeout(400)
+        ok(pg.locator('#phView').count() == 0 and not pg.evaluate("!!(history.state && history.state.photo)") and pg.is_visible('#readCard') and pg.is_visible('#result #answer'),
+           '%s: Enter on the photo opens it, Close closes it (one step back: the result and the card stay, not the start screen)' % tag)
+        if loc == 'en-GB' and dark: pg.locator('#readCard').screenshot(path=os.path.join(SHOTS, 'v309-card.png'))
+        ctx.close()
+    b9.close()
 
 srv.shutdown()
 

@@ -3342,6 +3342,8 @@
     });
     return photos;
   }
+  // v3.09: the name as the list shows it (the chip's text), for the label on the whole photo
+  const readLabel = it => it.state === 'fixed' && it.fixed ? cleanSeg(it.fixed.to) : unkState(it) || it.state === 'kept' ? cleanSeg(it.r.text) : (it.r.label || cleanSeg(it.r.text));
   function photoPanel(p, items) {
     const box = el('div', { class: 'rdphoto', id: 'rdPhoto', hidden: true });
     const build = rec => {
@@ -3349,7 +3351,7 @@
       const photos = photoFrames(p, items, rec);
       if (!photos.length) return false;
       const kids = [];
-      const lang = p.read && p.read.lang, head = fwN(p.read && p.read.head);
+      const lang = p.read && p.read.lang;
       if (lang && LANG_NATIVE[lang]) {   // the language the reader used; the select is the "Change"
         const sel = el('select', { class: 'phsel', id: 'phLangSel', 'aria-label': t('ph.langAria') },
           el('option', { value: 'auto', text: t('ph.auto') }), ...OCR_ALL.map(c => el('option', { value: c, text: LANG_NATIVE[c] })));
@@ -3360,22 +3362,26 @@
       }
       const pc = v => (Math.round(v * 10000) / 100) + '%';
       for (const ph of photos) {
-        const hw = head ? ph.words.find(w => fwN(w[0]) === head) : null;   // the word that told the language: a blue line under it
-        const xs = ph.frames.flatMap(f => f.rects).concat(hw ? [{ x: hw[1], y: hw[2], w: hw[3], h: hw[4] }] : []);
+        // v3.09 (UX walk point 1): only the list the app used. The word that told the language can sit in another language's
+        // list ("Sastav" in the Bosnian list above the BG list): with it in the crop, half the photo was the other list.
+        const xs = ph.frames.flatMap(f => f.rects);
         let x0 = Math.min(...xs.map(r => r.x)), y0 = Math.min(...xs.map(r => r.y)), x1 = Math.max(...xs.map(r => r.x + r.w)), y1 = Math.max(...xs.map(r => r.y + r.h));
         // the words between the first and the last name stay in view (text not taken shows with no frame)
         const mx = 0.03, my = Math.max(0.03, (y1 - y0) * 0.06);
         x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(1, x1 + mx); y1 = Math.min(1, y1 + my);
         const bw = x1 - x0, bh = y1 - y0;
-        const wrap = el('div', { class: 'phwrap' });
+        const wrap = el('div', { class: 'phwrap zoom', role: 'button', tabindex: '0', 'aria-label': t('fxs.wholeAria') });   // v3.09: a tap = the whole photo
         const img = el('img', { alt: t('ph.alt'), src: ph.src });
         img.style.width = pc(1 / bw); img.style.left = pc(-x0 / bw); img.style.top = pc(-y0 / bh);
         img.addEventListener('load', () => { wrap.style.aspectRatio = String((bw * img.naturalWidth) / Math.max(1, bh * img.naturalHeight)); img.style.height = pc(1 / bh); });
         wrap.append(img);
         const at = (e, r, pad) => { e.style.left = pc((r.x - pad - x0) / bw); e.style.top = pc((r.y - pad - y0) / bh); e.style.width = pc((r.w + 2 * pad) / bw); e.style.height = pc((r.h + 2 * pad) / bh); };
-        if (hw) { const u = el('span', { class: 'phh', 'aria-hidden': 'true' }); at(u, { x: hw[1], y: hw[2], w: hw[3], h: hw[4] }, 0.004); wrap.append(u); }
         for (const f of ph.frames) {
           const st = f.it.state, cls = unkState(f.it) ? 'q' : st === 'kept' ? 'kept' : 'ok', name = cleanSeg(f.it.fixed ? f.it.fixed.to : f.it.r.text);
+          if (cls === 'ok') {   // v3.09 (user's line "E marker"): the middle 60 % of each box, so it never reaches the next line
+            f.rects.forEach(r => { const m = el('span', { class: 'phm', 'aria-hidden': 'true' }); at(m, { x: r.x, y: r.y + r.h * 0.2, w: r.w, h: r.h * 0.6 }, 0); wrap.append(m); });
+            continue;
+          }
           f.rects.forEach((r, j) => {
             const fr = el(cls === 'q' ? 'button' : 'span', { class: 'phf ' + cls, type: cls === 'q' ? 'button' : null, 'aria-label': cls === 'q' ? t('ph.checkAria', { name }) : null, 'aria-hidden': cls === 'q' ? null : 'true',
               onclick: cls === 'q' ? () => { if (doubtOf(p, f.it) && !okedBy(p)) { openFix(p, f.it); return; } readPick = { code: p.code, text: f.it.r.text }; readEdit = false; renderResult(p); setTimeout(() => { const x = $('rdX'); if (x) x.scrollIntoView({ block: 'nearest', behavior: smooth() }); }, 0); } : null });   // v3.06
@@ -3384,7 +3390,12 @@
             wrap.append(fr);
           });
         }
-        kids.push(el('div', { class: 'phbox' }, wrap, el('div', { class: 'phcap' }, el('i', { 'aria-hidden': 'true' }), t('ph.noneShort'))));
+        const names = ph.frames.map(f => ({ rects: f.rects, label: readLabel(f.it), q: unkState(f.it) ? 1 : 0, kept: f.it.state === 'kept', i: items.indexOf(f.it) + 1 }));
+        const open = e => { if (e && e.target.closest && e.target.closest('.phf.q')) return; openPhotoView(ph.src, [], { names, n: items.length }); };
+        wrap.addEventListener('click', open);
+        wrap.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+        kids.push(el('div', { class: 'phbx' }, el('div', { class: 'phbox' }, wrap, el('div', { class: 'phcap' }, el('i', { class: 'mk', 'aria-hidden': 'true' }), t('ph.noneMark'))),
+          el('span', { class: 'fxs-zoom', 'aria-hidden': 'true', text: '⤢ ' + t('fxs.whole') })));
       }
       if (p.read && p.read.cross && p.read.cross.langs.length) kids.push(el('p', { class: 'phcross', id: 'phCross' }, '✓ ' + t('ph.cross', { langs: p.read.cross.langs.map(langName).join(', ') })));   // v2.94
       if (rec.off) kids.push(el('p', { class: 'phcross', id: 'phOff' }, t('ph.offPhoto')));   // v2.94: CC BY-SA credit of the photo
@@ -4018,15 +4029,22 @@
     return box;
   }
   // the whole photo, full screen: the name framed, pinch (2 fingers) to zoom, drag to move, a double tap zooms in / out; Back closes it
-  function openPhotoView(src, rects) {
+  // v3.09 (opt.names, from "What the app read"): every name marked as in the card (marker tint, names to fix striped), opens at
+  // reading size (words 24 px) at the start of the list; a tap on a name shows what the app read ("Синапено семе 3.8% ✓ · name 10 of 28")
+  function openPhotoView(src, rects, opt) {
     closePhotoView(true);
-    const from = document.activeElement;
+    const from = document.activeElement, names = opt && opt.names;
     const img = el('img', { alt: t('ph.alt'), src, draggable: 'false' });
-    const big = el('div', { class: 'pv-big' }, img, ...rects.map(r => { const f = el('span', { class: 'pv-f' + (r.gap ? ' gap' : ''), 'aria-hidden': 'true' }); Object.assign(f.style, { left: fxPc(r.x - 0.006), top: fxPc(r.y - 0.006), width: fxPc(r.w + 0.012), height: fxPc(r.h + 0.012) }); return f; }));
+    const box = (cls, r) => { const f = el('span', { class: cls, 'aria-hidden': 'true' }); Object.assign(f.style, { left: fxPc(r.x), top: fxPc(r.y), width: fxPc(r.w), height: fxPc(r.h) }); return f; };
+    const pad = r => ({ x: r.x - 0.006, y: r.y - 0.006, w: r.w + 0.012, h: r.h + 0.012 });
+    const marks = names ? names.flatMap(nm => nm.rects.map(r => nm.q ? box('pv-f', pad(r)) : nm.kept ? box('pv-m kept', pad(r)) : box('pv-m', { x: r.x, y: r.y + r.h * 0.2, w: r.w, h: r.h * 0.6 })))
+      : rects.map(r => box('pv-f' + (r.gap ? ' gap' : ''), pad(r)));
+    if (names) rects = names.flatMap(nm => nm.rects);
+    const big = el('div', { class: 'pv-big' }, img, ...marks);
     const pan = el('div', { class: 'pv-pan', id: 'pvPan' }, big);
     const shut = el('button', { type: 'button', class: 'pv-x', id: 'pvClose', text: t('rd.close'), onclick: () => closePhotoView() });
     const ov = el('div', { class: 'pview', id: 'phView', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('pv.title') },
-      el('div', { class: 'pv-bar' }, el('b', { text: t('pv.title') }), shut), pan, el('p', { class: 'pv-hint', text: t('pv.hint') }));
+      el('div', { class: 'pv-bar' }, el('b', { text: t('pv.title') }), shut), pan, el('p', { class: 'pv-hint', text: t(names ? 'pv.hintTap' : 'pv.hint') }));
     ov.lcFrom = from;
     document.body.append(ov);
     document.documentElement.classList.add('noscroll');
@@ -4040,15 +4058,40 @@
       pan.scrollLeft = fx * big.offsetWidth + big.offsetLeft - cx; pan.scrollTop = fy * big.offsetHeight + big.offsetTop - cy;
     };
     img.addEventListener('load', () => {
-      const u = rects.length ? fxUnion(rects) : null, lh = rects.length ? Math.min(...rects.map(r => r.h)) : 0;
+      const u = rects.length ? fxUnion(rects) : null, hs = rects.map(r => r.h).sort((a, b) => a - b);
+      const lh = !hs.length ? 0 : names ? hs[Math.floor(hs.length / 2)] : hs[0];
       const line = lh * pan.clientWidth * img.naturalHeight / Math.max(1, img.naturalWidth);
-      z0 = u ? Math.min(6, Math.max(1.5, 30 / Math.max(1, line))) : 1;
+      z0 = !u ? 1 : names ? Math.min(6, Math.max(1, 24 / Math.max(1, line))) : Math.min(6, Math.max(1.5, 30 / Math.max(1, line)));
       z = z0; big.style.width = (z * 100) + '%';
       requestAnimationFrame(() => {
         if (!u) return;
+        if (names) {   // the start of the list, a third down the screen
+          pan.scrollLeft = u.x * big.offsetWidth + big.offsetLeft - 12;
+          pan.scrollTop = u.y * big.offsetHeight + big.offsetTop - pan.clientHeight / 3;
+          return;
+        }
         pan.scrollLeft = (u.x + u.w / 2) * big.offsetWidth + big.offsetLeft - pan.clientWidth / 2;
         pan.scrollTop = (u.y + u.h / 2) * big.offsetHeight + big.offsetTop - pan.clientHeight / 2;
       });
+    });
+    if (names) big.addEventListener('click', e => {   // v3.09: a tap on a name: a ring + what the app read
+      big.querySelectorAll('.pv-tag, .pv-ring').forEach(x => x.remove());
+      const b = big.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+      let hit = null, best = 1;
+      for (const nm of names) for (const r of nm.rects) {
+        if (x < r.x - 0.004 || x > r.x + r.w + 0.004 || y < r.y || y > r.y + r.h) continue;
+        const d = Math.abs(y - r.y - r.h / 2);
+        if (d < best) { best = d; hit = nm; }
+      }
+      if (!hit) return;
+      hit.rects.forEach(r => big.append(box('pv-ring', { x: r.x - 0.005, y: r.y - 0.004, w: r.w + 0.01, h: r.h + 0.008 })));
+      const tag = el('span', { class: 'pv-tag' + (hit.q ? ' q' : ''), id: 'pvTag', role: 'status' }, hit.label + (hit.q ? ' ?' : hit.kept ? '' : ' ✓'),
+        el('small', { text: (hit.q ? t('g2.t.fix') + ' · ' : '') + t('fxs.of', { i: hit.i, n: opt.n }) }));
+      Object.assign(tag.style, { left: fxPc(hit.rects[0].x), top: fxPc(hit.rects[0].y) });
+      big.append(tag);
+      const tr = tag.getBoundingClientRect(), pr = pan.getBoundingClientRect(), over = tr.right - pr.right + 8, under = pr.left + 8 - tr.left;   // keep it on the screen
+      if (over > 0) tag.style.left = 'calc(' + fxPc(hit.rects[0].x) + ' - ' + Math.round(over) + 'px)';
+      else if (under > 0) tag.style.left = 'calc(' + fxPc(hit.rects[0].x) + ' + ' + Math.round(under) + 'px)';
     });
     const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     const mid = e => { const b = pan.getBoundingClientRect(); return [(e.touches[0].clientX + e.touches[1].clientX) / 2 - b.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - b.top]; };
@@ -4060,13 +4103,16 @@
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closePhotoView(); } });
     setTimeout(() => { try { shut.focus(); } catch (e) { /* ignore */ } }, 0);
   }
+  // v3.09: "Close" takes the photo's history step back itself; onPop must not treat that step as a Back on the result (the v3.08
+  // rule would then go on to the start screen: with the photo already gone it looked like a Back from the photo-read result)
+  let photoBack = false;
   function closePhotoView(quiet) {
     const v = $('phView');
     if (!v) return;
     const from = v.lcFrom;
     v.remove();
     document.documentElement.classList.remove('noscroll');
-    if (!quiet && history.state && history.state.photo) { try { history.back(); } catch (e) { /* ignore */ } }
+    if (!quiet && history.state && history.state.photo) { photoBack = true; try { history.back(); } catch (e) { photoBack = false; } }
     if (from && from.isConnected) { try { from.focus(); } catch (e) { /* ignore */ } }
   }
 
@@ -8381,6 +8427,7 @@
   }
   function onPop(e) {
     if (moreBack) { const done = moreBack; moreBack = null; done(); return; }   // v2.34: the ⋯ menu took its step back
+    if (photoBack) { photoBack = false; return; }                         // v3.09: "Close" on the whole photo took its step back
     if (readSkip(e.state || { tab: 'scan' })) return;
     closeMore(true);
     const st = e.state || { tab: 'scan' };

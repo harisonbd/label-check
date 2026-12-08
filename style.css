@@ -2026,3 +2026,26 @@ a.mitem { text-decoration: none; }
   .shutter.busy::after, .th .tn.wait .slotspin { animation: none; border-color: rgba(255,255,255,.75); }
   .shutter.bump { animation: none; }
 }
+
+/* ---------- v3.09 (UX walk point 1, user's mockup line "E marker · photo list only · height 270px · dim 75% · marker #FFD84D · tap a name on ·
+   edge to edge on · opens at reading size · keep 1400px"): the photo in "What the app read" ---------- */
+/* the photo reaches the card edges (card padding 14 px + border 1 px) */
+.readB .rdphoto { margin-left: -15px; margin-right: -15px; }
+.readB .rdphoto .phstrip, .readB .rdphoto .phbox { border-radius: 0; border-left: 0; border-right: 0; }
+.phbx { position: relative; }
+.phbx .phbox { max-height: 270px; }
+.phbx .fxs-zoom { top: 6px; bottom: auto; z-index: 2; }
+.phwrap.zoom { cursor: zoom-in; }
+.phwrap.zoom:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* the names the app took: a soft marker on the middle of the letters (no box: the reader's boxes are taller than the letters) */
+.phm, .pv-m { position: absolute; border-radius: 3px; background: rgba(255, 216, 77, .38); pointer-events: none; }
+.pv-m.kept { background: transparent; border: 2px dashed rgba(255, 255, 255, .6); }
+.phcap i.mk { border: 0; height: 10px; background: rgba(255, 216, 77, .6); }
+/* the whole photo: a tap on a name = a white ring + what the app read */
+.pv-ring { position: absolute; z-index: 2; border: 2.5px solid #fff; border-radius: 4px; box-shadow: 0 0 0 2px rgba(0, 0, 0, .5); pointer-events: none; }
+.pv-tag { position: absolute; z-index: 3; transform: translate(-2px, calc(-100% - 8px)); background: #fff; color: #111; font-weight: 700; font-size: .9rem; line-height: 1.25;
+  padding: 6px 10px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .45); white-space: nowrap; pointer-events: none; }
+.pv-tag small { display: block; font-weight: 500; font-size: .72rem; color: #555; }
+.pv-tag::after { content: ""; position: absolute; left: 12px; bottom: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.pv-tag.q { background: #FFF3D6; }
+.pv-tag.q::after { border-top-color: #FFF3D6; }
