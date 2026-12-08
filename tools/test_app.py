@@ -689,7 +689,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.07' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.08' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1180,7 +1180,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v126')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v127')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1777,16 +1777,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v126'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v127'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v126' not in keys: break
+        if 'label-check-v127' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v126' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v127' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -5251,7 +5251,7 @@ with sync_playwright() as p:
             ('9100000714523', 'check', 'oiioocoooooooooooooooooooiooooiioooooooooooo', [0, 1, 5, 38]),
             ('9100200202318', 'check', 'oooooooocoifiooi', [1, 0, 1, 3, 11]),
             ('4018077791314', 'ok', 'oiiiioi', [0, 0, 5, 2]),
-            (None, 'partial', 'iooiooioooiiiioooooooifoiof', [2, 0, 0, 9, 16])]
+            (None, 'partial', 'iooiooiooiiiiioooooooifoiof', [2, 0, 0, 10, 15])]   # v3.08: "синапено семе 3.8%" = mustard (info)
     W307 = {'en-GB': ({'avoid': 'Avoid', 'check': 'Check', 'ok': 'Clear', 'partial': 'Incomplete result'}, 'checked', ['to fix', 'avoid', 'check', 'info', 'clear'], 'No name', 'Food · tap to add', 'or add a 2nd photo of the list', '1 name to fix'),
             'de-AT': ({'avoid': 'Meiden', 'check': 'Prüfen', 'ok': 'Unauffällig', 'partial': 'Unvollständig'}, 'geprüft', ['zu klären', 'meiden', 'prüfen', 'Info', 'ok'], 'Kein Name', 'Lebensmittel · antippen zum Benennen', 'oder ein 2. Foto der Liste machen', '1 Name zu klären'),
             'bg-BG': ({'avoid': 'Избягвай', 'check': 'Провери', 'ok': 'Чисто', 'partial': 'Непълен резултат'}, 'проверени', ['за поправка', 'избягвай', 'провери', 'инфо', 'чисто'], 'Без име', 'Храна · докосни за име', 'или добави 2-ра снимка на списъка', '1 име за поправка')}
@@ -5343,6 +5343,75 @@ with sync_playwright() as p:
     ok(st == [True, 'rgb(15, 27, 45)', True, True, False], 'v3.07: "What the app read": names to check = striped chips, the photo frames of names to fix striped and thicker than the OK frames (%s)' % st)
     ctx.close()
     b.close()
+    # ---------- v3.08 (user 8 Dec): shutter tap signs (mockup line "A · flash on · ring on · slot on · fly off · extra tap sign"),
+    # Back after a photo read = the start screen ----------
+    print('\nv3.08: shutter tap signs, Back = start after a photo read')
+    b8 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    SLOW_SHOT = """try { localStorage.setItem('lc.camTips', '3'); } catch (e) {}
+      if (window.ImageCapture) { const tp = ImageCapture.prototype.takePhoto; ImageCapture.prototype.takePhoto = async function (...a) { await new Promise(r => setTimeout(r, window.LC_SHOT_MS || 0)); return tp.apply(this, a); }; }"""
+    for loc, dark, w, words in (('en-GB', True, 390, ('Hold still · saving…', '✓ Photo 1 saved', 'One moment · saving photo 1', 'Your photos · 1', 'Saving photo 1…', 'Sharp · take it')),
+                                ('de-DE', False, 360, ('Ruhig halten · wird gespeichert…', '✓ Foto 1 gespeichert', 'Einen Moment · Foto 1 wird gespeichert', 'Deine Fotos · 1', 'Foto 1 wird gespeichert…', 'Scharf · Foto machen')),
+                                ('bg-BG', True, 390, ('Дръж неподвижно · запазване…', '✓ Снимка 1 е запазена', 'Момент · запазва се снимка 1', 'Твоите снимки · 1', 'Запазване на снимка 1…', 'Ясно · снимай'))):
+        ctx = b8.new_context(viewport={'width': w, 'height': 844}, locale=loc, permissions=['camera'], color_scheme='dark' if dark else 'light', service_workers='block')
+        ctx.add_init_script(SLOW_SHOT)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.evaluate("window.LC_SHOT_MS = 1500; window.LC_LIVE = 1000; window.LC_PHOTO = [900]; window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? window.LC_LIVE : window.LC_PHOTO[Math.min(i, window.LC_PHOTO.length - 1)]")
+        pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+        pg.click('#shutter'); pg.wait_for_timeout(120)
+        st = pg.evaluate("""() => { const s = document.getElementById('shutter'), sl = document.querySelector('#thumbs .tn.wait');
+          return [s.classList.contains('busy'), document.getElementById('camFlash').classList.contains('on'), getComputedStyle(s, '::after').animationName,
+                  !!(sl && sl.querySelector('canvas') && sl.querySelector('.slotspin')), document.querySelectorAll('#thumbs .tn').length, document.getElementById('checkBar').hidden]; }""")
+        ok(st == [True, True, 'lcspin', True, 1, True] and pg.inner_text('#camHint') == words[0] and pg.inner_text('#partsHead') == words[3] and pg.inner_text('#partsSum') == words[4],
+           'v3.08 %s: at the tap: flash, spinning ring, "%s", an empty photo 1 slot with a spinner, "%s" (%s / %s / %s)' % (loc, words[0], words[3], st, pg.inner_text('#camHint'), pg.inner_text('#partsSum')))
+        pg.click('#shutter'); pg.wait_for_timeout(120)
+        ok(pg.evaluate("document.getElementById('shutter').classList.contains('bump')") and pg.inner_text('#camHint') == words[2],
+           'v3.08 %s: a 2nd tap while it saves: the button bumps, "%s" (%s)' % (loc, words[2], pg.inner_text('#camHint')))
+        for _ in range(60):
+            if pg.evaluate("document.querySelectorAll('#thumbs .tn:not(.wait)').length") >= 1: break
+            pg.wait_for_timeout(100)
+        pg.wait_for_timeout(150)
+        ok(pg.locator('#thumbs .tn').count() == 1 and pg.locator('#thumbs .tn.wait').count() == 0 and pg.inner_text('#camHint') == words[1] and pg.is_visible('#checkBar')
+           and not pg.evaluate("document.getElementById('shutter').classList.contains('busy')"),
+           'v3.08 %s: saved: 1 photo (the 2nd tap made no photo), "%s", the ring stops, Check shows (%s)' % (loc, words[1], pg.inner_text('#camHint')))
+        pg.wait_for_timeout(1500)
+        ok(pg.inner_text('#camHint') == words[5], 'v3.08 %s: after 1.3 s the live hint again ("%s": %s)' % (loc, words[5], pg.inner_text('#camHint')))
+        pg.evaluate("window.LC_SHOT_MS = 0"); pg.click('#shutter'); pg.wait_for_timeout(900)
+        ok(pg.locator('#thumbs .tn').count() == 2, 'v3.08 %s: a tap after the save takes the next photo' % loc)
+        if loc == 'en-GB':
+            sb = pg.locator('#shutter').bounding_box(); cv = pg.locator('#camView').bounding_box()
+            ok(sb['y'] - 10 >= cv['y'] and sb['y'] + sb['height'] + 10 <= cv['y'] + cv['height'], 'v3.08: the ring around the button stays inside the camera view')
+        ctx.close()
+    b8.close()
+    # Back after a photo read: the start screen (before v3.08: "Read a label" with the photo, then 2 more Backs)
+    b8 = force_tess(p.chromium.launch())
+    ctx, pg = new_page(b8, base, 'en-GB', dark=True)
+    lbl = os.path.join(SHOTS, 'v25-test-label.jpg')
+    def read8(pg):
+        pg.click('#cardLabel'); pg.set_input_files('#photoPick', lbl); pg.wait_for_timeout(400)
+        check_parts(pg); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(300)
+    read8(pg)
+    hs = pg.evaluate("[history.state && history.state.view, LC.state.current.p.source, !!(LC.state.current.p.read && LC.state.current.p.read.photo)]")
+    pg.go_back(); pg.wait_for_timeout(900)
+    ok(hs == ['result', 'label', True] and pg.is_visible('#cardLabel') and pg.is_hidden('#result') and pg.is_hidden('#labelPanel') and not pg.evaluate("history.state && history.state.view"),
+       'v3.08: phone Back on the result of a photo read = the start screen (%s)' % hs)
+    read8(pg)
+    pg.click('#moreBtn'); pg.wait_for_timeout(300); pg.go_back(); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#result #answer') and pg.is_hidden('#cardLabel'), 'v3.08: Back with the ⋯ menu open closes the menu, the result stays')
+    pg.click('#resBack'); pg.wait_for_timeout(900)
+    ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result') and pg.is_hidden('#labelPanel'), 'v3.08: "‹" on the result of a photo read = the start screen')
+    read8(pg); pg.click('#againBtn'); pg.wait_for_timeout(400)
+    pg.set_input_files('#photoPick', lbl); pg.wait_for_timeout(400); check_parts(pg); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(300)
+    pg.go_back(); pg.wait_for_timeout(1200)
+    ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result'), 'v3.08: after "Photo again", Back = the start screen too (not the older result)')
+    read8(pg); pg.click('#fixBtn') if pg.locator('#fixBtn').count() else pg.click('#moreBtn')
+    pg.wait_for_timeout(400); pg.go_back(); pg.wait_for_timeout(600)
+    ok(pg.is_visible('#result #answer') and pg.locator('#fixScreen').count() == 0, 'v3.08: Back from "Fix names" (or the ⋯ menu) still goes to the result')
+    pg.go_back(); pg.wait_for_timeout(900)
+    ok(pg.is_visible('#cardLabel') and pg.is_hidden('#result'), 'v3.08: then Back = the start screen')
+    ctx.close()
+    b8.close()
+
 srv.shutdown()
 
 print('\nPage errors:', errors or 'none')

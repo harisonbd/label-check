@@ -93,6 +93,7 @@
     eggs: ['ovoproduits', 'tuorlo', 'albume', 'yema', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'żółtko', 'jajima', 'ägg', 'äggula', 'äggvita', 'æg',
       'æggeblomme', 'æggehvide', 'eggeplomme', 'eggehvite', 'kananmuna'],
     gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
+      'bulgur', 'seitan', 'paniermehl', 'semmelbrösel', 'кус-кус', 'кускус', 'булгур', 'сейтан', 'галета',   // v3.08 (wheat products)
       'avoine', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'avena', 'zob', 'vete', 'vetemjöl', 'vetegluten',
       'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre', 'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
     nuts: ['шам фъстък', 'шам фъстъци', 'шамфъстък', 'шамфъстъци', 'кашу', 'бадеми', 'лешници', 'орехи', 'бразилски орех', 'бразилски ядки', 'индийски орех', 'макадамия',   // v2.84 Bulgarian
@@ -101,20 +102,22 @@
       'hasselnötter', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
     peanuts: ['maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
     soybeans: ['sojowej', 'soija', 'soijalesitiini'],
-    fish: ['anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
+    fish: ['хек', 'anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
       'sgombro', 'aringa', 'trota', 'bacalao', 'anchoas', 'caballa', 'arenque', 'trucha', 'merluza', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis',
       'makreel', 'haring', 'forel', 'tuńczyk', 'dorsz', 'pstrąg', 'sardynki', 'riblji', 'bakalar', 'inćuni', 'srdela', 'srdele', 'haringa',
       'pastrva', 'fisk', 'lax', 'tonfisk', 'torsk', 'sill', 'makrill', 'sild', 'laks', 'makrel', 'ansjos', 'lohi', 'tonnikala', 'turska', 'silli',
       'silakka', 'anchova'],
     crustaceans: ['prawns', 'shrimps', 'scampi', 'krill', 'langoustines', 'gamberi', 'gamberetti', 'granchio', 'aragosta', 'langostinos', 'camarones',
       'garnalen', 'garnaal', 'krab', 'kreeft', 'krewetki', 'škampi', 'rakovi', 'kozice', 'räkor', 'kräftdjur', 'krabba', 'rejer', 'reker',
-      'katkarapu', 'katkaravut', 'äyriäiset'],
+      'katkarapu', 'katkaravut', 'äyriäiset', 'раци'],
     molluscs: ['calamars', 'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'calamares', 'pulpo', 'mosselen', 'oesters', 'inktvis', 'małże',
       'ostrygi', 'kalmary', 'dagnje', 'kamenice', 'lignje', 'hobotnica', 'školjke', 'mekušci', 'musslor', 'ostron', 'bläckfisk', 'blötdjur',
-      'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset'],
+      'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset',
+      // v3.08: octopus, oyster sauce, snails; BG mussels (not "Austern" alone: "Austern - pilze" on a mushroom mix)
+      'octopus', 'oktopus', 'austernsauce', 'austernsoße', 'oyster sauce', 'oysters', 'snails', 'escargots', 'weinbergschnecken', 'миди', 'мида', 'мидите'],
     celery: ['selder', 'knolselderij', 'selleri'],
     mustard: ['musztarda', 'gorušica', 'senap', 'sennep', 'sinappi'],
-    'sesame-seeds': ['seesami', 'tahini', 'tahin', 'tahina'],
+    'sesame-seeds': ['seesami', 'tahini', 'tahin', 'tahina'],   // BG "тахан" is not always sesame ("слънчогледов тахан", "лешников тахан")
     lupin: ['lupino', 'lupiini'],
     'sulphur-dioxide-and-sulphites': ['sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi']
   };
@@ -161,13 +164,21 @@
       ['лешни', '', 'start'], ['бадем', '', 'start'], ['орехов', '', 'start'], ['кашу', '', 'start'], ['пекан', '', 'start'], ['макадами', '', 'start'], ['шамфъст']],   // v2.84: "лешникова паста", "бадемово брашно"
     peanuts: [['erdnuss'], ['pinda'], ['arachid', 'arachidon|arachidic|arachidyl'], ['cacahu'], ['jordnot'], ['jordnod'], ['peanot'], ['maapahkina'], ['amendoim'], ['kikiriki'],
       ['фъстъч', '', 'start']],   // v2.84: "фъстъчена паста", "фъстъчено масло" (not "шам фъстък" = pistachio: a separate word)
-    celery: [['sellerie'], ['selleri'], ['selder'], ['celeri'], ['целин', '', 'start']], mustard: [['senf', '', 'edge'], ['moutard'], ['mosterd'], ['senap'], ['sennep'], ['sinapp'], ['mostaz'], ['горчиц', '', 'start']],
+    celery: [['sellerie'], ['selleri'], ['selder'], ['celeri'], ['целин', '', 'start']], mustard: [['senf', '', 'edge'], ['moutard'], ['mosterd'], ['senap'], ['sennep'], ['sinapp'], ['mostaz'], ['горчиц', '', 'start'],
+      // v3.08 (BG pretzel, 8 Dec): "синапено семе", "горчично семе", "горчичен прах" (mustard seed / powder) were missed
+      ['синап', '', 'start'], ['горчич', '', 'start']],
     'sesame-seeds': [['sesam'], ['sezam'], ['сусам', '', 'start']], lupin: [['lupine'], ['лупин', '', 'start']],
     fish: [['fisch', 'tintenfisch'], ['lachs', 'lachsschinken|lachsfarben|lachsrosa|flachs'], ['hering', 'anthering'], ['makrele'], ['forelle'], ['sardell'], ['sardin', 'sardinien|sardinia|sardegna'], ['kabeljau'],
       ['dorsch'], ['zander'], ['karpfen'], ['seehecht'], ['pangasius'], ['tilapia'], ['anchov'], ['ansjovis'], ['saumon'], ['zalm'], ['tonijn'], ['makreel'],
-      ['tunczyk'], ['sardyn'], ['fisk', 'fiskal|fiskars', 'start']],
-    crustaceans: [['garnele'], ['krabbe'], ['krebs'], ['hummer'], ['garnal'], ['crevett'], ['krewet'], ['gamber'], ['langost'], ['camaron']],
-    molluscs: [['muschel'], ['tintenfisch'], ['kalmar']],
+      ['tunczyk'], ['sardyn'], ['fisk', 'fiskal|fiskars', 'start'],
+      // v3.08: BG fish words ("рибен сос", "рибно брашно", "сьомга", "скумрия" …); not "рибофлавин", "рибонуклеотиди"
+      ['рибн', '', 'start'], ['рибен', '', 'start'], ['сьомг', '', 'start'], ['скумри', '', 'start'], ['треск', '', 'start'], ['сардин', '', 'start'],
+      ['херинг', '', 'start'], ['пъстърв', '', 'start'], ['аншоа', '', 'start'], ['пангасиус', '', 'start'], ['тилапи', '', 'start'], ['шаран', '', 'start'],
+      ['лаврак', '', 'start'], ['ципур', '', 'start'], ['сафрид', '', 'start'], ['минтаи', '', 'start']],
+    crustaceans: [['garnele'], ['krabbe'], ['krebs'], ['hummer'], ['garnal'], ['crevett'], ['krewet'], ['gamber'], ['langost'], ['camaron'],
+      ['скарид', '', 'start'], ['лангуст', '', 'start'], ['омар', '', 'start'], ['краб', '', 'start']],   // v3.08: BG
+    molluscs: [['muschel'], ['tintenfisch'], ['kalmar'],
+      ['калмар', '', 'start'], ['октопод', '', 'start'], ['охлюв', '', 'start'], ['стрид', '', 'start'], ['сепи', '', 'start'], ['миден', '', 'start']],   // v3.08: BG
     'sulphur-dioxide-and-sulphites': [['sulfit', 'ammon\\w*sulfit|sulfitlauge|sulfitzuckerkul|sulfitkaramel'], ['solfit'], ['sulfiet']]   // not the caramel colours E150b / E150d
   };
   const STEM_LIST = Object.entries(ALLERGEN_STEMS).flatMap(([id, list]) => list.map(([s, ex, mode]) => ({ id, s, ex: ex ? new RegExp(ex) : null, mode: mode || 'in' })));
@@ -356,7 +367,28 @@
     const s1 = s0.replace(PCT_OF, ' '); if (/\p{L}{3}/u.test(s1)) s0 = s1;   // v3.05: "Vollmilch 3,5 % Fett" = Vollmilch
     const base = norm(s0.replace(/\d+[.,]?\d*\s*%/g, ' '));
     if (VIT_CODE.test(base)) return true;   // v2.73: "Vitamin C, B6, B12" -> "B6" alone is a vitamin
-    return (base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg));
+    if ((base.length >= 4 || SHORT_FOOD_N.has(base)) && (FOODNAMES.has(base) || knownCore(base) || VIT_NAME.test(base) || knownForm(seg))) return true;
+    const at = atName(base);   // v3.08: Austrian names
+    return at !== base && (FOODNAMES.has(at) || knownCore(at));
+  }
+  // v3.08 (Felix ketchup "Rote Rüben Saftkonzentrat", user 8 Dec: "add Austrian names like Rote Rüben"): Austrian food words are
+  // read as the German ones they stand for, also at the start of a joined word ("Paradeismark" = Tomatenmark). Written as after
+  // norm(). It only marks a name as known; allergens in these words are found by ALLERGEN_STEMS (Topfen, Obers …).
+  const AT_DE = [['rote ruben', 'rote bete'], ['rote rube', 'rote bete'], ['gelbe ruben', 'karotten'], ['paradeiser', 'tomaten'], ['paradeis', 'tomaten'],
+    ['erdapfel', 'kartoffel'], ['karfiol', 'blumenkohl'], ['marillen', 'aprikosen'], ['marille', 'aprikose'], ['ribiseln', 'johannisbeeren'], ['ribisel', 'johannisbeer'],
+    ['fisolen', 'grune bohnen'], ['kren', 'meerrettich', 1], ['kukuruz', 'mais'], ['melanzani', 'auberginen'], ['zwetschken', 'pflaumen'], ['zwetschke', 'pflaume'],
+    ['topfen', 'quark'], ['schlagobers', 'schlagsahne'], ['kaffeeobers', 'kaffeesahne'], ['obers', 'sahne', 1], ['staubzucker', 'puderzucker'],
+    ['semmelbrosel', 'paniermehl'], ['vogerlsalat', 'feldsalat'], ['kohlsprossen', 'rosenkohl'], ['eierschwammerl', 'pfifferlinge'], ['schwammerl', 'pilze'],
+    ['weichseln', 'sauerkirschen'], ['weichsel', 'sauerkirsch'], ['faschiertes', 'hackfleisch'], ['rindsuppe', 'rinderbruhe'], ['grammeln', 'grieben'],
+    ['powidl', 'pflaumenmus'], ['maroni', 'esskastanien'], ['germ', 'hefe', 1]];   // 1 = the whole word only
+  function atName(b) {
+    let out = ' ' + b + ' ';
+    for (const [at, de, whole] of AT_DE) {
+      if (!out.includes(' ' + at.split(' ')[0])) continue;
+      out = out.split(' ' + at + ' ').join(' ' + de + ' ');
+      if (!whole) out = out.replace(new RegExp(' ' + at + '([a-z]{3,})', 'g'), (m, rest) => ' ' + de + (at.includes(' ') ? ' ' : '') + rest);
+    }
+    return out.trim();
   }
   // v2.68 (user 30 Nov: "Цинков цитрат, магнезиев л-аспартат дихидрат, вит Б6" were "not recognised"): a vitamin by its
   // letter ("вит Б6", "Vit. B12", "витамин D3") and a mineral form ("Zinkcitrat", "магнезиев л-аспартат дихидрат"), with
@@ -521,8 +553,42 @@
     items.push(cur);
     return items.length >= 4 && items.every(x => /\p{L}{3}/u.test(x.replace(/\([^()]*\)/g, ''))) ? j : -1;
   }
+  // v3.08 (Felix ketchup, user 8 Dec): a German short form with a hyphen holds two names: "Säuerungsmittel Milch- und
+  // Citronensäure" = Milchsäure + Citronensäure ("Milch-" alone was found as the allergen milk; lactic acid is no milk),
+  // "Sonnenblumen- und Rapsöl", "Natrium- und Kaliumcitrat", "Milch-, Wein- und Citronensäure". Split only when every full
+  // name is known; a name the data knows whole stays whole ("Mono- und Diglyceride von Speisefettsäuren" = E471).
+  // Open Food Facts writes "Milch - und" (a space before the hyphen).
+  const ELLIPSIS_RE = /(?<![\p{L}\d-])((?:\p{L}{2,} ?-,\s*)*)(\p{L}{2,}) ?-\s+(und|oder|bzw\.?|sowie|u\.|&|en|of)\s+(\p{L}{3,})/gu;
+  const knownWhole = n => knownFood(n) || foodNames.some(([t]) => t === norm(n));
+  const ELL_HEADS = new Set(['saure', 'ol', 'ole', 'fett', 'fette', 'mehl', 'citrat', 'phosphat', 'phosphate', 'carbonat', 'carbonate', 'fleisch', 'leber', 'extrakt', 'extrakte',
+    'aroma', 'aromen', 'konzentrat', 'konzentrate', 'saftkonzentrat', 'saft', 'safte', 'pulver', 'starke', 'eiweiss', 'protein', 'proteine', 'lecithin', 'mischung', 'stucke',
+    'flocken', 'kerne', 'schalen', 'essig', 'sirup', 'milch', 'zucker', 'salz', 'kulturen', 'malz', 'gries', 'fasern', 'faser', 'granulat', 'paste', 'puree', 'mark',
+    'sauce', 'sosse', 'gewurze', 'blatter', 'bluten', 'samen', 'nusse', 'ester', 'glyceride', 'nussen', 'beeren', 'gemuse', 'fruchte', 'kase', 'butter', 'sahne', 'joghurt']);
+  function shortInName(ph) {
+    for (const [t] of foodNames) if ((' ' + t + ' ').includes(' ' + ph + ' ')) return true;
+    if (FOODNAMES) for (const t of FOODNAMES) if ((' ' + t + ' ').includes(' ' + ph + ' ')) return true;
+    return false;
+  }
+  function unEllipsis(text) {
+    if (!FOODNAMES || !/\p{L} ?-\s+(?:und|oder|bzw|sowie|u\.|&|en|of)\s/u.test(text)) return text;
+    return text.replace(ELLIPSIS_RE, (all, more, a, conj, w) => {
+      const firsts = (more ? more.split(/ ?-,\s*/).filter(Boolean) : []).concat(a);
+      if (shortInName(norm(firsts.join(' ') + ' ' + conj + ' ' + w))) return all;
+      // The longest common end first ("Gersten- und Weizenmalzmehl" = Gerstenmalzmehl when known, else Gerstenmehl); the end must
+      // be a word part ("säure", "öl", "citrat", "fleisch" or a known name), not "lumen" ("Soja - und Sonnenblumen - lecithin"),
+      // and not a word the first part already ends in ("Biskuit - und Schokobiskuit" = Biskuit + Schokobiskuit).
+      if (!knownWhole(w)) return all;
+      for (let k = 1; k <= w.length - 2; k++) {
+        const tail = w.slice(k), tn = norm(tail);
+        if (!/^\p{Ll}/u.test(tail) || !(ELL_HEADS.has(tn) || FOODNAMES.has(tn) || foodNames.some(([t]) => t === tn))) continue;
+        if (firsts.some(f => norm(f).endsWith(tn))) continue;
+        if (firsts.every(f => knownWhole(f + tail))) return firsts.map(f => f + tail).concat(w).join(', ');
+      }
+      return all;
+    });
+  }
   function splitPieces(text, groups) {
-    const s = stripClaims(medHeads(stripLabelWord(unMarks(unEnt(text))))), out = [];
+    const s = stripClaims(medHeads(stripLabelWord(unEllipsis(unMarks(unEnt(text)))))), out = [];
     let depth = 0, cur = '';
     let afterSub = false;
     // v2.81 (Balea med: "DICAPRYLYL ETHER - {S60- PROPYL MYRISTATE, ALLANTOIN, …"): a "{" that never closes is reading noise

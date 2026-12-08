@@ -4995,21 +4995,23 @@
     th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') },
       el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 }) }),
       el('s', { text: String(i + 1) }),
-      el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))));
-    $('partsHead').textContent = partsList.length ? tn('parts.head', partsList.length) : t('parts.none');
-    $('partsSum').textContent = capMode ? t('qc.sum') : [prev ? t('parts.kept', { n: prev }) : '', partsList.some(x => x.box) ? t('parts.boxRead') : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
+      el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))),
+      ...(camSlot ? [el('div', { class: 'tn wait', id: 'camSlot', role: 'status', 'aria-label': t('parts.saving', { n: camSlot.n }) }, camSlot.cv, el('i', { class: 'slotspin' }), el('s', { text: String(camSlot.n) }))] : []));   // v3.08
+    const shown = partsList.length + (camSlot ? 1 : 0);
+    $('partsHead').textContent = shown ? tn('parts.head', shown) : t('parts.none');
+    $('partsSum').textContent = capMode ? t('qc.sum') : camSlot && !partsList.length ? t('parts.saving', { n: camSlot.n }) : [prev ? t('parts.kept', { n: prev }) : '', partsList.some(x => x.box) ? t('parts.boxRead') : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
     if (capMode) $('ocrRead').textContent = partsList.length ? tn('qc.save', partsList.length) : t('qc.saveNone');   // v2.91 quick capture
     $('checkBar').classList.toggle('cap', capMode);
     $('checkBar').hidden = !(camUiOn() && partsList.length);
     $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : camMode === 'sweep' ? t('cam.hint.sweepStart') : camStatusText();
   }
-  function addPart(file, read, box, cut) {
+  function addPart(file, read, box, cut, quiet) {
     if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return false; }
     const part = { file, read: read || null, box: box || null, cut: read ? cut || null : null, url: URL.createObjectURL(file) };
     partsList.push(part);
     if (box) partThumb(file, box).then(u => { if (!u) return; if (partsList.includes(part)) { part.thumb = u; renderParts(); } else URL.revokeObjectURL(u); });   // v2.91
     renderParts();
-    if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
+    if (!quiet && navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
     return true;
   }
   function clearParts() { partsList.forEach(p => { URL.revokeObjectURL(p.url); if (p.thumb) URL.revokeObjectURL(p.thumb); }); partsList = []; }
@@ -5099,8 +5101,11 @@
     if (!camStream) return;
     if (camMode === 'photo') {
       // v2.87 best of 3: a sharp first photo is kept at once; else up to 2 more and the sharpest stays
-      if (camShooting) return;
+      if (camShooting) { camBusyTap(); return; }   // v3.08: a tap while a photo is saved: a sign, no 2nd photo
+      if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return; }
       camShooting = true;
+      camTapSigns();
+      let saved = false;
       try {
         // only when the live view has shown sharp text (peak) can a photo be called blurry; else 1 photo, no card
         const ref = camMeter && camMeter.peak >= CAM_MIN ? camMeter.peak : 0;
@@ -5112,16 +5117,17 @@
           const sc = camTestScore('photo', await blobScore(blob), i);
           if (!best || sc > best.sc) best = { blob, sc };
           if (!ref || sc >= ref * CAM_OK) break;
-          if (i === 0) $('camHint').textContent = t('cam.holdOn');
         }
         // v2.88: read only the box. v2.91 (user 5 Dec: "it immediately shortens it … I want to make another picture"): the photo you
         // took stays whole (the small picture shows it with the box drawn on it); only the reader gets the box + a wide edge
         const cut = best && !capMode ? await cropToBox(best.blob, true) : null;
         const nm = 'part' + (partsList.length + 1) + '.jpg';
-        if (!best || !addPart(new File([best.blob], nm, { type: 'image/jpeg' }), cut && cut.blob !== best.blob ? new File([cut.blob], nm, { type: 'image/jpeg' }) : null, cut && cut.box, cut && cut.cut)) return;
+        camSlot = null;
+        if (!best || !addPart(new File([best.blob], nm, { type: 'image/jpeg' }), cut && cut.blob !== best.blob ? new File([cut.blob], nm, { type: 'image/jpeg' }) : null, cut && cut.box, cut && cut.cut, true)) return;
         if (n > 1) toast(t('cam.bestN', { n }));
         if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
-      } finally { camShooting = false; if (camMeter) setCamStatus(camMeter.st); }
+        else saved = true;
+      } finally { camShooting = false; camShotDone(saved); }
       return;
     }
     if (sweep) { endSweep(); return; }
@@ -5233,6 +5239,38 @@
   // from Open Food Facts: sharp 1,500-5,500; blur 0.6 px 330-1,150; blur 1.2 px 30-110. CAM_MIN = text there and not very blurry.
   const CAM_MIN = 300, CAM_OK = 0.6, CAM_BLUR = 0.35, CAM_DARK = 45, CAM_GLARE = 0.04;
   let camMeter = null, camShooting = false, blurPart = null;
+  // v3.08 (UX walk point 3, user 8 Dec: "A · flash on · ring on · slot on · fly off · extra tap sign"): a shutter tap shows at once.
+  // Before, nothing changed until the photo was saved (up to 3 full-size photos + the sharpness check + the cut to the box), and a
+  // 2nd tap in that time was dropped with no sign. Now at the tap: a buzz, a short white flash, a spinning ring on the button,
+  // "Hold still · saving…" and an empty photo slot (the live picture, dimmed, with a spinner); when saved: "✓ Photo N saved".
+  // A tap while it saves: the button bumps and the hint says "One moment · saving photo N" (still no 2nd photo).
+  let camSlot = null, camWaitTap = false, camSavedUntil = 0, camSavedN = 0;
+  function camTapSigns() {
+    if (state.vibrate && navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* not allowed */ } }
+    const f = $('camFlash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    $('shutter').classList.add('busy');
+    camWaitTap = false; camSavedUntil = 0;
+    camSlot = { n: partsList.length + 1, cv: slotFrame() };
+    $('camHint').textContent = t('cam.saving');
+    renderParts();
+  }
+  function slotFrame() {   // the live picture in the slot (52 px, drawn at 2x)
+    const v = $('camVideo'), cv = document.createElement('canvas'); cv.width = 104; cv.height = 104;
+    try { const w = v.videoWidth, h = v.videoHeight, m = Math.min(w, h); if (m) cv.getContext('2d').drawImage(v, (w - m) / 2, (h - m) / 2, m, m, 0, 0, 104, 104); } catch (e) { /* an empty slot */ }
+    return cv;
+  }
+  function camBusyTap() {
+    const b = $('shutter'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
+    camWaitTap = true;
+    if (camSlot) $('camHint').textContent = t('cam.wait', { n: camSlot.n });
+  }
+  function camShotDone(saved) {
+    camSlot = null;
+    $('shutter').classList.remove('busy');
+    if (saved) { camSavedN = partsList.length; camSavedUntil = Date.now() + 1300; setTimeout(() => { if (!camShooting && camMode === 'photo' && !sweep) $('camHint').textContent = camStatusText(); }, 1350); }
+    renderParts();
+    if (camMeter) setCamStatus(camMeter.st);
+  }
   function camScore(src, w, h) {
     const cw = w * 0.76, ch = h * 0.4, W = 240, H = Math.max(8, Math.round(W * ch / cw));
     const cv = camScore.cv || (camScore.cv = document.createElement('canvas')); cv.width = W; cv.height = H;
@@ -5294,6 +5332,8 @@
   }
   function camStatusText() {
     const m = camMeter;
+    if (camShooting && camSlot) return camWaitTap ? t('cam.wait', { n: camSlot.n }) : t('cam.saving');   // v3.08
+    if (Date.now() < camSavedUntil) return t('cam.saved', { n: camSavedN });
     if (!m) return t('cam.hint.photo');
     if (Date.now() < m.tipUntil) return t('cam.dist');
     if (m.st === 'dark') return t($('camTorch').hidden ? 'cam.st.darkNo' : 'cam.st.dark');
@@ -8320,8 +8360,28 @@
     onPop(e);
     if (lookupAfterBack) { const c = lookupAfterBack; lookupAfterBack = null; lookup(c); }
   });
+  // v3.08 (user 8 Dec: "when fully analysed and I press back I want to go to the start menu, not back to the analysis page"):
+  // Back from the result of a photo read goes past the steps of that read (the camera, "Read a label" with the photo) to the
+  // screen before them, mostly the start screen; also past an older result of the same product (before "Photo again" or
+  // "Add 2nd photo"). The v2.49 rule (a result takes the place of "Read a label") missed the camera step on top of it.
+  // Fix names, What the app read, the photo view and the ⋯ menu still go back to the result.
+  let skipRead = null;
+  function readSkip(st) {
+    if (!skipRead) {
+      const cur = !$('result').hidden && !fixOn && !document.querySelector('.msheet, .pview') && $('detail').hidden && state.current && state.current.p;   // not from a sheet or screen on the result
+      const older = st.view === 'result' && cur && st.code === cur.code && !st.fix && !st.detail && !st.photo && !st.menu;   // "Photo again": the result before it
+      if (cur && cur.source === 'label' && cur.read && cur.read.photo && (st.view === 'label' || st.view === 'cam' || older) && !(ocrBusy || partsBusy)) skipRead = cur.code;
+    }
+    if (!skipRead) return false;
+    if (st.tab === 'scan' && (st.view === 'label' || st.view === 'cam' || (st.view === 'result' && st.code === skipRead && !st.fix && !st.detail && !st.photo && !st.menu))) {
+      try { history.back(); return true; } catch (e) { /* stop here */ }
+    }
+    skipRead = null;
+    return false;
+  }
   function onPop(e) {
     if (moreBack) { const done = moreBack; moreBack = null; done(); return; }   // v2.34: the ⋯ menu took its step back
+    if (readSkip(e.state || { tab: 'scan' })) return;
     closeMore(true);
     const st = e.state || { tab: 'scan' };
     if (!st.photo) closePhotoView(true);                                 // v3.06: the whole photo

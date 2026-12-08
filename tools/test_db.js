@@ -531,6 +531,43 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(Date.now() - t0 < 1500, 'fast enough on a PC: 4 guesses in ' + (Date.now() - t0) + ' ms');
   }
 
+  {
+    console.log('\n36 v3.08: German short forms ("Milch- und Citronensäure"), Austrian names, BG allergen word forms');
+    const sp = x => LCDB.splitIngredients(x).join(' | ');
+    const want = {
+      'Säuerungsmittel Milch- und Citronensäure': 'Säuerungsmittel Milchsäure | Citronensäure',
+      'Säuerungsmittel: Milch - und Citronensäure': 'Säuerungsmittel: Milchsäure | Citronensäure',
+      'Natrium- und Kaliumcitrat': 'Natriumcitrat | Kaliumcitrat',
+      'Milch-, Wein- und Citronensäure': 'Milchsäure | Weinsäure | Citronensäure',
+      'Sonnenblumen- und Rapsöl': 'Sonnenblumenöl | Rapsöl',
+      'Palmkern - und Sojabohnenöl': 'Palmkernöl | Sojabohnenöl',
+      'Gersten - und Weizenmalzmehl': 'Gerstenmalzmehl | Weizenmalzmehl',
+      'Milchsäuerungs - und Reifungskulturen': 'Milchsäuerungskulturen | Reifungskulturen',
+      'Biskuit - und Schokobiskuit': 'Biskuit - und Schokobiskuit',
+      'Emulgator (Soja - und Sonnenblumen - lecithin)': 'Emulgator (Soja - und Sonnenblumen - lecithin)',
+      'Schweine - und Rindfleisch': 'Schweine - und Rindfleisch',   // the data has this name whole
+      'Emulgator: Mono- und Diglyceride von Speisefettsäuren': 'Emulgator: Mono- und Diglyceride von Speisefettsäuren',
+      'Emulgator: Mono - und Diglyceride von Speisefettsäuren': 'Emulgator: Mono - und Diglyceride von Speisefettsäuren',
+      'gluten - und laktosefrei': 'gluten - und laktosefrei' };
+    const bad = Object.keys(want).filter(k => sp(k) !== want[k]);
+    ok(!bad.length, 'short forms: ' + (bad.length ? bad.map(k => k + ' -> ' + sp(k)).join(' || ') : Object.keys(want).length + ' right'));
+    const k = LCDB.checkFood('Zutaten: Tomaten (165 g pro 100 g Ketchup), modifizierte Stärke, Salz, Säureessig (CH, D: Säuerungsmittel Essigsäure), Rote Rüben Saftkonzentrat, Gewürze, Gewürzextrakte, Säuerungsmittel Milch- und Citronensäure, Süßungsmittel Sucralose.', 'de');
+    ok(!k.allergens.length && ['E270', 'E330', 'E955'].every(e => k.additives.some(a => a.e === e)), 'Felix ketchup: no milk (lactic acid is no milk), E270 + E330 + E955: ' + k.allergens.map(a => a.id) + ' / ' + k.additives.map(a => a.e));
+    const ms = LCDB.checkFood('mit Milch - und Sojaeiweiß', 'de').allergens.map(a => a.id).sort().join('+');
+    ok(ms === 'milk+soybeans', '"Milch - und Sojaeiweiß" stays milk + soy: ' + ms);
+    const at = ['Rote Rüben Saftkonzentrat', 'Rote-Rüben-Saftkonzentrat', 'Paradeiser', 'Paradeismark', 'Erdäpfelstärke', 'Karfiol', 'Marillenmark', 'Kren', 'Kukuruz', 'Melanzani', 'Zwetschken', 'Topfen', 'Staubzucker', 'Semmelbrösel', 'Vogerlsalat', 'Eierschwammerl', 'Fisolen', 'Faschiertes'];
+    ok(at.every(n => LCDB.knownFood(n)), 'Austrian names are known: ' + at.filter(n => !LCDB.knownFood(n)).join(', '));
+    const alg = (t, lang) => LCDB.checkFood('x, ' + t + ', y', lang).allergens.map(a => a.id);
+    const yes = [['синапено семе', 'mustard'], ['синапени зърна', 'mustard'], ['горчично семе', 'mustard'], ['горчичен прах', 'mustard'], ['рибен сос', 'fish'], ['рибно брашно', 'fish'],
+      ['скумрия', 'fish'], ['сьомга', 'fish'], ['хек', 'fish'], ['филе от минтай', 'fish'], ['скариди', 'crustaceans'], ['раци', 'crustaceans'], ['калмари', 'molluscs'], ['миди', 'molluscs'],
+      ['октопод', 'molluscs'], ['кус-кус', 'gluten'], ['булгур', 'gluten'], ['Bulgur', 'gluten'], ['Semmelbrösel', 'gluten'], ['Paniermehl', 'gluten'], ['Seitan', 'gluten'], ['Octopus', 'molluscs'], ['Austernsauce', 'molluscs']];
+    const miss = yes.filter(([t, id]) => !alg(t, /[а-я]/i.test(t) ? 'bg' : 'de').includes(id));
+    ok(!miss.length, 'BG / DE / EN allergen words found: ' + (miss.length ? miss.map(x => x[0]).join(', ') : yes.length));
+    const no = [['слънчогледов тахан', 'sesame-seeds'], ['лешников тахан', 'sesame-seeds'], ['рибофлавин', 'fish'], ['динатриеви рибонуклеотиди', 'fish'], ['Austern - pilze', 'molluscs'], ['Austernpilze', 'molluscs'], ['царевичен грис', 'gluten'], ['горчив шоколад', 'mustard']];
+    const wrong = no.filter(([t, id]) => alg(t, /[а-я]/i.test(t) ? 'bg' : 'de').includes(id));
+    ok(!wrong.length, 'no wrong allergens: ' + (wrong.length ? wrong.map(x => x[0]).join(', ') : no.length + ' right'));
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
