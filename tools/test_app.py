@@ -689,7 +689,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.09' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.10' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1180,7 +1180,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v128')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v129')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1777,16 +1777,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v128'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v129'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v128' not in keys: break
+        if 'label-check-v129' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v128' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v129' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -5022,6 +5022,24 @@ with sync_playwright() as p:
     ok(r[2:] == M300[2:], 'v3.00: no split where a word only describes the next one ("Ricotta Soft Cheese", "Sesame Seed", "слънчогледово брашно") (%s)' % r[2:])
     nw = pg.evaluate("async () => (await (await fetch('data/misreads.txt')).text()).split('\\n').filter(l => /^w\\t/.test(l)).length")
     ok(nw >= 40, 'v3.00: data/misreads.txt has the word lines (%s)' % nw)
+    ctx.close()
+
+    # ---- v3.10 (Romanian letters plan, user 8 Dec: "NEXT = the Romanian letters plan"): the reader leaves out ă, ș, ț ----
+    print('v3.10: Romanian letters the reader leaves out (data/ro-letters.txt), "i" = "și" on a Romanian line')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.fixMisreads('Ingrediente: ap, zahr') === 'Ingrediente: apă, zahăr'", timeout=20000)
+    T310 = ['Ingrediente: ap, zahr, ulei de floarea-soarelui, conservani (sorbat de potasiu), lapte i ouă. Poate conine urme de susan.',
+            'INGREDIENTE: AP, ZAHR', 'Zutaten: Wasser, ap, Zucker', 'Sastojci: mlijeko i jaja\nIngrediente: lapte i ouă, zahr',
+            'Ingrediente: zahăr, apă, făină de grâu. Poate conține urme de lapte.', 'Ingredients: water, salt, gum arabic, sugar']
+    r = pg.evaluate("ts => ts.map(t => LC.fixMisreads(t))", T310)
+    ok(r[0] == 'Ingrediente: apă, zahăr, ulei de floarea-soarelui, conservanți (sorbat de potasiu), lapte și ouă. Poate conține urme de susan.',
+       'v3.10: on a Romanian label the left-out letters come back ("ap" -> "apă", "conservani" -> "conservanți", "conine" -> "conține"), a lone "i" is "și" (%s)' % r[0])
+    ok(r[1] == 'INGREDIENTE: APĂ, ZAHĂR', 'v3.10: capitals stay (%s)' % r[1])
+    ok(r[2] == T310[2] and r[5] == T310[5], 'v3.10: no change on a label without Romanian text ("ap" in a German list, "gum" in an English list) (%s)' % [r[2], r[5]])
+    ok(r[3] == 'Sastojci: mlijeko i jaja\nIngrediente: lapte și ouă, zahăr', 'v3.10: the Croatian "i" (and) stays, the Romanian line gets "și" (%s)' % r[3])
+    ok(r[4] == T310[4], 'v3.10: right Romanian words stay (%s)' % r[4])
+    nr = pg.evaluate("async () => (await (await fetch('data/ro-letters.txt')).text()).split('\\n').filter(l => l && l[0] !== '#' && l.split('\\t').length === 2).length")
+    ok(nr >= 1000, 'v3.10: data/ro-letters.txt has the reader forms (%s)' % nr)
     ctx.close()
 
     # ---- v3.01 (reader plan 3a/3b leftovers: the rest of the joined-name rules) ----

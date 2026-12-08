@@ -6223,7 +6223,41 @@
         else if (f[0] === 'k' && f[1]) k.add(f[1]);
       }
       MISREAD = { w, c, k };
-    }).catch(() => { /* offline before the first visit: no misread fixes */ });
+    }).catch(() => { /* offline before the first visit: no misread fixes */ }).then(() => roLettersLoad());
+  }
+  // v3.10 (Romanian letters plan, 8 Dec): the photo reader's Latin letter list has no ă, ș, ț, so on a Romanian label it leaves them
+  // out ("apă" -> "ap", "conservanți" -> "conservani", "și" -> "i"; 0 of 540 "ă" on the 100 Romanian gold photos). data/ro-letters.txt
+  // (tools/build_words_ro.py, Open Food Facts words) gives the word for such a form ("ap" -> "apă"). Only on a label with Romanian text
+  // (2+ Romanian label words), only for a word that is not a known word; capitals stay as read. A lone "i" between two words on a
+  // Romanian line is "și" (not on a line with č ć ž đ: Croatian / Serbian "i" = and).
+  let ROLET = null;
+  function roLettersLoad() {
+    return fetch('data/ro-letters.txt').then(r => (r.ok ? r.text() : '')).then(txt => {
+      const m = new Map();
+      for (const line of txt.split('\n')) { const f = line.split('\t'); if (f.length === 2 && f[0] && f[1] && line[0] !== '#') m.set(f[0], f[1]); }
+      ROLET = m.size ? m : null;
+    }).catch(() => { /* offline before the first visit: no Romanian letter fixes */ });
+  }
+  const RO_MARK = /(?<!\p{L})(ingrediente|poate|con[tțţ]?i?ne|con[tțţ]?in(?:ut)?|urme|zah[aăàã]?r|ulei|lapte|f[aăàã]?in[aăàã]|amidon|conservan[tțţ]?i?|emulsifian[tțţ]?i?|acidifian[tțţ]?i?|aciditate|arome|arom[aăàã]|sodiu|gr[aăàã]?sim[ei]|ce[aă]?p[aăàã]?|ou[aăàã]|praf|ardei|usturoi|piper|condimente|porumb|gr[aâ]u)(?!\p{L})/giu;
+  const RO_LINE = /[ăâîșțşţ]|(?<!\p{L})(?:ingrediente|poate|con[tțţ]?i?ne|urme|zah[aăàã]?r|ulei|lapte|sare|ap[aăàã]?)(?!\p{L})/iu;
+  function fixRomanian(s) {
+    if (!ROLET) return s;
+    const marks = new Set(); for (const m of s.matchAll(RO_MARK)) marks.add(LCDB.norm(m[1]));
+    if (marks.size < 2) return s;
+    return s.split('\n').map(line => {
+      let fixed = false;
+      line = line.replace(/[\p{L}\p{M}]+/gu, word => {
+        if (word.length < 2 || /[\u0400-\u04FF]/.test(word)) return word;
+        const k = LCDB.norm(word).replace(/ /g, '');
+        if (!k || (LEXALL && LEXALL.has(k))) return word;
+        const to = ROLET.get(k);
+        if (!to) return word;
+        fixed = true;
+        return caseLike(word, to);
+      });
+      if ((fixed || RO_LINE.test(line)) && !/[čćžđČĆŽĐ]/.test(line)) line = line.replace(/(?<=\p{L}[,.)]?\s)i(?=\s\p{L})/gu, 'și');
+      return line;
+    }).join('\n');
   }
   const RU_LINE = /[ыэё]|\p{Script=Cyrillic}(?:ое|ый|ые)(?!\p{L})/iu;
   const caseLike = (orig, w) => (orig.length > 1 && orig === orig.toUpperCase() && orig !== orig.toLowerCase() ? w.toUpperCase()
@@ -6233,8 +6267,8 @@
     // table, 25 of 2,000 photos: "белтьк", "фъстьци", "сьдържа"): before a consonant it is "ъ". Not on a Russian line (ы э ё or
     // a word on -ое/-ый/-ые: "растительное", "пальмовое"), where "ь" is right. tools/build_misreads.js does the same (bgSoft).
     s = String(s || '').split('\n').map(line => (RU_LINE.test(line) ? line : line.replace(/ь(?=[бвгджзйклмнпрстфхцчшщ])/g, 'ъ').replace(/Ь(?=[БВГДЖЗЙКЛМНПРСТФХЦЧШЩ])/g, 'Ъ'))).join('\n');
-    if (!MISREAD || !LEXALL) return s;
-    return s.replace(/[\p{L}\p{M}]+/gu, word => {
+    if (!MISREAD || !LEXALL) return fixRomanian(s);
+    return fixRomanian(s.replace(/[\p{L}\p{M}]+/gu, word => {
       if (word.length < 3) return word;
       const k = LCDB.norm(word).replace(/ /g, '');
       if (!k || LEXALL.has(k)) return word;
@@ -6250,7 +6284,7 @@
         }
       }
       return hits.size === 1 ? caseLike(word, [...hits.values()][0]) : word;
-    });
+    }));
   }
   // v2.79 (user 3 Dec: "EIER gekOCht"): big and small letters mixed by the reader in one word. Letters whose big and small
   // forms differ only in size (c o s u v w x z k j ö ü ø …, most Cyrillic letters) and "i" take the case of the other letters
