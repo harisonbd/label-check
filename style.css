@@ -1907,3 +1907,103 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .pv-f { position: absolute; border: 3px solid var(--mk); border-radius: 3px; box-sizing: border-box; pointer-events: none; box-shadow: 0 0 0 2px rgba(0, 0, 0, .45); }
 .pv-f.gap { border-style: dashed; }
 .pv-hint { margin: 0; padding: 10px 14px; color: #bbb; font-size: .85rem; text-align: center; }
+
+/* ---------- v3.07: the result screen "G2" (user's mockup line "A · fix look Stripes · ring 120px · zero shown on · why rows off") ----------
+   "to fix" has no colour of its own: white stripes (navy in light) = not finished yet. One look for "to fix" everywhere. */
+:root { --fx: var(--ink); --fxgap: var(--card); }
+.appbar.g2bar { gap: 8px; }
+.g2prod { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.g2th { width: 36px; height: 36px; flex: none; border-radius: 9px; overflow: hidden; display: grid; place-items: center; background: var(--card); color: var(--muted); }
+.g2th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.g2th.none { border: 2px dashed var(--muted); background: transparent; }
+.g2th svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.g2prod .t { display: grid; min-width: 0; line-height: 1.15; }
+.g2prod b { font-size: 1.05rem; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g2prod small { color: var(--muted); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g2bar .nameform { min-width: 0; }
+.qa.g2 { margin: 0; }
+.g2hero { display: flex; align-items: center; gap: 16px; margin: 6px 0 0; }
+.g2ring { position: relative; flex: none; width: 120px; height: 120px; display: grid; place-items: center; }
+.g2ring svg.g2r { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.g2c { position: relative; display: grid; justify-items: center; line-height: 1; }
+.g2c b { font-size: 26px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.g2c.long b { font-size: 23px; }
+.g2c small { color: var(--muted); font-size: .74rem; margin-top: 4px; }
+.g2r .s-o { fill: var(--green); }
+.g2r .s-i { fill: var(--info); }
+.g2r .s-c { fill: var(--orange); }
+.g2r .s-r { fill: var(--red); }
+.g2r .s-n { fill: var(--grey); }
+.g2r .s-f { fill: url(#g2hz); stroke: var(--fx); stroke-width: 1.4; }
+.g2r .hz0 { fill: var(--card); }
+.g2r .hz1 { fill: var(--fx); }
+.g2r.mo .seg { opacity: 0; animation: g2seg .25s ease-out forwards; }
+@keyframes g2seg { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .g2r.mo .seg { opacity: 1; animation: none; } }
+.g2tx { flex: 1; min-width: 0; display: grid; gap: 6px; justify-items: start; }
+.qa.g2 .qw { display: block; margin: 0; text-align: left; }
+.qa.g2 .qw b { display: block; font-size: 1.7rem; font-weight: 800; line-height: 1.05; color: var(--ci); }
+.qa.g2 .qw b.long { font-size: clamp(1.25rem, 5.8vw, 1.5rem); }
+.g2chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.g2chip { --c: var(--info-ink); min-height: 30px; padding: 4px 10px; border-radius: 999px; font: inherit; font-size: .84rem; font-weight: 700; line-height: 1.25; text-align: left;
+  color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line)); cursor: pointer; overflow-wrap: anywhere; }
+.g2chip.hot { font-size: .9rem; padding: 5px 12px; border-width: 1.5px; }
+.g2chip.g-red { --c: var(--red-ink); }
+.g2chip.g-orange { --c: var(--orange-ink); }
+.g2chip.more { --c: var(--muted); }
+.g2chip[aria-expanded="true"] { outline: 2px solid var(--c); outline-offset: 1px; }
+.g2fix { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: .92rem; font-weight: 750; text-align: left; cursor: pointer; }
+.g2fix svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.g2why { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--card); display: grid; gap: 6px; }
+.g2wt { display: flex; align-items: flex-start; gap: 12px; }
+.g2wt .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; margin: 3px 4px 0 2px; background: var(--dc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dc) 30%, transparent); }
+.g2wt .qtx { display: grid; gap: 2px; min-width: 0; }
+.g2wt strong { font-weight: 700; overflow-wrap: anywhere; }
+.g2wt small { color: var(--muted); font-size: .85rem; line-height: 1.35; }
+.g2wa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.g2wa .linkbtn { padding: 8px 0; min-height: 40px; }
+.g2tiles { display: grid; gap: 8px; margin: 16px 0 0; }
+.g2t { --c: var(--green); --ct: var(--green-ink); position: relative; min-width: 0; min-height: 78px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 6px 2px;
+  border-radius: 16px; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); color: var(--ink); font: inherit; cursor: pointer; }
+.g2t.g-red { --c: var(--red); --ct: var(--red-ink); }
+.g2t.g-orange { --c: var(--orange); --ct: var(--orange-ink); }
+.g2t.g-info { --c: var(--info); --ct: var(--info-ink); }
+.g2t.g-nodata { --c: var(--grey); --ct: var(--muted); }
+.g2t.zero { opacity: .5; border-color: color-mix(in srgb, var(--c) 40%, var(--line)); }
+.g2t .num { font-size: 1.9rem; font-weight: 850; line-height: 1; color: var(--ct); font-variant-numeric: tabular-nums; }
+.g2t small { max-width: 100%; font-size: .74rem; font-weight: 700; line-height: 1.1; color: var(--muted); text-align: center; overflow-wrap: normal; word-break: normal; }
+.g2tiles.n5 .g2t, .g2tiles.n6 .g2t { padding: 6px 0; }
+.g2tiles.n5 .g2t small, .g2tiles.n6 .g2t small { font-size: .7rem; }
+.g2tiles.n5 .g2t.fix svg, .g2tiles.n6 .g2t.fix svg { right: 4px; top: 4px; width: 13px; height: 13px; }
+.g2t.fix { --c: var(--fx); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fx) 34%, var(--card)) 0 5px, var(--card) 5px 10px); border: 2px solid var(--fx); }
+.g2t.fix .num, .g2t.fix small { color: var(--fx); text-shadow: 0 0 6px var(--card), 0 0 2px var(--card); }
+.g2t.fix svg { position: absolute; right: 6px; top: 6px; width: 15px; height: 15px; fill: none; stroke: var(--fx); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.g2may { margin: 12px 2px 0; font-size: .9rem; color: var(--muted); }
+.g2may b { color: var(--ink); }
+.g2may .mine { color: var(--orange-ink); font-weight: 700; }
+.g2small { margin: 12px 2px 0; font-size: .88rem; color: var(--muted); }
+.g2link { display: block; margin: 2px auto 0; min-height: 40px; padding: 8px 0; font-size: .9rem; font-weight: 650; text-decoration: none; text-align: center; }
+.qa.g2 .qtip, .qa.g2 .qshort { margin-top: 10px; }
+.qa.g2 .qlist.qacc { margin-top: 12px; }
+.qa.g2 .typerow { justify-content: flex-start; }
+.qa.g2 + .qbar, #result .qa.g2 ~ .qbar { margin-top: 14px; }
+/* the sheets: the product (Name / Product photo / Barcode / Kind) and the ⋯ menu's new rows */
+.mitem .t { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.mitem .t b { font-weight: 600; }
+.mitem .t small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.mitem svg.chev { width: 18px; height: 18px; }
+.mitem.static { cursor: default; }
+a.mitem { text-decoration: none; }
+.odinfo.inmenu { margin: 4px 0 6px; }
+.qsrc.inmenu { margin: 0 8px 6px; text-align: left; }
+/* "What the app read" and "Fix names": the names to fix in stripes, no amber any more (v3.06 #F2B544 -> stripes) */
+.readB, .fxs, .fxs-done, .pview { --mk: var(--fx); }
+.readB .rd-badge { color: var(--card); }
+.readB .chip.q { border: 2px solid var(--fx); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fx) 30%, var(--card)) 0 4px, var(--card) 4px 8px); color: var(--ink); text-shadow: 0 0 4px var(--card); }
+.readB .chip.q::after { color: var(--ink); }
+.readB .phf.q { border: 3px solid transparent; border-image: repeating-linear-gradient(135deg, var(--fx) 0 3px, var(--fxgap) 3px 6px) 3; background: color-mix(in srgb, var(--fx) 12%, transparent); }
+.fxs-dots i.on { background: repeating-linear-gradient(135deg, var(--fx) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--fx); }
+.fxs-img .rq-f { border: 3px solid transparent; border-image: repeating-linear-gradient(135deg, var(--fx) 0 3px, var(--fxgap) 3px 6px) 3; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.fxs-img .rq-f.gap { border: 2.5px dashed var(--fx); border-image: none; }
+.pv-f { border: 4px solid transparent; border-image: repeating-linear-gradient(135deg, var(--fx) 0 4px, var(--fxgap) 4px 8px) 4; }
+.pv-f.gap { border: 3px dashed var(--fx); border-image: none; }

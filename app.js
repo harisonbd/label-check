@@ -311,7 +311,7 @@
       own.offInfo = info;
       const cur = state.current && state.current.p;
       if (q && q.image && !own.image) { own.image = q.image; if (cur && cur.code === own.code) { cur.image = q.image; afterFront(cur); } }
-      if (cur && cur.code === own.code) { cur.offInfo = info; const o = $('offLine'), n = offLine(cur); if (o && n) o.replaceWith(n); else if (n && $('answer')) $('answer').append(n); }
+      if (cur && cur.code === own.code) { cur.offInfo = info; const o = $('offLine'), n = offLine(cur); if (o && n) o.replaceWith(n); else if (n && $('answer') && $('answer').classList.contains('v-unknown')) $('answer').append(n); }   // v3.07: in G2 the line is in the ⋯ menu
     }).catch(() => { /* offline: no picture */ });
   }
   // A name you gave a product wins over the name from the databases (kept on the phone and in the backup).
@@ -1449,17 +1449,12 @@
     const lone = labelInMenu(p, a);
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
-      // v2.61 (user: "yes go"): the same top bar as the other screens: round ‹ + "Result"
-      el('div', { class: 'appbar' }, el('button', { class: 'iconbtn panel-back round', id: 'resBack', type: 'button', 'aria-label': t('d.back'), onclick: resultBack }, icon(ICON.back)),
-        el('h2', { text: t('res.title') })),
-      answerCard(p, a),
-      nextSteps(p, a, rc, known),   // v2.65: "Fix N names" · "+ Barcode" · "Ingredients"
-      rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v2.35: not for typed lists; v2.65: opened with "Fix N names")
-      (grey && photo && !a.unrec) || ask2 ? el('div', { class: 'qtip', id: 'capHint' },   // v2.66: not for names to fix ("Fix N names" is the way)
-        icon(ICON.scan),
-        el('p', { text: t('cap.' + (ask2 ? (orangeN ? 'Orange' : 'Cut') : a.weak || (a.unknown ? 'Glare' : 'Few'))) }),
-        a.verdict !== 'unknown' ? el('button', { class: 'btn btn-ghost', id: 'secondBtn', type: 'button', onclick: () => secondPhoto(p) },
-          icon(ICON.again), el('span', { text: t(ask2 ? 'btn.second2' : 'btn.second') })) : null) : null,
+      // v3.07 (G2): the top bar has the product (thumb, name, brand · kind) and the ⋯ menu; under it the ring, the word and the tiles.
+      // "Fix N names" is the "✎ N names to fix" line and tile; "Ingredients" and the Open Food Facts line are in the ⋯ menu.
+      g2Bar(p),
+      known ? g2Card(p, a, rc, ask2) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
+      rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v3.07: from the ⋯ menu or "See all N names")
+      (grey && photo && !a.unrec && !known) ? el('div', { class: 'qtip', id: 'capHint' }, icon(ICON.scan), el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) })) : null,
       p.kind === 'cosmetic' && known && needsUse(p, a) ? useBar(p) : null,
       el('div', { id: 'details', class: 'details', hidden: known ? !state.detailsOpen : null }, ...[
         known ? detailsTop(p, a) : null,
@@ -1494,7 +1489,7 @@
   function toggleDetails(open, scroll) {
     state.detailsOpen = open === undefined ? !state.detailsOpen : !!open;
     const d = $('details'), b = $('detBtn');
-    if (d && b) d.hidden = !state.detailsOpen;
+    if (d) d.hidden = !state.detailsOpen;                 // v3.07: "Ingredients" is in the ⋯ menu (no button on the screen)
     if (b) b.setAttribute('aria-expanded', String(state.detailsOpen));
     if (scroll && d && state.detailsOpen) d.scrollIntoView({ behavior: smooth(), block: 'start' });
   }
@@ -1540,7 +1535,7 @@
   // does it have (list, nutrition, photo); the main nutrition values. Missing data: "Quick capture for Claude" + a web search
   // (shop pages show the list; the app only links to them: shop texts are the shops' own content).
   const SHOP_SEARCH = c => 'https://duckduckgo.com/?q=' + encodeURIComponent(c + ' Zutaten');
-  function offLine(p) {
+  function offLine(p, menu) {
     if (!p || !isBarcode(p.code)) return null;
     const saved = state.products[p.code] || {}, info = p.offInfo || saved.offInfo;
     if (!info) return null;
@@ -1555,13 +1550,14 @@
       if (parts.length) kids.push(el('p', { class: 'odnut', text: parts.join(' · ') + ' ' + t(n.ml ? 'odb.per100ml' : 'odb.per100g') }));
     }
     const noList = info.none || !info.list;
-    if (noList || (info.db !== 'obf' && !info.nut)) kids.push(el('div', { class: 'odact' },
+    if (!menu && (noList || (info.db !== 'obf' && !info.nut))) kids.push(el('div', { class: 'odact' },
       el('button', { class: 'linkbtn', type: 'button', id: 'odCap', text: t('qc.forClaude'), onclick: () => quickCapture(p) }),
       noList ? link(SHOP_SEARCH(p.code), t('odb.shop')) : null));
-    return el('div', { class: 'odinfo', id: 'offLine' }, ...kids);
+    return el('div', { class: 'odinfo' + (menu ? ' inmenu' : ''), id: 'offLine' }, ...kids);
   }
   const dayMonth = ms => { try { return new Date(ms).toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
-  function sourceMark(p) {
+  const chgLine = p => (p.claude && p.claude.changed ? el('p', { class: 'qchg', id: 'qChg' }, icon(ICON.warn), el('span', { text: t(p.claude.changed.sent ? 'chg.sent' : 'chg.line') })) : null);
+  function sourceMark(p, menu) {
     let ic = 'code', txt = 'src.barcode', sub = '', db = true, hint = '';
     const when = p.claude && p.claude.at > 1e12 ? dayMonth(p.claude.at) + ' · ' : '';   // v2.83 (mockup "date on"): "3 Dec · "
     if (p.source === 'off' || p.source === 'obf') {
@@ -1574,8 +1570,8 @@
     else if (p.read && p.read.photo) { ic = 'cam'; txt = 'src.photo'; db = false; if (p.readOk) sub = t('src.byYou'); }   // v2.65 tidy: no hint line (the count shows it)
     else { ic = 'kbd'; txt = 'src.typed'; db = false; }
     // v2.83 (mockup "result A"): the database list changed since Claude's check -> one orange line under it
-    const chg = p.claude && p.claude.changed ? el('p', { class: 'qchg', id: 'qChg' }, icon(ICON.warn), el('span', { text: t(p.claude.changed.sent ? 'chg.sent' : 'chg.line') })) : null;
-    return el('div', { class: 'qsrc', id: 'qSrc' },
+    const chg = menu ? null : chgLine(p);   // v3.07: in the ⋯ menu the orange line stays on the screen (under the tiles)
+    return el('div', { class: 'qsrc' + (menu ? ' inmenu' : ''), id: 'qSrc' },
       el('span', { class: 'qsrc-chip' + (db ? ' db' : '') }, icon(ICON[ic]), el('span', {}, t(txt), sub ? el('small', { text: ' · ' + sub }) : null)),
       hint ? el('small', { class: 'qsrc-hint', text: hint }) : null, chg);
   }
@@ -1630,8 +1626,7 @@
     const fl = v === 'okyou' ? el('p', { class: 'qy one acc', id: 'oneLine', text: tn('qa.accN', acc) })
       : items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
     const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
-      nameRow(p),
-      qWord(p, v),
+      qWord(p, v),   // v3.07: the name is in the top bar (g2Bar); this card is only for "No ingredients" now
       fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
       items.length ? countLine(items, a, p) : null,
       shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null
@@ -1688,6 +1683,180 @@
     if (p.ingredientsText && v !== 'unknown' && kindUnsure(p)) card.append(typeChip(p));
     // v2.43: a label product without a barcode can get one, so the next scan finds it (v2.65: the "+ Barcode" step button)
     return card;
+  }
+  // ---------- v3.07: the result screen "G2" (UX walk 7-8 Dec, point 4 "result screen too busy"; user's mockup line
+  // "A · fix look Stripes · ring 120px · zero shown on · why rows off"; mockup artifact SV36sDJqBbusD2xF3rYP3u, version 3) ----------
+  // Top bar: ‹ + the product (thumb, name, "brand · kind"; a tap = sheet Name / Product photo / Barcode / Kind) + ⋯.
+  // Hero: a ring with one part per name in label order (a name to fix = a striped part that sticks out) and "done/n checked";
+  // beside it the answer word, the red + orange names as chips (tap = why + "OK for me"), "✎ N names to fix", the allergens.
+  // Tiles: [✎ to fix] avoid · check · info · clear [· no data], always in this order; each opens the list at its group.
+  // Under them: "May contain", the 2nd-photo link, the rare small lines; the bottom bar as before.
+  let whyOpen = null;                                       // { code, i }: the chip whose "why" is open
+  let ringSeen = null;                                      // the code whose ring parts faded in (once per opening)
+  const fixOf = (p, items) => (okedBy(p) ? [] : items.filter(it => doubtOf(p, it)));
+  function ringOf(items, fx) {                              // o clear · i info · c check · r avoid · n no data / checked by you · f to fix
+    const fs = new Set(fx);
+    return items.map(it => {
+      if (fs.has(it)) return 'f';
+      if (unkState(it) || it.state === 'kept') return 'n';
+      const g = it.r.group;
+      return g === 'red' ? 'r' : g === 'orange' ? 'c' : g === 'info' ? 'i' : g === 'nodata' ? 'n' : 'o';
+    });
+  }
+  // filled sectors, every part r 41-49, a gap of 2 degrees (1.2 above 30 names); a name to fix = r 37.5-52.5 with stripes
+  function ringSvg(seg, anim) {
+    const n = seg.length, X = 50, gap = (n > 30 ? 1.2 : 2) * Math.PI / 180;
+    const P = (r, a) => (X + r * Math.cos(a)).toFixed(2) + ' ' + (X + r * Math.sin(a)).toFixed(2);
+    const sector = (r0, r1, a0, a1) => {
+      const big = a1 - a0 > Math.PI ? 1 : 0;
+      return 'M' + P(r1, a0) + ' A' + r1 + ' ' + r1 + ' 0 ' + big + ' 1 ' + P(r1, a1) + ' L' + P(r0, a1) + ' A' + r0 + ' ' + r0 + ' 0 ' + big + ' 0 ' + P(r0, a0) + ' Z';
+    };
+    let s = '<svg class="g2r' + (anim ? ' mo' : '') + '" viewBox="-4 -4 108 108" aria-hidden="true"><defs><pattern id="g2hz" patternUnits="userSpaceOnUse" width="3.2" height="3.2" patternTransform="rotate(45)">'
+      + '<rect class="hz0" width="3.2" height="3.2"/><rect class="hz1" width="1.5" height="3.2"/></pattern></defs>';
+    seg.forEach((c, i) => {
+      const a0 = (i / n) * 2 * Math.PI - Math.PI / 2 + gap / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2 - gap / 2;
+      const d = c === 'f' ? sector(37.5, 52.5, a0 - gap * 0.15, a1 + gap * 0.15) : sector(41, 49, a0, a1);
+      s += '<path class="seg s-' + c + '" d="' + d + '"/>';   // the fade-in delays are set after (CSP: no style attributes)
+    });
+    return s + '</svg>';
+  }
+  // the names to fix: the "Fix names" screen; a typed list has no such screen: the list opens at the first one (as "N not recognised ›" did)
+  function fixOpen(p, a, rc) {
+    if (rc) { openFix(p); return; }
+    const x = readItems(p, a).find(unkState);
+    if (!x) return;
+    toggleDetails(true);
+    jumpTo(x.r.i);
+  }
+  function g2Bar(p) {
+    const src = picOf(p), kind = t(kindKey(p.kind));
+    const sub = p.name ? [p.brand, kind].filter(Boolean).join(' · ') : t('g2.tapAdd', { kind });
+    return el('div', { class: 'appbar g2bar' },
+      el('button', { class: 'iconbtn panel-back round', id: 'resBack', type: 'button', 'aria-label': t('d.back'), onclick: resultBack }, icon(ICON.back)),
+      el('button', { class: 'g2prod', id: 'prodBtn', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': t('g2.this') + ': ' + (p.name || t('g2.noName')), onclick: () => openProd(p) },
+        el('span', { class: 'g2th' + (src ? '' : ' none') }, src ? el('img', { src, alt: '', onerror: () => { if (src === p.image) { badPics.add(src); afterFront(p); } } }) : icon(ICON.cam)),
+        el('span', { class: 't' },
+          el('b', { id: 'prodName', text: p.name || t('g2.noName') }),
+          el('small', { id: 'prodSub' }, sub, p.name && p.nameFrom === 'photo' ? [' · ', el('span', { class: 'fromphoto', text: t('name.fromPhoto') })] : null))),
+      el('button', { class: 'iconbtn morebtn', type: 'button', id: 'moreBtn', 'aria-haspopup': 'dialog', 'aria-label': t('more.title'), title: t('more.title'),
+        onclick: () => openMore(p) }, icon(ICON.dots)));
+  }
+  function g2Card(p, a, rc, ask2) {
+    const v = shownV(a), word = t('v.' + v), items = readItems(p, a), fx = fixOf(p, items), seg = ringOf(items, fx);
+    const nOf = c => seg.filter(x => x === c).length, fixN = fx.length, go = () => fixOpen(p, a, rc);
+    // the ring: one part per name; "done/n checked" inside (done = the names not to fix)
+    let ring = null;
+    if (seg.length) {
+      const anim = ringSeen !== p.code && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      ringSeen = p.code;
+      const w = el('div', { class: 'g2ring', id: 'qCount', role: 'img', 'aria-label': t('cnt.of', { n: seg.length - fixN, of: seg.length }) });
+      w.innerHTML = ringSvg(seg, anim);
+      if (anim) w.querySelectorAll('.seg').forEach((x, i) => { x.style.animationDelay = (i * (seg.length > 30 ? 0.015 : 0.03)).toFixed(3) + 's'; });
+      w.append(el('div', { class: 'g2c' + (seg.length > 9 ? ' long' : '') }, el('b', { text: (seg.length - fixN) + '/' + seg.length }), el('small', { text: t('g2.checked') })));
+      ring = w;
+    }
+    // the red and orange names (and the ones from your profile) as chips; a tap shows why, with "OK for me" for an orange one.
+    // The blue points that had their own row before (v2.48 doses close to the limit, v2.50 medicine fillers, …) are blue chips after them.
+    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'),
+      a.rows.filter(r => r.group === 'info' && !r.accepted && ['doseNear', 'medInfo', 'formNotEU', 'annexInfo', 'liqInfo', 'recallFake'].includes(r.why)));
+    if (whyOpen && (whyOpen.code !== p.code || !hot.some(r => r.i === whyOpen.i))) whyOpen = null;
+    const shown = hot.slice(0, HOT_MAX);
+    const title = r => rowTitle(r).title + (r.why === 'allergen' && r.traceOnly ? ' (' + t('qa.traceMark') + ')' : '');
+    const chips = hot.length ? el('div', { class: 'g2chips', id: 'qList' },
+      shown.map(r => el('button', { type: 'button', class: 'g2chip hot g-' + r.group, 'data-i': String(r.i), 'aria-expanded': String(!!whyOpen && whyOpen.i === r.i), 'aria-controls': 'qWhy',
+        text: title(r), onclick: () => { whyOpen = whyOpen && whyOpen.i === r.i ? null : { code: p.code, i: r.i }; renderResult(p); } })),
+      hot.length > shown.length ? el('button', { type: 'button', class: 'g2chip more', text: '+' + (hot.length - shown.length), onclick: () => openGroup(hot[shown.length].group) }) : null) : null;
+    const wr = whyOpen ? hot.find(r => r.i === whyOpen.i) : null;
+    const why = wr ? (() => {
+      const rt = rowTitle(wr), line = [...new Set([chipOf(wr), rt.why].filter(Boolean))].join(' · ');
+      return el('div', { class: 'g2why g-' + wr.group, id: 'qWhy' },
+        el('div', { class: 'g2wt' }, rdot(wr), el('span', { class: 'qtx' }, el('strong', { text: title(wr) }), line ? el('small', { text: line }) : null)),
+        el('div', { class: 'g2wa' },
+          wr.group === 'orange' ? el('button', { type: 'button', class: 'qaccbtn', text: t('qa.accept'), 'aria-label': t('qa.acceptAria', { name: rt.title }), onclick: () => { whyOpen = null; acceptRow(p, wr, true); } }) : null,
+          el('button', { type: 'button', class: 'linkbtn', id: 'qWhyMore', text: t('g2.more'), onclick: e => openDetail(wr.i, e.currentTarget) })));
+    })() : null;
+    // your food allergens (not the ones already red)
+    let algs = null;
+    if (p.kind !== 'cosmetic' && p.kind !== 'household') {
+      const names = new Map(LCDB.foodAllergens(LANG).map(x => [x.id, x.name])), red = new Set(), ids = [];
+      a.rows.forEach(r => { if (r.group === 'red') (r.allergens || []).forEach(x => red.add(x.id)); });
+      a.rows.forEach(r => (r.allergens || []).forEach(x => { if (!x.trace && !red.has(x.id) && !ids.includes(x.id)) ids.push(x.id); }));
+      if (ids.length) algs = el('div', { class: 'g2chips', id: 'qAlg' }, ids.map(id => el('button', { type: 'button', class: 'g2chip g-info', text: cap(names.get(id) || id), onclick: () => openGroup('info') })));
+    }
+    const hero = el('div', { class: 'g2hero' }, ring,
+      el('div', { class: 'g2tx' },
+        el('div', { class: 'qw' }, el('b', { class: word.length > 12 ? 'long' : null, text: word })),
+        chips,
+        fixN ? el('button', { class: 'g2fix', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('span', { text: tn('g2.fixN', fixN) })) : null,
+        algs));
+    // the tiles: [to fix] avoid · check · info · clear (· no data), always in this order; a 0 tile is faded
+    const tile = (g, n, open) => el('button', { type: 'button', class: 'g2t g-' + g + (n ? '' : ' zero'), id: 'tile-' + g, 'data-g': g, onclick: open },
+      el('span', { class: 'num', text: String(n) }), el('small', { text: t('g2.t.' + g) }));
+    const grey = seg.length ? nOf('n') : 0;
+    const tiles = [
+      fixN ? el('button', { type: 'button', class: 'g2t fix', id: 'fixTile', 'aria-label': tn('g2.fixN', fixN), onclick: go },
+        icon(ICON.pen), el('span', { class: 'num', text: String(fixN) }), el('small', { text: t('g2.t.fix') })) : null,
+      tile('red', a.counts.red, () => openGroup('red')),
+      tile('orange', a.counts.orange, () => openGroup('orange')),
+      tile('info', a.counts.info, () => openGroup('info')),
+      tile('green', seg.length ? nOf('o') : a.counts.green, () => openGroup('green')),
+      grey ? tile('nodata', grey, () => openGroup(a.counts.nodata ? 'nodata' : 'green')) : null
+    ].filter(Boolean);
+    const tileRow = el('div', { class: 'g2tiles n' + tiles.length, id: 'qTiles', role: 'group', 'aria-label': t('strip.aria') }, ...tiles);
+    tileRow.style.gridTemplateColumns = 'repeat(' + tiles.length + ', minmax(0, 1fr))';   // CSP: set through the style object
+    // "May contain: …" (your allergens there in orange)
+    const tr = a.traces && a.traces.all.length ? a.traces.all : null;
+    const may = tr ? el('p', { class: 'g2may', id: 'qMay' }, el('b', { text: t('g2.may') }), ' ',
+      tr.flatMap((x, i) => [i ? ', ' : null, state.allergens.food.includes(x.id) ? el('span', { class: 'mine', text: cap(x.name) }) : cap(x.name)]).filter(Boolean)) : null;
+    // the 2nd photo: the v3.04 rule (orange or cut names) = a link; a photo with no list or a weak read keeps its reason as a small line
+    const photo = !!(p.read && p.read.photo), grey2 = (a.verdict === 'partial') && photo && !a.unrec && !ask2;
+    const why2 = !photo || a.verdict !== 'partial' ? null : a.noList ? t('qa.recheckLine') : a.weak ? t('cap.' + a.weak) : grey2 ? t('cap.' + (a.unknown ? 'Glare' : 'Few')) : null;
+    const second = ask2 || why2 ? el('button', { class: 'linkbtn g2link', id: 'secondBtn', type: 'button', text: t(ask2 ? 'g2.second' : 'btn.second'), onclick: () => secondPhoto(p) }) : null;
+    // what you accepted in this product, with "Undo" (as before)
+    const accRows = a.rows.filter(r => r.accepted);
+    const acc = accRows.length ? el('ul', { class: 'qlist qacc', id: 'qAcc' }, accRows.map(r => el('li', { class: 'qacc-li' },
+      el('div', { class: 'qrow done' }, el('i', { class: 'dot acc mk', 'data-m': '✓', 'aria-hidden': 'true' }),
+        el('span', { class: 'qtx' }, el('strong', { text: r.kind === 'food' && r.additives && r.additives.length === 1 ? rowTitle(r).title : r.label }), el('small', { text: t('qa.acceptedLine') }))),
+      el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))) : null;
+    return el('section', { class: 'qa g2 v-' + v, id: 'answer', 'aria-label': word }, ...[
+      hero, why, tileRow, may,
+      why2 ? el('p', { class: 'g2small', id: 'capHint', text: why2 }) : null,
+      second,
+      shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null,
+      chgLine(p),
+      p.capture && !(p.claude && p.claude.at > p.capture.at) ? el('p', { class: 'qtip capwait', id: 'capWait', text: t('qc.waiting', { n: p.capture.n || 1 }) }) : null,
+      countryBox(p),
+      acc,
+      p.ingredientsText && kindUnsure(p) ? typeChip(p) : null
+    ].filter(Boolean));
+  }
+  // the sheet of the product: Name / Product photo / Barcode / Kind
+  function sheetOpen(sheet) {
+    sheet.addEventListener('click', e => { if (e.target === sheet) closeMore(); });
+    try { history.pushState(Object.assign({}, history.state || {}, { menu: 1 }), ''); } catch (e) { /* ignore */ }
+    document.body.append(sheet);
+    document.documentElement.classList.add('noscroll');
+    const first = sheet.querySelector('.mitem');
+    if (first) first.focus();
+  }
+  const kindSegs = (p, k) => el('div', { class: 'mkind', role: 'group', 'aria-label': t('label.kind') },
+    el('span', { text: t('label.kind') }),
+    el('div', { class: 'segs typesegs' }, ['food', 'cosmetic', 'household'].map(v => el('button', { type: 'button', class: 'seg', 'aria-pressed': String(v === k),
+      text: t(kindKey(v)), onclick: () => closeMore().then(() => { if (v !== k) setKind(p, v); }) }))));
+  function openProd(p) {
+    closeMore();
+    const row = (id, b, s, fn) => el('button', { class: 'mitem g2row', type: 'button', id, onclick: () => closeMore().then(fn) },
+      el('span', { class: 't' }, el('b', { text: b }), s ? el('small', { text: s }) : null), icon(ICON.chev, 'chev'));
+    const code = isBarcode(p.code) ? p.code : '';
+    sheetOpen(el('div', { class: 'msheet', id: 'moreMenu', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('g2.this') },
+      el('div', { class: 'mbox' },
+        el('p', { class: 'mhead', text: t('g2.this') }),
+        row('pName', t('g2.name'), p.name || t('g2.tapToAdd'), () => editName(p)),
+        row('pPhoto', t('g2.photo'), t('g2.photoSub'), () => (picOf(p) ? openPhoto(p) : askFront(p))),
+        code ? el('div', { class: 'mitem g2row static', id: 'pCode' }, el('span', { class: 't' }, el('b', { text: t('g2.code') }), el('small', { text: code })))
+          : needsLink(p) ? row('pCode', t('g2.code'), t('g2.codeSub'), () => startLink(p)) : null,
+        kindSegs(p, p.kind || 'food'),
+        el('button', { class: 'btn btn-ghost mclose', type: 'button', id: 'moreClose', text: t('more.close'), onclick: () => closeMore() }))));
   }
   const needsLink = p => p.source === 'label' && !isBarcode(p.code) && p.code !== 'type-preview' && !!p.ingredientsText;
   // v2.65 (user 30 Nov: "the main screen still looks cluttered, I don't know where to start"; chose "Result tidy: C"):
@@ -1923,9 +2092,23 @@
     const item = (id, ic, text, fn, extra) => el('button', Object.assign({ class: 'mitem', type: 'button', id, onclick: () => closeMore().then(fn) }, extra || {}),
       icon(ic), el('span', { text }));
     const k = p.kind || 'food';
+    // v3.07 (G2): what left the result screen: "Ingredients", "What the app read", the Open Food Facts line, Quick capture, shops
+    const cur = state.current && state.current.p === p ? state.current.a : null, known = !!cur && cur.verdict !== 'unknown';
+    const typedP = !!(p.read && p.read.typed), nIt = known ? readItems(p, cur).length : 0;
+    const readable = known && !typedP && (p.source === 'label' || fixOf(p, readItems(p, cur)).length > 0);
+    const sub = (id, ic, text, small, fn) => el('button', { class: 'mitem g2mi', type: 'button', id, onclick: () => closeMore().then(fn) },
+      icon(ic), el('span', { class: 't' }, el('b', { text }), small ? el('small', { text: small }) : null));
+    const ol = known ? offLine(p, true) : null;
     const sheet = el('div', { class: 'msheet', id: 'moreMenu', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('more.title') },
       el('div', { class: 'mbox' },
-        el('p', { class: 'mhead', text: p.name || t('ph.unnamed') }),
+        el('p', { class: 'mhead', text: p.name || t('g2.noName') }),
+        known && cur.rows.length ? sourceMark(p, true) : null,   // v3.07: where the list comes from ("Found by barcode", "Checked by Claude · 3 Dec" …)
+        known ? sub('detBtn', ICON.doc, t('step.ingr'), nIt ? tn('g2.ingrSub', nIt) : '', () => toggleDetails(true, true)) : null,
+        readable ? sub('mRead', ICON.pen, t('read.title'), '', () => { readShown.add(p.code); renderResult(p); const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'start' }); }) : null,
+        ol,
+        known && isBarcode(p.code) ? sub('odCap', ICON.cam, t('qc.forClaude').replace(/^⚡\s*/, ''), t('g2.capSub'), () => quickCapture(p)) : null,
+        known && isBarcode(p.code) ? el('a', { class: 'mitem g2mi', id: 'mShop', href: SHOP_SEARCH(p.code), target: '_blank', rel: 'noopener', onclick: () => closeMore() },
+          icon(ICON.globe), el('span', { class: 't' }, el('b', { text: t('g2.shop') }), el('small', { text: t('g2.shopSub') }))) : null,
         // v2.64 (user 30 Nov: "we have too many options"; chose "A · short menu"): only what is not on the screen.
         // The name (✎), the product photo (tap it) and the details ("Show all … ingredients") are on the screen;
         // "Add 2nd photo" is after "Photo again" (#addSecondRow).
@@ -1970,7 +2153,7 @@
 
   // Name a product after the check: tap the name, type, ✓ (or Enter).
   function editName(p) {
-    const row = document.querySelector('#answer .qn');
+    const row = $('prodBtn');                              // v3.07: the name is in the top bar; the box takes its place
     if (!row) return;
     const input = el('input', { id: 'nameInput', value: p.name || '', placeholder: t('label.namePh'), 'aria-label': t('label.name'), maxlength: '80', enterkeyhint: 'done', autocomplete: 'off' });
     const save = () => setName(p, input.value);
@@ -1978,7 +2161,7 @@
       if (e.key === 'Enter') { e.preventDefault(); save(); }
       else if (e.key === 'Escape') renderResult(p);
     });
-    row.replaceChildren(el('div', { class: 'nameform' }, input,
+    row.replaceWith(el('div', { class: 'nameform g2nf' }, input,
       el('button', { class: 'ok', type: 'button', id: 'nameSave', 'aria-label': t('name.save'), title: t('name.save'), onclick: save }, icon(ICON.ok))));
     input.focus();
     input.select();
@@ -8786,10 +8969,10 @@
     delete q.front; saveProduct(q); afterFront(q);
   }
   function afterFront(q) {
-    const cur = state.current && state.current.p, old = document.querySelector('#answer .qn'), oldW = document.querySelector('#answer .qw');
-    if (cur && cur.code === q.code && old && !$('result').hidden) {
-      old.replaceWith(nameRow(q));
-      if (oldW) oldW.replaceWith(qWord(q, state.current.a.verdict));   // v2.70: the big picture is under the name
+    const cur = state.current && state.current.p, bar = document.querySelector('#result .g2bar'), oldW = document.querySelector('#answer.v-unknown .qw');
+    if (cur && cur.code === q.code && bar && !$('result').hidden) {
+      bar.replaceWith(g2Bar(q));                                   // v3.07: the thumb in the top bar
+      if (oldW) oldW.replaceWith(qWord(q, state.current.a.verdict));   // v2.70: the big picture ("No ingredients" card)
     }
     renderHistory();
   }
