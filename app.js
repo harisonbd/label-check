@@ -7610,6 +7610,30 @@
   // v2.56 (review): one camera at a time. camGen changes on every stop, so a start that is still waiting for the
   // camera knows it was cancelled (Stop, other tab, app in the background) and closes the camera it got.
   let camGen = 0, camStarting = false;
+  // v3.12 (UX walk point 8-10, user's mockup line "A · camera 570px · help after 5s · found sign on" + "I want the pills version"):
+  // the camera fills the screen down to the two buttons (at most 570 px, at least 360 px); a line at the top of the camera says
+  // what the scan does ("Looking for a barcode", after 5 s with no code "Hard to read? …"); a found code shows green corners and
+  // its number for a moment, then the lookup starts. Phone Back, a button or leaving the tab in that moment cancels the lookup.
+  const CAM_HELP_MS = 5000, CAM_FOUND_MS = 550, CAM_MAX_H = 570, CAM_MIN_H = 360;
+  let camHelpT = 0, camHitT = 0;
+  function camPill(st, code) {
+    const vf = $('viewfinder');
+    vf.dataset.st = st || '';
+    vf.classList.toggle('hit', st === 'hit');
+    $('vfPill').hidden = !st;
+    $('vfPillT').textContent = st ? t(st === 'hit' ? 'cam.found' : st === 'hard' ? 'cam.hard' : 'cam.looking') : '';
+    $('vfCode').hidden = st !== 'hit';
+    $('vfCode').textContent = st === 'hit' ? '✓ ' + code : '';
+  }
+  function fitCam() {
+    const sc = $('scanner'), vf = $('viewfinder'), bar = document.querySelector('.tabbar');
+    if (!sc || sc.hidden || !sc.classList.contains('scanning') || !bar) return;
+    const r = vf.getBoundingClientRect(), links = $('camLinks').getBoundingClientRect();
+    if (!r.height) return;
+    const under = Math.max(0, links.bottom - r.bottom), barTop = bar.getBoundingClientRect().top;
+    const h = Math.max(CAM_MIN_H, Math.min(CAM_MAX_H, Math.floor(barTop - r.top - under - 12)));
+    vf.style.setProperty('--vfh', h + 'px');
+  }
   // v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on"): the barcode camera is its own
   // screen: top bar "‹ Scan barcode", phone Back or ‹ stops it. If the camera does not start, the step is taken back.
   function openScan(replace) {
@@ -7621,6 +7645,7 @@
     $('scanTitle').textContent = t('scan.title');
     $('scanner').classList.add('scanning');
     window.scrollTo({ top: 0 });
+    fitCam();                                                            // v3.12
     // only when the camera could not start (not when a code was already found: that lookup takes the step back itself)
     return startCamera().then(r => {
       if (r === 'fail' && history.state && history.state.view === 'scan') { try { history.back(); } catch (e) { /* ignore */ } }
@@ -7676,6 +7701,10 @@
       $('torchBtn').hidden = !caps.torch;
     } catch (e) { $('torchBtn').hidden = true; }
     scanLoop();
+    camPill('look');                                                     // v3.12
+    clearTimeout(camHelpT);
+    camHelpT = setTimeout(() => { if (stream && gen === camGen && $('viewfinder').dataset.st === 'look') camPill('hard'); }, CAM_HELP_MS);
+    fitCam();
     return 'ok';
   }
 
@@ -7696,12 +7725,22 @@
       const v = $('video');
       if (v.readyState >= 2) {
         const codes = await detector.detect(v);
+        if (!stream) return;                                             // v3.12: the camera was stopped while it looked
         const hit = codes.find(c => /^\d{8,14}$/.test(c.rawValue));
         if (hit) {
           if (navigator.vibrate) navigator.vibrate(60);
-          stopCamera();
-          buzzNext = true;
-          lookupFromScreen(hit.rawValue);
+          // v3.12: the picture stops, the corners turn green and the number shows; the lookup starts CAM_FOUND_MS later
+          // (stopCamera in that time = Back, a button, another tab: camGen changes and the lookup does not start)
+          const code = hit.rawValue, gen = camGen;
+          clearTimeout(camHelpT);
+          try { v.pause(); } catch (e) { /* ignore */ }
+          camPill('hit', code);
+          camHitT = setTimeout(() => {
+            if (gen !== camGen) return;
+            stopCamera();
+            buzzNext = true;
+            lookupFromScreen(code);
+          }, CAM_FOUND_MS);
           return;
         }
       }
@@ -7711,6 +7750,7 @@
 
   function stopCamera() {
     camGen++; camStarting = false;                                       // cancels a start that is still waiting
+    clearTimeout(camHelpT); clearTimeout(camHitT); camPill(null);        // v3.12
     if (camOpen || camStream) closeCam(true);
     clearTimeout(scanTimer);
     if (stream) stream.getTracks().forEach(tr2 => tr2.stop());
@@ -8102,6 +8142,9 @@
     if (!$('labelPanel').hidden) $('labelLead').textContent = labelFor && isBarcode(labelFor.code) ? t('label.leadFor', { code: labelFor.code }) : '';
     if (!$('labelPanel').hidden && !$('pickBox').hidden) renderPick();
     if (!$('typePanel').hidden) renderType();
+    const vfs = $('viewfinder').dataset.st;                              // v3.12: the camera line in the new language
+    if (vfs) camPill(vfs, ($('vfCode').textContent || '').replace(/^✓ /, ''));
+    if ($('scanner').classList.contains('scanning')) $('scanTitle').textContent = t('scan.title');
   }
 
   // ---------- Backup ----------
@@ -8625,6 +8668,7 @@
     $('setupGo').addEventListener('click', closeSetup);
   let packT;   // re-pack the allergen chips when the width changes (turn the phone, resize the window)
   window.addEventListener('resize', fitSoon);   // v2.80
+  window.addEventListener('resize', fitCam);    // v3.12
   if ('ResizeObserver' in window) new ResizeObserver(fitSoon).observe($('scanner'));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon);
   window.addEventListener('resize', () => { if ($('setup').hidden) return; clearTimeout(packT); packT = setTimeout(() => packChips($('setupAlg')), 120); });

@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.11</span></h1>
+    <h1>Label Check <span class="ver">v3.12</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -72,7 +72,10 @@
         <div class="viewfinder" id="viewfinder">
           <video id="video" playsinline muted hidden></video>
           <div class="vf-box" aria-hidden="true"></div>
-          <p class="vf-tip" data-t="cam.any">Scan</p>
+          <!-- v3.12 (UX walk, user's mockup line "A · camera 570px · help after 5s · found sign on" + buttons from the start):
+               a line at the top of the camera says what the scan is doing; a found code shows green corners + its number -->
+          <p class="vf-pill" id="vfPill" role="status" aria-live="polite" hidden><i class="vf-dot" aria-hidden="true"></i><span id="vfPillT"></span></p>
+          <p class="vf-code" id="vfCode" hidden></p>
           <div class="vf-idle" id="vfIdle">
             <p class="vf-hint" data-t="cam.hint">Point it at the barcode. The scan starts by itself.</p>
           </div>
@@ -80,7 +83,7 @@
         </div>
 
         <!-- v2.58: while the camera runs, the tiles are hidden; these two links stay under the camera -->
-        <p class="codelink camlinks" id="camLinks"><button class="linkbtn" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="manual.link">Type the barcode numbers</button><button class="linkbtn" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button></p>
+        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-primary" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button></div>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
           <div class="row">

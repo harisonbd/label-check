@@ -557,16 +557,18 @@ with sync_playwright() as p:
 
     print('v2.4: camera frame (fake camera)')
     bc = force_tess(p.chromium.launch(args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']))
-    for loc, tip in (('en-GB', 'Scan'), ('bg-BG', 'Сканирай'), ('de-AT', 'Scannen')):
+    for loc, tip in (('en-GB', 'Looking for a barcode'), ('bg-BG', 'Търся баркод'), ('de-AT', 'Suche einen Barcode')):   # v3.12: the line at the top of the camera
         ctx = bc.new_context(viewport={'width': 360, 'height': 740}, locale=loc, service_workers='block', permissions=['camera'])
         ctx.add_init_script("window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return []; } };")
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.goto(base); pg.evaluate('LC.dbReady')
         pg.click('#cardScan')
         pg.wait_for_function("() => document.getElementById('scanner').classList.contains('scanning')")
-        r = pg.evaluate("() => { const b = document.getElementById('viewfinder').getBoundingClientRect(); return [b.width, b.height]; }")
-        ok(abs(r[1] - 360) < 2 and r[0] > 300, '%s: v2.60: camera frame 360 px high, full width (%dx%d)' % (loc, r[0], r[1]))
-        ok(pg.is_visible('.vf-box') and pg.inner_text('.vf-tip') == tip and pg.locator('.scanline').count() == 0, '%s: corner marks + "%s", no scan line' % (loc, tip))
+        pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)   # v3.12: the line shows when the camera runs
+        r = pg.evaluate("() => { const b = document.getElementById('viewfinder').getBoundingClientRect(), l = document.getElementById('camLinks').getBoundingClientRect(); return [b.width, b.height, l.bottom, document.querySelector('.tabbar').getBoundingClientRect().top]; }")
+        # v3.12 (changed on purpose): the camera fills the screen down to the two buttons (360-570 px), not 360 px
+        ok(360 <= r[1] <= 570 and r[0] > 300 and r[2] <= r[3], '%s: v3.12: camera frame as high as fits (360-570 px), full width, the buttons above the tab bar (%dx%d)' % (loc, r[0], r[1]))
+        ok(pg.is_visible('.vf-box') and pg.inner_text('#vfPill') == tip and pg.locator('.scanline').count() == 0, '%s: corner marks + "%s", no scan line' % (loc, tip))
         pg.wait_for_timeout(300)
         pg.screenshot(path=os.path.join(SHOTS, 'v24-camera-%s.png' % loc[:2]))
         ok(pg.is_hidden('#torchBtn'), '%s: no torch button when the camera has no light' % loc)
@@ -689,7 +691,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.11' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.12' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1180,7 +1182,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v130')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v131')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1777,16 +1779,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v130'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v131'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v130' not in keys: break
+        if 'label-check-v131' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v130' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v131' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2420,7 +2422,7 @@ with sync_playwright() as p:
     pg.click('#scanBack'); pg.wait_for_timeout(300)
     ok(pg.is_hidden('#manualForm') and pg.get_attribute('#codeLink', 'aria-expanded') == 'false' and pg.is_visible('#cardScan'), '‹ closes it again')
     pg.evaluate("document.getElementById('scanner').classList.add('scanning')")
-    ok(pg.is_visible('#codeLinkCam') and pg.is_visible('#nameLinkCam') and pg.is_hidden('#codeLink'), 'camera on: tiles hidden, the two links under the camera')
+    ok(pg.is_visible('#codeLinkCam') and pg.is_visible('#nameLinkCam') and pg.is_hidden('#codeLink'), 'camera on: tiles hidden, the two buttons under the camera')
     pg.click('#codeLinkCam')
     ok(pg.is_visible('#manualForm') and pg.is_hidden('#camLinks') and pg.is_hidden('#viewfinder'), 'camera on: the link opens the number box (camera off)')
     pg.click('#scanBack'); pg.wait_for_timeout(300)
@@ -5071,6 +5073,82 @@ with sync_playwright() as p:
     ok(c[2] == 'Съставки: вода, сол. Може да съдържа следи от глутен, яйца, мляко, синап, целина и фъстъци.' and c[3] == 'Zutaten: Wasser, Salz. Kann Spuren von Senf und Soja enthalten.',
        'v3.11: a "may contain" text goes on after a dot before allergen names in small letters (celery, peanuts were lost), not before other text (%s)' % c[2:])
     ctx.close()
+
+    # ---- v3.12 (UX walk, barcode camera: user's mockup line "A · camera 570px · help after 5s · found sign on" + "I want the pills version") ----
+    print('v3.12: barcode camera: as high as fits, square box, a line that says what the scan does, green corners + number, two buttons')
+    b312 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
+    LOOK = {'en-GB': 'Looking for a barcode', 'de-AT': 'Suche einen Barcode', 'bg-BG': 'Търся баркод'}
+    BTN = {'en-GB': ['Type the numbers', 'Search by name'], 'de-AT': ['Zahlen eingeben', 'Nach Namen suchen'], 'bg-BG': ['Въведи цифрите', 'Търси по име']}
+    HARD = 'Hard to read? Hold it closer and flat. More light helps.'
+    CODE312 = '9001414211014'; calls312 = []
+    def api312(route):
+        if '/product/' + CODE312 in route.request.url:
+            calls312.append(route.request.url)
+            if 'openfoodfacts' in route.request.url:
+                route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'product_name': 'Essiggurken', 'brands': 'Example', 'ingredients_text': 'Gurken, Wasser, Essig, Zucker, Salz'}}))
+                return
+        fake_api(route)
+    def cam312(loc, w, h, dark):
+        ctx = b312.new_context(viewport={'width': w, 'height': h}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
+        ctx.add_init_script("window.__code = ''; window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } };")
+        ctx.route('https://world.openfoodfacts.org/**', api312); ctx.route('https://world.openbeautyfacts.org/**', api312)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000); pg.wait_for_timeout(200)
+        return ctx, pg
+    GEO312 = """() => { const v = document.getElementById('viewfinder').getBoundingClientRect(), x = document.querySelector('#viewfinder .vf-box').getBoundingClientRect(),
+        l = document.getElementById('camLinks').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect();
+        return { h: Math.round(v.height), w: Math.round(v.width), box: [Math.round(x.width), Math.round(x.height), Math.round(x.left + x.width / 2 - v.left - v.width / 2), Math.round(x.top + x.height / 2 - v.top - v.height / 2)],
+          lb: Math.round(l.bottom), bar: Math.round(t.top), scroll: document.documentElement.scrollHeight - innerHeight, pill: document.getElementById('vfPill').innerText,
+          btn: [...document.querySelectorAll('#camLinks button')].map(b => [b.innerText.trim(), b.className, Math.round(b.getBoundingClientRect().height)]) }; }"""
+    for loc, w, h, dark, want in (('en-GB', 390, 844, True, 570), ('en-GB', 390, 844, False, 570), ('de-AT', 360, 740, True, None), ('bg-BG', 360, 740, False, None), ('en-GB', 412, 915, True, 570), ('en-GB', 360, 600, True, 360)):
+        tag = '%s %dx%d %s' % (loc[:2], w, h, 'dark' if dark else 'light')
+        ctx, pg = cam312(loc, w, h, dark)
+        g = pg.evaluate(GEO312)
+        ok((g['h'] == want if want else 360 < g['h'] < 570) and g['w'] == w - 32, '%s: camera %d px high (%s)' % (tag, g['h'], want or 'fits'))
+        ok(abs(g['box'][0] - g['box'][1]) <= 1 and abs(g['box'][2]) <= 1 and abs(g['box'][3]) <= 1 and g['box'][0] <= min(g['w'], g['h']) * 0.73,
+           '%s: the box stays a square in the middle (%s)' % (tag, g['box']))
+        fits = g['lb'] <= g['bar'] and g['scroll'] <= 1
+        ok(fits or g['h'] == 360, '%s: the two buttons are above the tab bar, no scroll; a very short screen keeps 360 px and scrolls (buttons end %d, tab bar %d, scroll %d)' % (tag, g['lb'], g['bar'], g['scroll']))
+        ok(g['pill'] == LOOK[loc] and [x[0] for x in g['btn']] == BTN[loc] and 'btn-primary' in g['btn'][0][1] and 'btn-ghost' in g['btn'][1][1]
+           and min(x[2] for x in g['btn']) >= 48 and no_side_scroll(pg), '%s: "%s" at the top; buttons %s (48 px+), no sideways scroll' % (tag, g['pill'], [x[0] for x in g['btn']]))
+        if loc == 'en-GB' and w == 390 and dark:
+            ok(pg.evaluate("document.getElementById('viewfinder').dataset.st") == 'look' and pg.evaluate("getComputedStyle(document.querySelector('.vf-dot')).animationName") == 'vfpulse',
+               'v3.12: while it looks the dot pulses')
+            pg.wait_for_timeout(5300)
+            ok(pg.inner_text('#vfPill') == HARD and pg.evaluate("document.getElementById('viewfinder').dataset.st") == 'hard', 'v3.12: after 5 s with no code: "%s"' % pg.inner_text('#vfPill'))
+            pg.screenshot(path=os.path.join(SHOTS, 'v312-camera-hard.png'))
+            pg.evaluate("window.__code = '%s'" % CODE312); pg.wait_for_selector('#viewfinder.hit', timeout=3000)
+            f = pg.evaluate("() => ({ code: document.getElementById('vfCode').innerText, pill: document.getElementById('vfPill').innerText, paused: document.getElementById('video').paused, status: !document.getElementById('status').hidden, res: !document.getElementById('result').hidden, box: Math.round(document.querySelector('#viewfinder .vf-box').getBoundingClientRect().width) })")
+            ok(f['code'] == '✓ ' + CODE312 and f['pill'] == 'Found' and f['paused'] and not f['res'] and len(calls312) == 0,
+               'v3.12: found: green corners, "✓ %s", "Found", the picture stops; the lookup has not started yet (%s)' % (CODE312, f))
+            pg.screenshot(path=os.path.join(SHOTS, 'v312-camera-found.png'))
+            pg.wait_for_selector('#result:not([hidden])', timeout=8000)
+            ok(pg.is_hidden('#video') and pg.is_hidden('#vfPill') and 'Essiggurken' in pg.inner_text('#prodName') and len(calls312) >= 1,
+               'v3.12: about half a second later the camera stops and the product opens')
+            pg.go_back(); pg.wait_for_timeout(500)
+            ok(pg.is_visible('#cardScan') and pg.evaluate("document.getElementById('viewfinder').dataset.st") == '', 'v3.12: one Back = the start tiles, the camera line is off')
+            # Back in the found moment: no lookup
+            calls312.clear(); pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000); pg.wait_for_timeout(200)
+            pg.evaluate("window.__code = '%s'" % CODE312); pg.wait_for_selector('#viewfinder.hit', timeout=3000); pg.go_back(); pg.wait_for_timeout(1200)
+            ok(pg.is_visible('#cardScan') and pg.is_hidden('#result') and pg.is_hidden('#status') and len(calls312) == 0 and pg.evaluate('LC.state.current') is None,
+               'v3.12: Back in the found moment: start tiles, no lookup (%d calls)' % len(calls312))
+            # the language changes while the camera looks
+            pg.evaluate("window.__code = ''"); pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000); pg.wait_for_timeout(200)
+            pg.click('#langSwitch button[data-lang=bg]'); pg.wait_for_timeout(300)
+            ok(pg.inner_text('#vfPill') == 'Търся баркод' and pg.inner_text('#scanTitle') == 'Сканирай баркод' and pg.inner_text('#codeLinkCam') == 'Въведи цифрите',
+               'v3.12: EN -> BG while the camera runs: line, title and buttons in Bulgarian')
+            pg.click('#langSwitch button[data-lang=en]'); pg.wait_for_timeout(200)
+            pg.click('#codeLinkCam'); pg.wait_for_timeout(300)
+            ok(pg.is_visible('#manualForm') and pg.is_hidden('#viewfinder') and pg.is_hidden('#vfPill'), 'v3.12: "Type the numbers" opens the number box, the camera stops')
+        if loc == 'en-GB' and w == 390 and not dark:
+            pg.screenshot(path=os.path.join(SHOTS, 'v312-camera-light.png'))
+        ctx.close()
+    ctx = b312.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', permissions=['camera'], reduced_motion='reduce')
+    ctx.add_init_script("window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return []; } };")
+    pg = ctx.new_page(); pg.goto(base); pg.evaluate('LC.dbReady'); pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+    ok(pg.evaluate("getComputedStyle(document.querySelector('.vf-dot')).animationName") == 'none', 'v3.12: reduced motion: the dot does not pulse')
+    ctx.close()
+    b312.close()
 
     # ---- v3.01 (reader plan 3a/3b leftovers: the rest of the joined-name rules) ----
     print('v3.01: footnotes after a name, "." between names, a percent starts a name, a second class word')

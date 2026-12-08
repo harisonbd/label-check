@@ -2049,3 +2049,30 @@ a.mitem { text-decoration: none; }
 .pv-tag::after { content: ""; position: absolute; left: 12px; bottom: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .pv-tag.q { background: #FFF3D6; }
 .pv-tag.q::after { border-top-color: #FFF3D6; }
+
+/* ---------- v3.12 (UX walk, user's mockup line "A · camera 570px · help after 5s · found sign on" + "I want the pills version") ---------- */
+/* Barcode camera: as high as fits down to the two buttons (fitCam: 360-570 px), a square box, a line at the top that says what
+   the scan does, green corners + the number when a code is found, two buttons under the camera from the start. */
+#scanner .viewfinder { height: var(--vfh, 360px); }
+#viewfinder .vf-box { inset: auto; left: 50%; top: 50%; width: min(72%, calc(var(--vfh, 360px) * .72)); aspect-ratio: 1 / 1; translate: -50% -50%; transition: width .2s ease-out; }
+#viewfinder.hit .vf-box {
+  width: min(64%, calc(var(--vfh, 360px) * .64));
+  background:
+    linear-gradient(#5CCB8E, #5CCB8E) top left / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) top left / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) top right / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) top right / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) bottom left / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) bottom left / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) bottom right / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) bottom right / 5px 32px;
+  background-repeat: no-repeat; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .6));
+}
+.vf-pill { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 3; margin: 0 auto; width: fit-content; max-width: calc(100% - 20px);
+  padding: 6px 12px; border-radius: 10px; background: rgba(0, 0, 0, .65); color: #fff; font-size: .86rem; line-height: 1.35; text-align: center; pointer-events: none; }
+.vf-dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #8FB4FF; vertical-align: 0; animation: vfpulse 1.2s ease-in-out infinite; }
+#viewfinder[data-st="hard"] .vf-dot { background: #F2B544; animation: none; }
+#viewfinder[data-st="hit"] .vf-dot { background: #5CCB8E; animation: none; }
+@keyframes vfpulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.vf-code { position: absolute; left: 50%; bottom: 9%; z-index: 3; translate: -50% 0; margin: 0; padding: 8px 14px; border-radius: 999px;
+  background: #5CCB8E; color: #0B1A12; font-weight: 800; font-size: 1.05rem; line-height: 1.3; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); pointer-events: none; }
+.cambtns { display: flex; gap: 10px; margin: 12px 0 0; }
+.cambtns .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 10px; font-size: .95rem; line-height: 1.2; }
+@media (prefers-reduced-motion: reduce) { .vf-dot { animation: none; } #viewfinder .vf-box { transition: none; } }
+main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bottom: calc(var(--nav-h) + var(--sab) + 12px); }   /* v3.12: no scroll under the camera */
