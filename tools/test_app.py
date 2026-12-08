@@ -689,7 +689,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.10' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.11' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1180,7 +1180,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v129')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v130')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1777,16 +1777,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v129'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v130'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v129' not in keys: break
+        if 'label-check-v130' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v129' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v130' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -5040,6 +5040,36 @@ with sync_playwright() as p:
     ok(r[4] == T310[4], 'v3.10: right Romanian words stay (%s)' % r[4])
     nr = pg.evaluate("async () => (await (await fetch('data/ro-letters.txt')).text()).split('\\n').filter(l => l && l[0] !== '#' && l.split('\\t').length === 2).length")
     ok(nr >= 1000, 'v3.10: data/ro-letters.txt has the reader forms (%s)' % nr)
+    ctx.close()
+
+    # ---- v3.11 (list rules for all languages, gold 550 loss list 8 Dec: user "NEXT = pick from HANDOFF NEXT (2)/(3)") ----
+    print('v3.11: list rules: label text after the last name, a name after a bracket, "." for a comma, scraps, half brackets, a heading with a dot')
+    ctx, pg = new_page(b, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker') && LC.nameKnown('захар')", timeout=20000)
+    T311 = ['Zutaten: Wasser, Hefe, Weizenkleie, Apfelfaser Vor Wärme schützen und.', 'Zutaten: Pasteurisierte Milch, Speisesalz, mikrobieller Labaustauschstoff Ohne Gentechnik Bei max.',
+            'INGREDIENTS: Sugar, Salt, Paprika Powder This multipack contains 6 servings 1 serving per pack', 'INGREDIENTS: Roasted Peanuts Whole Skin on (100%).',
+            'Zutaten: Zucker, fettarmes Kakaopulver (0.2%) Glukose-Fruktose-Sirup, Salz', 'Ingredients: quark (skimmed Milk, Whey proteins (from Milk) Lactic cultures, microbial rennet), salt',
+            'Zutaten: Tomaten (24%) gehackt, Salz', 'Съставки: пшенично брашно, мая. сол.свинска мас, захар', 'Съставки: о захар, сол, BG о хомогенизирано мляко',
+            'Zutaten: Zucker, Farbstoff Carotin), Salz', 'Съставки: брашно, регулатор на киселинността: дифосфати), сол', 'Ingrediente: zahăr, emulsifiant lecitină din soia, sare',
+            'Zutaten: Weizenmehl Type 550, Wasser, Salz', 'Ingrediente: apă, agent de îngroșare gumă guar), sare']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames(t))", T311)
+    ok(r[0] == 'Zutaten: Wasser, Hefe, Weizenkleie, Apfelfaser' and r[1] == 'Zutaten: Pasteurisierte Milch, Speisesalz, mikrobieller Labaustauschstoff' and r[2] == 'INGREDIENTS: Sugar, Salt, Paprika Powder',
+       'v3.11: label text after the last name with no dot between them goes ("Apfelfaser Vor Wärme schützen und.", "… Ohne Gentechnik Bei max.", "… This multipack contains …") (%s)' % r[:3])
+    ok(r[3] == T311[3] and r[6] == T311[6] and r[12] == T311[12], 'v3.11: a name with its own words stays ("Roasted Peanuts Whole Skin on (100%%)", "Tomaten (24%%) gehackt", "Weizenmehl Type 550") (%s)' % [r[3], r[6], r[12]])
+    ok(r[4] == 'Zutaten: Zucker, fettarmes Kakaopulver (0.2%), Glukose-Fruktose-Sirup, Salz' and r[5] == 'Ingredients: quark (skimmed Milk, Whey proteins (from Milk), Lactic cultures, microbial rennet), salt',
+       'v3.11: a known name right after a closing bracket is its own name, also inside a bracket (%s)' % r[4:6])
+    ok(r[7] == 'Съставки: пшенично брашно, мая, сол, свинска мас, захар', 'v3.11: a dot between names in small letters is a comma ("мая. сол.свинска мас") (%s)' % r[7])
+    ok(r[8] == 'Съставки: захар, сол, хомогенизирано мляко', 'v3.11: scraps of 1-2 letters before a name go ("о захар", "BG о …") (%s)' % r[8])
+    ok(r[9] == 'Zutaten: Zucker, Farbstoff (Carotin), Salz' and r[13] == 'Ingrediente: apă, agent de îngroșare (gumă guar), sare' and r[10] == T311[10],
+       'v3.11: a half-read bracket gets its "(" after the class word ("Farbstoff Carotin)", Romanian "agent de îngroșare"); not after "class:" (%s)' % [r[9], r[13], r[10]])
+    ok(r[11] == T311[11], 'v3.11: no name ends in "din / de / from / aus" ("emulsifiant lecitină din soia" stays whole) (%s)' % r[11])
+    C311 = ['Съставки. захар, сол, мляко на прах', 'NATURAL YOGURT No added ingredients. No added sugar. This yogurt contains only milk',
+            'Съставки: вода, сол. Може да съдържа следи от глутен, яйца, мляко, синап. целина и фъстъци. Препоръка за консумация',
+            'Zutaten: Wasser, Salz. Kann Spuren von Senf und Soja enthalten. verbesserte Rezeptur']
+    c = pg.evaluate("ts => ts.map(t => LC.cleanOcr(t))", C311)
+    ok(c[0] == 'Съставки: захар, сол, мляко на прах' and 'ingredients:' not in c[1].lower(), 'v3.11: a heading with a dot for its colon starts the list; "No added ingredients." is no heading (%s)' % c[:2])
+    ok(c[2] == 'Съставки: вода, сол. Може да съдържа следи от глутен, яйца, мляко, синап, целина и фъстъци.' and c[3] == 'Zutaten: Wasser, Salz. Kann Spuren von Senf und Soja enthalten.',
+       'v3.11: a "may contain" text goes on after a dot before allergen names in small letters (celery, peanuts were lost), not before other text (%s)' % c[2:])
     ctx.close()
 
     # ---- v3.01 (reader plan 3a/3b leftovers: the rest of the joined-name rules) ----

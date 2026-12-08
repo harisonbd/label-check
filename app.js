@@ -6349,6 +6349,19 @@
       return w === w.toUpperCase() ? h.toUpperCase() : w[0] === w[0].toUpperCase() ? h[0].toUpperCase() + h.slice(1) : h;
     });
   }
+  // v3.11 (list rules, gold 550 loss list 8 Dec): a heading with a dot for its colon ("Съставки. захар", "Състави. Пшенично брашно",
+  // "INGREDIENTs. Wheat Flour") starts the list when the text has no heading with a colon. Only a word with a capital first letter
+  // ("Биологични съставки." and "No added ingredients." stay text).
+  function dotHead(s) {
+    s = String(s || '');
+    if (new RegExp(HEAD_RE.source, 'iu').test(s)) return s;
+    headWords = headWords || Object.values(HEADS).join('|').split('|').filter(w => !w.includes(' ') && w.length >= 7);
+    for (const m of s.matchAll(/(?<!\p{L})(\p{Lu}\p{L}{5,})\s*\.(?=\s*\p{L})/gu)) {
+      const lw = m[1].toLowerCase();
+      if (headWords.includes(lw) || headWords.some(x => x[0] === lw[0] && oneOff(lw, x))) return s.slice(0, m.index) + fixHeads(m[1] + ':') + ' ' + s.slice(m.index + m[0].length).replace(/^\s+/, '');
+    }
+    return s;
+  }
   async function ocrRun(image, lang, opts) {
     const m = await ocrRead(image, lang, opts);
     const fm = m.engine === 'paddle' ? fixMisreads : (x => x);   // v3.00: the table is the Paddle reader's
@@ -6449,8 +6462,9 @@
   // v2.95 (study: "Hefe. Zucker", "Zink Kupfer", "Frischkäse Rahm Zucker", "VOLLMILCHPULVER Kakaobutter"): an unknown piece that is
   // 2-5 known names with the comma lost (or a dot in its place) = those names. In a list with capitals and small letters each
   // name must start with a capital ("Salz jodiert" stays one name: "jodiert" is no name anyway).
+  const LINK_END = /(?<!\p{L})(?:din|de|cu|și|şi|si|from|of|with|and|aus|von|mit|und|от|с|със|и|на|за)\s*$/iu;   // v3.11
   function gluedNames(seg, strict) {
-    const s0 = String(seg).trim(), known = x => x.replace(/[^\p{L}]/gu, '').length >= 3 && (strict ? strict(x) : nameKnown(x));
+    const s0 = String(seg).trim(), known = x => x.replace(/[^\p{L}]/gu, '').length >= 3 && !LINK_END.test(x) && (strict ? strict(x) : nameKnown(x));   // v3.11: LINK_END
     const dots = s0.split(/\.\s+(?=\p{Lu})/u).map(x => x.trim()).filter(Boolean);
     if (dots.length >= 2 && dots.length <= 4 && dots.every(known)) return dots.map(x => x.replace(/\.$/, ''));
     const toks = []; let d = 0, cur = '';
@@ -6482,7 +6496,7 @@
   // v2.99 (reader plan 3a): two names with the comma lost are split also when one of them is an additive ("sugar citric acid") - but
   // only into names that are known by themselves, not only because an additive is inside ("of fatty acids", "49,5 % (Zucker, … Vanillin)"),
   // never into a bare class word ("Backtriebmittel") or a bare generic word ("Extrakt", "flavour", "preparation")
-  const CLASS_W = 'säuerungsmittel|säureregulator(?:en)?|trennmittel|schaumverhüter|antioxidationsmittel|antioxidans|füllstoffe?|farbstoffe?|emulgator(?:en)?|schmelzsalze?|festigungsmittel|geschmacksverstärker|mehlbehandlungsmittel|schaummittel|geliermittel|überzugsmittel|feuchthaltemittel|konservierungsstoffe?|treibgas|backtriebmittel|komplexbildner|stabilisator(?:en)?|sü(?:ß|ss)ungsmittel|verdickungsmittel|acidity\\s+regulators?|anti-?\\s?caking\\s+agents?|anti-?\\s?foaming\\s+agents?|antioxidants?|bulking\\s+agents?|colou?rs?|emulsifiers?|emulsifying\\s+salts?|firming\\s+agents?|flavou?r\\s+enhancers?|flour\\s+treatment\\s+agents?|gelling\\s+agents?|glazing\\s+agents?|humectants?|preservatives?|raising\\s+agents?|sequestrants?|stabili[sz]ers?|sweeteners?|thickeners?|(?:регулатор|коректор)и?\\s+на\\s+киселинност(?:та)?|подкиселители?|антиоксиданти?|оцветители?|емулгатори?|стабилизатори?|сгъстители?|консерванти?|подсладители?|овкусители?|набухватели?|глазиращи?\\s+агенти?|влагозадържащи?\\s+агенти?|желиращи?\\s+агенти?|(?:противо|анти)слепващи?\\s+агенти?';
+  const CLASS_W = 'säuerungsmittel|säureregulator(?:en)?|trennmittel|schaumverhüter|antioxidationsmittel|antioxidans|füllstoffe?|farbstoffe?|emulgator(?:en)?|schmelzsalze?|festigungsmittel|geschmacksverstärker|mehlbehandlungsmittel|schaummittel|geliermittel|überzugsmittel|feuchthaltemittel|konservierungsstoffe?|treibgas|backtriebmittel|komplexbildner|stabilisator(?:en)?|sü(?:ß|ss)ungsmittel|verdickungsmittel|acidity\\s+regulators?|anti-?\\s?caking\\s+agents?|anti-?\\s?foaming\\s+agents?|antioxidants?|bulking\\s+agents?|colou?rs?|emulsifiers?|emulsifying\\s+salts?|firming\\s+agents?|flavou?r\\s+enhancers?|flour\\s+treatment\\s+agents?|gelling\\s+agents?|glazing\\s+agents?|humectants?|preservatives?|raising\\s+agents?|sequestrants?|stabili[sz]ers?|sweeteners?|thickeners?|(?:регулатор|коректор)и?\\s+на\\s+киселинност(?:та)?|подкиселители?|антиоксиданти?|оцветители?|емулгатори?|стабилизатори?|сгъстители?|консерванти?|подсладители?|овкусители?|набухватели?|глазиращи?\\s+агенти?|влагозадържащи?\\s+агенти?|желиращи?\\s+агенти?|(?:противо|анти)слепващи?\\s+агенти?|агенти?\\s+за\\s+обработка\\s+на\\s+брашно(?:то)?|emulsifian[tțţ]i?|stabilizatori?|conservan[tțţ]i?|coloran[tțţ]i?|corectori?\\s+de\\s+aciditate|agen[tțţ]i?\\s+de\\s+(?:[îi]ngro[sșş]are|af[âa]nare|glazurare|tratare\\s+a\\s+f[ăãâa]inii)|agen[tțţ]i?\\s+(?:gelifian[tțţ]i?|antiaglomeran[tțţ]i?)|[îi]ndulcitori?|antioxidan[tțţ]i|acidifian[tțţ]i?|poten[tțţ][ia]+tori?\\s+de\\s+arom[ăãâa]';
   const CLASS_ONLY = new RegExp('^(?:' + CLASS_W + ')$', 'iu'), CLASS_VAL = new RegExp('^(?:' + CLASS_W + ')(?!\\p{L})\\s*[(:：]?\\s*\\S', 'iu');
   const GENERIC_ONE = /^(?:extra[ck]te?|extrakte?|pulver|powder|aroma|aromen|konzentrat|concentrate|flavou?rs?|flavou?rings?|preparation|zubereitung|mischung|mix|blend|sirup|syrup|essig|vinegar|öl|oil|saft|juice|mehl|flour|starch|stärke)$/iu;
   // v3.00 (glued names; user 6 Dec: "yes go for it"): names with the comma lost INSIDE brackets ("Getreideextrudat (Weizenmehl
@@ -6493,10 +6507,12 @@
   const BG_ADJ = /^\p{Script=Cyrillic}+(?:ово|ова|ови|ево|ева|еви|но|на|ни|ско|ска|ски)$/iu;
   function innerGlued(seg) {
     if (!/[(\[]/.test(seg)) return seg;
-    let out = '', depth = 0, buf = '';
+    let out = '', depth = 0, buf = '', ac = false;
     const flush = () => {
-      const b = buf; buf = '';
+      const b = buf, after = ac; buf = ''; ac = false;
       const core = b.trim();
+      // v3.11: "Whey proteins (from Milk) Lactic cultures": a name right after an inner closing bracket gets its comma
+      if (after && /^\s/.test(b) && /\p{L}{3}/u.test(core) && !/[()\[\]:：]/.test(core) && !PCT_AFTER_NO.test(pctWord(core)) && strongName(core)) return ',' + b;
       if (!core || !/\p{L}{3}/u.test(core) || /[()\[\]:：]/.test(core)) return b;
       if (nameKnown(core) && !(hasAdditive(core) && !LCDB.knownFood(core) && !LCDB.foodExact(core) && !LCDB.cosExact(core))) return b;   // as v2.99
       const g = gluedNames(core, strongName);
@@ -6506,7 +6522,7 @@
     };
     for (const ch of seg) {
       if (ch === '(' || ch === '[') { if (depth) out += flush(); depth++; out += ch; continue; }
-      if (ch === ')' || ch === ']') { if (depth) out += flush(); depth = Math.max(0, depth - 1); out += ch; continue; }
+      if (ch === ')' || ch === ']') { if (depth) out += flush(); depth = Math.max(0, depth - 1); out += ch; ac = depth > 0; continue; }
       if (depth && (ch === ',' || ch === ';')) { out += flush() + ch; continue; }
       if (depth) buf += ch; else out += ch;
     }
@@ -6640,6 +6656,48 @@
     out.push(s.slice(st).trim());
     return out.every(p => /\p{L}{3}/u.test(p) && nameKnown(p)) ? out : null;
   }
+  // v3.11 (list rules, gold 550 loss list 8 Dec): (6) a "." between names in small letters ("мая. сол.свинска мас", "oțet din alcool.
+  // făină de hrean 5%. zahăr"): the reader took the comma for a dot. Only when every piece is a name known by itself.
+  function dotLower(seg) {
+    const s = String(seg), parts = []; let d = 0, st = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1);
+      else if (ch === '.' && d === 0 && /^\s*\p{Ll}/u.test(s.slice(i + 1)) && /[\p{L})\]%*]$/u.test(s.slice(0, i))) { parts.push(s.slice(st, i).trim()); st = i + 1; }
+    }
+    if (!parts.length) return null;
+    parts.push(s.slice(st).trim().replace(/\.$/, ''));
+    const ok = p => /\p{L}{3}/u.test(p) && !TRACE_LINE.test(p) && !TRACE_START.test(p) && !CLASS_ONLY.test(p) && (strongName(p) || (nameKnown(p) && !SENTENCE_WORD.test(p)));
+    return parts.every(ok) ? parts : null;
+  }
+  // (7) A name right after a closing bracket ("fettarmes Kakaopulver (0.2%) Glukose-Fruktose-Sirup", "emulsifier (soy lecithin) natural
+  // vanilla flavouring"): the comma after the bracket was lost. Only when the rest is a name known by itself.
+  function closeNames(seg) {
+    const s = String(seg); let d = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if ('([{'.includes(ch)) { d++; continue; }
+      if (!')]}'.includes(ch)) continue;
+      d = Math.max(0, d - 1);
+      if (d || !/^\s+\p{L}/u.test(s.slice(i + 1))) continue;
+      const a = s.slice(0, i + 1).trim(), b = s.slice(i + 1).trim();
+      if (/[(\[]/.test(b) || PCT_AFTER_NO.test(pctWord(b)) || TRACE_LINE.test(b) || TRACE_START.test(b) || !/\p{L}{3}/u.test(a.replace(/\([^()]*\)|\[[^\]]*\]/g, ''))) return null;
+      if (!nameKnown(a) || !(strongName(b) || gluedNames(b, strongName))) return null;
+      return [a, b];
+    }
+    return null;
+  }
+  // (8) A bracket the reader read only half of ("Farbstoff Carotin)", "агент за обработка на брашно аскорбинова киселина)", "agent de
+  // îngroșare gumă guar)"): the "(" goes after the class word (or a known name) before it.
+  function halfBracket(seg) {
+    const s = String(seg).trim();
+    if (/[(\[]/.test(s) || !/^[^)\]]*\p{L}[^)\]]*[)\]]\s*\.?$/u.test(s)) return null;
+    const close = s.match(/[)\]]\s*\.?$/)[0], body = s.slice(0, s.length - close.length).trim(), w = body.split(/\s+/);
+    if (w.length < 2 || /[:：]/.test(body)) return null;
+    for (let k = 1; k < w.length; k++) if (CLASS_ONLY.test(w.slice(0, k).join(' ').replace(/[:：]$/, '')) && /\p{L}{3}/u.test(w.slice(k).join(' '))) return [w.slice(0, k).join(' ').replace(/[:：]$/, '') + ' (' + w.slice(k).join(' ') + close.replace(/\s/g, '').replace(/\]/, ')')];
+    for (let k = Math.min(4, w.length - 1); k >= 1; k--) { const a = w.slice(0, k).join(' '), b = w.slice(k).join(' '); if (/\p{L}{3}/u.test(b) && strongName(a) && nameKnown(b)) return [a + ' (' + b + close.replace(/\s/g, '').replace(/\]/, ')')]; }
+    return null;
+  }
   function splitMore(segs0) {
     const segs = []; let foot = false;
     segs0.forEach((g, i) => {
@@ -6656,14 +6714,38 @@
     return segs;
   }
   function splitMore1(seg) {
-    for (const f of [dotNames, classColon, pctNames, starNames]) { const r = f(seg); if (r && r.length > 1) return r.flatMap(splitMore1); if (r && r.length === 1 && r[0] !== seg) return r; }
+    for (const f of [dotNames, classColon, pctNames, starNames, dotLower, closeNames, halfBracket]) { const r = f(seg); if (r && r.length > 1) return r.flatMap(splitMore1); if (r && r.length === 1 && r[0] !== seg) return r; }
     return [seg];
+  }
+  // v3.11: words a scrap before a name may not be ("с захар" = with sugar)
+  const JUNK_KEEP = /^(?:и|с|в|на|от|за|до|по|cu|de|la|în|in|si|și|şi|of|to|an|am|zu|e|y|a|i|u|et|en|og|ok|ei|öl)$/iu;
+  // v3.11 (list rules, gold 550 loss list 8 Dec): the list's last name with label text after it and no dot between them ("Apfelfaser Vor
+  // Wärme schützen und.", "mikrobieller Labaustauschstoff Ohne Gentechnik Bei max.", "Paprika Powder This multipack contains 6
+  // servings"): the text goes. The longest known start is the name; the rest must read as a sentence (a sentence word first, a dot
+  // after the name, or 3+ words with a capital first that are no names), never a "may contain" text or an allergen.
+  const TAIL_WORD = /^(?:vor|ohne|bei|nach|geeignet|gekühlt|kühl|trocken|lagern|haltbar|mindestens|siehe|hergestellt|vertrieben|for|this|these|made|per|see|store|keep|best|use|suitable|serving|pack|product|once|refrigerate|a|se|din|pentru|produs|ambalat|при|след|да|се|произведено|съхранявайте|годен|най|опаковано|нетно)$/iu;
+  function nameTail(seg) {
+    const toks = []; let d = 0, cur = '';
+    for (const ch of String(seg).trim()) { if ('([{'.includes(ch)) d++; else if (')]}'.includes(ch)) d = Math.max(0, d - 1); if (/\s/.test(ch) && d === 0) { if (cur) toks.push(cur); cur = ''; } else cur += ch; }
+    if (cur) toks.push(cur);
+    if (toks.length < 2 || d) return null;
+    for (let k = toks.length - 1; k >= 1; k--) {
+      const head = toks.slice(0, k).join(' ').replace(/[,;:]+$/, ''), tail = toks.slice(k), t = tail.join(' ');
+      if (!/\p{L}{3}/u.test(head) || !nameKnown(head.replace(/\.$/, ''))) continue;
+      if (/\d\s*%\.?$/.test(head)) return null;   // "Kakao: 70 % mindestens": the words after a percent say what it is
+      if (TRACE_LINE.test(t) || TRACE_START.test(t) || nameKnown(t) || hasAllergen(t) || /\d\s*%/.test(t)) return null;
+      const w0 = tail[0].replace(/[^\p{L}]/gu, '');
+      const sent = TAIL_WORD.test(w0) || /\.$/.test(toks[k - 1]) || (tail.length >= 3 && /^\p{Lu}/u.test(tail[0]) && !strongName(tail[0]) && !strongName(tail.slice(0, 2).join(' ')));
+      return sent ? head : null;
+    }
+    return null;
   }
   function repairNames(text) {
     if (!DBINFO || !text) return text;
     const head = (String(text).match(/^\s*(ingredients?|ingr[eé]dients?|inci|zutaten|inhaltsstoffe|bestandteile|съставки|състав|composition|összetevők|složení|zloženie|sestavine|ingrediente)\s*[:：]\s*/i) || [''])[0];     // the heading ("Ingredients:") stays as it is
     const segs0 = LCDB.splitIngredients(text), segs = splitMore(segs0), out = [], seenFix = new Set(segs.filter(g => nameKnown(g)).map(g => g.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));   // v3.01: splitMore
-    let si = -1;
+    let si = -1, lastMain = segs.length - 1;
+    while (lastMain > 0 && (TRACE_LINE.test(segs[lastMain]) || TRACE_START.test(String(segs[lastMain]).trim()))) lastMain--;   // v3.11
     for (let seg of segs) {
       si++;
       // v2.95 (study of 246 Open Food Facts photos, 6 Dec): a lone letter is no name ("S"); an icon read as a letter before a name
@@ -6671,6 +6753,9 @@
       if (/^\s*\p{L}\s*[.,]?\s*$/u.test(seg)) continue;
       const ic = seg.match(/^\s*\p{Lu}\s+(\p{L}[\s\S]*)$/u);
       if (ic && (!nameKnown(seg) || si === 0) && nameKnown(ic[1]) && !nameKnown(seg.trim().split(/\s+/)[0])) seg = ic[1];   // v3.01: the first name too
+      // v3.11: one or two scraps of 1-2 letters before a name ("о захар", "BG о хомогенизирано", "EE Kokosraspel"): they go
+      const lj = seg.match(/^\s*((?:\p{L}{1,2}\s+){1,2})(\p{L}{3}[\s\S]*)$/u);
+      if (lj && !nameKnown(seg) && nameKnown(lj[2]) && lj[1].trim().split(/\s+/).every(w => !JUNK_KEEP.test(w) && !nameKnown(w))) seg = lj[2];
       const org = seg.replace(ORG_TAIL, '$1*');
       if (org !== seg && nameKnown(org)) seg = org;
       // v2.99: the list's last name with a short scrap after it ("Sonnenblumenöl cu", "Xanthan 100 a"): the scrap goes
@@ -6693,6 +6778,7 @@
       if (CONTACT_LINE.test(seg)) continue;                                 // v2.25: address, phone, web, e-mail: not an ingredient
       const gl = gluedNames(seg); if (gl) { out.push(...gl); continue; }   // v2.95
       const jc = joinCut(seg); if (jc) { out.push(jc); continue; }
+      if (si >= lastMain) { const nt = nameTail(seg); if (nt) { out.push(nt); continue; } }   // v3.11
       // v2.25: running text with known names inside ("... Gefahr. SODIUM C14-16 OLEFIN SULFONATE. Enthält MENTHA ARVENSIS LEAF OIL ..."):
       // keep the names, drop the sentences. Not for a "may contain / traces" line: that keeps its words.
       const allergen = hasAllergen(seg) || hasAdditive(seg);
@@ -7037,14 +7123,17 @@
     sents.push(last.slice(st));
     const trace = x => TRACE_LINE.test(x) || TRACE_START.test(x.trim());
     const keep = x => { const y = x.trim().replace(/[.!]$/, '').trim(); return !y || trace(y) || (/^(?:contains?|enth(?:ä|a)lt|с[ъь]държа)(?!\p{L})/iu.test(y) && hasAllergen(y)) || (/\p{L}{3}/u.test(y) && nameKnown(y)); };
-    let k = 1; while (k < sents.length && keep(sents[k])) k++;
-    if (k >= sents.length) return s;
+    // v3.11: in a "may contain" text a dot before small letters is a lost comma ("… мляко, синап. целина и фъстъци. Препоръка …")
+    const goOn = k => TRACE_LINE.test(head + sents.slice(0, k).join('')) && /^\s*\p{Ll}/u.test(sents[k]) && sents[k].trim().split(/\s+/).length <= 6 && !/\d/.test(sents[k])
+      && sents[k].trim().replace(/[.!]$/, '').split(/\s*,\s*|\s+(?:и|and|und|și|şi|si|et|e|y)\s+/u).every(x => /\p{L}{3}/u.test(x) && nameKnown(x));
+    let k = 1, moved = false; while (k < sents.length && (keep(sents[k]) || (goOn(k) && (moved = true) && (sents[k - 1] = sents[k - 1].replace(/\.$/, ','))))) k++;
+    if (k >= sents.length) return moved ? head + sents.join('') : s;
     const tr = sents.slice(k + 1).filter(trace);
     return (head + sents.slice(0, k).join('')).replace(/\s+$/, '') + (tr.length ? ' ' + tr.join(' ').trim() : '');
   }
   function cleanOcr(text) { return oneScript(cleanOcr0(text)); }
   function cleanOcr0(text) {
-    let s = ocrFlat(text);
+    let s = dotHead(ocrFlat(text));   // v3.11
     let heads = [...s.matchAll(HEAD_RE)];
     if (!heads.length) return countryBlock(s) || tailSentences(cutLabelTail(s));   // v2.95: storage text / nutrition table after a list without a heading
     if (heads[0].index > 0) { s = s.slice(heads[0].index); heads = [...s.matchAll(HEAD_RE)]; }
