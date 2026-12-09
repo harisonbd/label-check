@@ -300,7 +300,18 @@ def check_parts(pg):
 
 def open_card(pg, cid):
     # v2.36: My list topics are cards; open one as the user does (tap its title)
+    # v3.14: My lists has two parts ("Lists" | "Settings and backup"): tap the part with the card first, as the user does
+    list_part(pg, pg.evaluate("id => document.getElementById(id).closest('#ghCard, #packCard, #setCard') ? 'set' : 'lists'", cid))
     if not pg.eval_on_selector('#' + cid, 'd => d.open'): pg.click('#%s > summary' % cid); pg.wait_for_timeout(100)
+
+def list_part(pg, part):
+    # v3.14: switch My lists to "lists" or "set" with a tap (nothing when it shows that part already)
+    if pg.evaluate("p => (document.getElementById('tab-list').dataset.part || 'lists') !== p", part):
+        pg.click('#listParts .seg[data-part=%s]' % part); pg.wait_for_timeout(100)
+
+def pack_more(pg):
+    # v3.14: the countries you do not have fold under "More countries": open it, as the user does
+    if pg.locator('#packMore').count() and not pg.eval_on_selector('#packMore', 'd => d.open'): pg.click('#packMore > summary'); pg.wait_for_timeout(100)
 
 def kb_close(pg):
     # v2.36: the Save bar hides while the keyboard is open; close the keyboard as the user does
@@ -393,9 +404,9 @@ with sync_playwright() as p:
     ok(word(pg) == 'Check', 'sausage: Check (nitrite, trans fat)')
     ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Instead" line (removed)')
     pg.click('.tabbar button[data-go=list]')
-    ok(not pg.eval_on_selector('#foodAlgBox', 'd => d.open') and not pg.eval_on_selector('#avoidCard', 'd => d.open'), 'Profile: "My list and allergens" and the allergen lists start folded (v2.46)')
-    open_card(pg, 'avoidCard'); pg.click('#foodAlgBox summary')
-    pg.click('#foodAlgList label:has-text("Mustard") input')
+    ok(not pg.eval_on_selector('#cosAlgBox', 'd => d.open') and not pg.eval_on_selector('#avoidCard', 'd => d.open'), 'Profile: "My list and allergens" and the allergen lists start folded (v2.46)')
+    # v3.14 (changed on purpose): the second list of the 14 food allergens is gone; Mustard is a chip ("+ 6 more")
+    pg.click('#profAlgMore'); pg.click('#profAlg .pchip[data-p=mustard]')
     pg.click('#profDiet .pchip[data-p=vegan]')
     pg.click('#profCos .pchip[data-p=frag]')
     ok(pg.eval_on_selector('#profCos .pchip[data-p=frag]', 'b => b.getAttribute("aria-pressed")') == 'true' and pg.inner_text('#profCos .pchip[data-p=frag]').startswith('✓'), 'fragrance chip (Profile) is pressed after a tap')
@@ -699,7 +710,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.13' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.14' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -728,7 +739,7 @@ with sync_playwright() as p:
         h = pg.evaluate("document.getElementById('tab-list').getBoundingClientRect().height")
         ok(h < 2700 and no_side_scroll(pg), '%s: Profile is short (%d px, was about 4500; v2.41 added the profile chips, about 900 px) and has no sideways scroll' % (tag, h))
         ok(pg.locator('#fragSwitch').count() == 0 and pg.locator('#profCos .pchip[data-p=frag]').count() == 1, '%s: fragrance is a Profile chip (v2.41), no separate switch' % tag)
-        ok(all(not pg.eval_on_selector(f, 'd => d.open') for f in ('#foodAlgBox', '#cosAlgBox', '#rulesFold', '#ghCard', '#setCard')), '%s: allergens, "What the app checks", Backup and Settings start closed' % tag)
+        ok(all(not pg.eval_on_selector(f, 'd => d.open') for f in ('#cosAlgBox', '#rulesFold', '#ghCard', '#setCard')), '%s: allergens, "What the app checks", Backup and Settings start closed' % tag)
         ok('ODbL' in pg.text_content('#srcFold') and pg.text_content('#ghCard summary').strip() != '' and pg.locator('#setCard #rulesFold').count() == 1, '%s: credit line (ODbL) is in "Sources" (v2.70; v2.46: inside Settings); Backup has a title' % tag)
         pg.click('#profCos .pchip[data-p=frag]'); pg.click('#profCos .pchip[data-p=frag]')
         ok(pg.eval_on_selector('#profCos .pchip[data-p=frag]', 'b => b.getAttribute("aria-pressed")') == 'false' and pg.evaluate("!LC.state.avoidFragrance"), '%s: second tap switches fragrance off again' % tag)
@@ -1058,7 +1069,7 @@ with sync_playwright() as p:
         pg.click('.tabbar button[data-go=list]'); open_card(pg, 'ghCard'); pg.click('#exportBtn')
     bk = json.load(open(dl.value.path(), encoding='utf-8'))
     ok(bk.get('taught', {}).get('glycern', {}).get('no') == 'GLYCERIN' and bk.get('vibrate') is True, 'backup file includes the taught names and the vibration setting')
-    pg.click('#taughtBox summary'); pg.wait_for_timeout(200)
+    open_card(pg, 'taughtBox'); pg.wait_for_timeout(200)   # v3.14: Taught names are in the Lists part
     names = pg.evaluate("[...document.querySelectorAll('#taughtList .taughtrow')].map(r => r.querySelector('s').textContent + '>' + r.querySelector('b').textContent)")
     ok(pg.inner_text('#taughtCount') == '(3)' and 'GLYCERN>не поправяй' in names and 'BUTYLPHENYL METHYLPROPI0NAL>Butylphenyl Methylpropional' in names,
        'My list: "Научени имена" (3), GLYCERN → "не поправяй" (%s)' % names)
@@ -1190,7 +1201,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v132')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v133')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1787,16 +1798,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v132'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v133'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v132' not in keys: break
+        if 'label-check-v133' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v132' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v133' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1965,8 +1976,8 @@ with sync_playwright() as p:
             open_card(pg, 'setCard'); pg.select_option('#themeSelect', 'light'); pg.wait_for_timeout(100)
             ok('Светли' in pg.inner_text('#setSub') or 'Светл' in pg.inner_text('#setSub'), 'changing Colours updates the line under "Настройки" (%s)' % pg.inner_text('#setSub'))
             pg.select_option('#themeSelect', 'dark')
-            pg.click('#avoidCard > summary'); pg.wait_for_timeout(100)
-            ok(pg.eval_on_selector('#avoidCard', 'd => d.open') and pg.is_visible('#avoidInput') and pg.is_visible('#foodAlgBox'), 'a tap on the title opens "My list and allergens": your words and the allergen lists')
+            list_part(pg, 'lists'); pg.click('#avoidCard > summary'); pg.wait_for_timeout(100)
+            ok(pg.eval_on_selector('#avoidCard', 'd => d.open') and pg.is_visible('#avoidInput') and pg.is_visible('#cosAlgBox'), 'a tap on the title opens "My list and allergens": your words and the fragrance allergens (v3.14: the EU 14 list left)')
             pg.click('#avoidCard > summary'); pg.wait_for_timeout(100)
             ok(not pg.eval_on_selector('#avoidCard', 'd => d.open') and pg.is_hidden('#avoidInput'), 'a second tap closes it')
             pg.screenshot(path=os.path.join(SHOTS, 'v236-mylist-bg.png'), full_page=True)
@@ -2029,7 +2040,7 @@ with sync_playwright() as p:
     pg.wait_for_function("() => document.getElementById('packState-main').textContent.includes('2027') || document.getElementById('packState-main').textContent.includes('3.01')", timeout=15000)
     ok('нова версия' not in pg.inner_text('#packState-main') and 'pack-main.ndjson.gz' in hits and 'pack-de.ndjson.gz' not in hits,
        'v2.44: after a week the new version downloads by itself, only the switched-on part (%s, %s)' % (pg.inner_text('#packState-main'), hits))
-    pg.click('#packSw-de'); pg.wait_for_function("() => document.getElementById('packState-de').textContent.includes('продукт')", timeout=15000)
+    pack_more(pg); pg.click('#packSw-de'); pg.wait_for_function("() => document.getElementById('packState-de').textContent.includes('продукт')", timeout=15000)   # v3.14: the other countries are folded
     ok(pg.inner_text('#packSub').endswith('+ Германия'), 'Germany switched on: the card line says "+ Германия"')
     pg.screenshot(path=os.path.join(SHOTS, 'v237-pack-bg.png'), full_page=True)
     pg.click('#packSw-main'); pg.wait_for_timeout(400)
@@ -2869,7 +2880,7 @@ with sync_playwright() as p:
     names = pg.eval_on_selector_all('#packRows .packset label > span:first-child', 'e => e.map(x => x.textContent)')
     ok(names == ['Австрия · България · Румъния · Словакия', 'Германия', 'Унгария', 'Чехия', 'Хърватия', 'Италия', 'Словения', 'Сърбия', 'Гърция', 'Полша', 'Швейцария', 'Турция', 'САЩ: спортни храни и добавки'],
        '13 rows: main, Germany, Hungary, Czechia, Croatia, Italy, v2.59: Slovenia, Serbia, Greece, Poland, Switzerland, Turkey, USA sports (%s)' % names)
-    pg.click('#packSw-hu'); pg.wait_for_timeout(600)
+    pack_more(pg); pg.click('#packSw-hu'); pg.wait_for_timeout(600)   # v3.14: the other countries are folded
     ok(pg.is_checked('#packSw-hu') and 'скоро' in pg.inner_text('#packState-hu'), 'Hungary on before GitHub has it: the switch stays on, "Изтегля се скоро" (%s)' % pg.inner_text('#packState-hu'))
     body = json.dumps({'v': 1, 'part': 'hu', 'date': '2026-12-03', 'n': 1}) + '\n' + json.dumps(['5990000000013', 'f', 'Pick szalámi', 'Pick', 'sertéshús, só, paprika'], ensure_ascii=False) + '\n'
     files['pack-hu.ndjson.gz'] = _gz.compress(body.encode('utf-8'))
@@ -3182,12 +3193,12 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
     titles = pg.eval_on_selector_all('#tab-list > details.lcard:not([hidden]) > summary .lct strong', 'e => e.map(x => x.textContent)')
     ok(titles == ['My own words', 'Backup', 'Without internet', 'Settings'], '4 cards (v2.82: the first is "My own words"): %s' % titles)
-    ok(pg.locator('#avoidCard #foodAlgBox').count() == 1 and pg.locator('#avoidCard #cosAlgBox').count() == 1, '1: your words and all allergens are in one card')
+    ok(pg.locator('#avoidCard #foodAlgBox').count() == 0 and pg.locator('#avoidCard #cosAlgBox').count() == 1, '1: your words and the fragrance allergens are in one card (v3.14: the EU 14 list left, the chips have all 14)')
     ok(all(pg.locator('#ghCard ' + q).count() == 1 for q in ('#ghSetup', '#exportBtn', '#importInput', '#shareProdBtn', '#prodInput')), '2: Backup = GitHub + backup file + share products')
     ok(pg.locator('#packCard #offline').count() == 1 and pg.locator('#setCard #offline').count() == 0, '3: the label reader download is in "Without internet"')
     ok(pg.locator('#setCard #rulesFold').count() == 1 and pg.locator('#veganSwitch').count() == 0, '4: "What the app checks" is in Settings; the second vegan switch is gone')
     pg.click('#profFood .pchip[data-p=seed]'); pg.wait_for_timeout(150)
-    open_card(pg, 'avoidCard'); pg.click('#foodAlgBox summary'); pg.click('#foodAlgList label:has-text("Mustard") input'); pg.wait_for_timeout(200)
+    pg.click('#profAlgMore'); pg.click('#profAlg .pchip[data-p=mustard]'); pg.wait_for_timeout(200)   # v3.14: Mustard as a chip
     sub = pg.inner_text('#avoidCard summary small'); sep = pg.evaluate("getComputedStyle(document.getElementById('algSub'), '::before').content")
     ok('seed oil' in sub.lower() and 'Mustard' in sub and sep == '" · "', 'the card line shows your words · your allergens (%s, %s)' % (sub, sep))
     ok(no_side_scroll(pg), 'no sideways scroll')
@@ -3999,7 +4010,7 @@ with sync_playwright() as p:
     ok(pg.inner_text('#profFoodN') == ' · 1 chosen', 'v2.82 P3: the count follows your taps at once (%s)' % pg.inner_text('#profFoodN'))
     pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(100); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(200)
     ok(pg.get_attribute('#profFood .pchip[data-p] >> nth=0', 'data-p') == 'msg', 'v2.82 P3: on the next visit what you chose comes first')
-    ok(pg.inner_text('.set-head') == 'Settings and backup' and pg.inner_text('#avoidCard summary strong') == 'My own words', 'v2.82 P4: "Settings and backup" heading; "My own words" card')
+    ok(pg.inner_text('#listParts .seg[data-part=set]') == 'Settings and backup' and pg.inner_text('#avoidCard summary strong') == 'My own words', 'v2.82 P4 (v3.14: the heading is the second part at the top): "Settings and backup"; "My own words" card')
     ok(no_side_scroll(pg), 'v2.82: no sideways scroll on "My lists"')
     pg.evaluate("LC.setLanguage('de')"); pg.wait_for_timeout(200)
     ok(pg.inner_text('#tab-list > h2') == 'Meine Listen' and pg.inner_text('#profAlgH .ph-t') == 'Allergene' and pg.inner_text('#profAlgN') == ' · 1 gewählt', 'v2.82: German texts (%s)' % pg.inner_text('#profAlgH'))
@@ -4107,8 +4118,9 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
     subs = pg.locator('#historyList li.hrow .sub').all_inner_texts()
     st = pg.evaluate("(() => { const t = document.querySelector('#historyList li.hrow .ctag'), c = document.querySelector('#historyList li.hrow .ctag.chg'); return { a: getComputedStyle(t).color, ac: getComputedStyle(document.body).getPropertyValue('--accent').trim(), c: getComputedStyle(c).color }; })()")
-    ok(subs[0].endswith('· Claude') and subs[1].endswith('· list changed') and 'Claude' not in subs[2] and 'changed' not in subs[2]
-       and pg.locator('#historyList li.hrow .ctag svg').count() == 2, 'v2.83 history A: "✓ Claude" / "⚠ list changed" at the end of the grey line; nothing on other rows (%s)' % subs)
+    # v3.14 (changed on purpose, user's line "B · tag icon"): "✓ Claude" is a small grey ✓; the screen reader says "Checked by Claude"
+    ok(subs[0].endswith('Checked by Claude') and pg.locator('#historyList li.hrow .ctag.ic .sr-only').count() == 1 and subs[1].endswith('· list changed') and 'Claude' not in subs[2] and 'changed' not in subs[2]
+       and pg.locator('#historyList li.hrow .ctag svg').count() == 2, 'v2.83 history A: "✓" / "⚠ list changed" at the end of the grey line; nothing on other rows (%s)' % subs)
     ok(st['a'] != st['c'], 'v2.83: the Claude mark and the "changed" mark have different colours (%s)' % st)
     pg.click('#historyList li.hrow >> nth=1 >> button.open'); pg.wait_for_selector('#result:not([hidden]) #qTiles'); pg.wait_for_timeout(300)
     src, chg = src_text(pg, ' .qsrc-chip'), pg.inner_text('#qChg')
@@ -5732,6 +5744,114 @@ with sync_playwright() as p:
         if loc == 'en-GB' and dark: pg.locator('#readCard').screenshot(path=os.path.join(SHOTS, 'v309-card.png'))
         ctx.close()
     b9.close()
+
+    # ---- v3.14 (UX walk My lists / History; user's mockup lines "B · tag icon" + "B · EU 14 list off · countries fold") ----
+    print('v3.14: History rows (dot inside, whole row opens, grey ✓) + My lists in two parts, one allergen list, countries folded')
+    b314 = p.chromium.launch()
+    now314 = 1796800000000
+    def P314(code, name, brand, extra):
+        d = {'code': code, 'kind': 'food', 'source': 'off', 'name': name, 'brand': brand, 'ingredientsText': 'Zucker, Kakaobutter', 'texts': ['x'],
+             'tags': [], 'allergens': [], 'traces': [], 'analysis': [], 'cats': [], 'fetchedAt': now314}
+        d.update(extra); return d
+    PR314 = {'4000000314001': P314('4000000314001', 'Choc A', 'Brand A', {'claude': {'at': now314, 'note': '', 'seen': now314, 'base': 'x'}}),
+             '4000000314002': P314('4000000314002', 'Choc B', 'Brand B', {'claude': {'at': now314, 'note': '', 'seen': now314, 'base': 'x', 'changed': {'at': now314, 'text': 'y'}}}),
+             '4000000314003': P314('4000000314003', 'Choc C', 'Brand C', {})}
+    HI314 = [{'code': c, 'name': 'x', 'kind': 'food', 'verdict': 'ok', 'time': now314 - i * 60000} for i, c in enumerate(PR314)]
+    T314 = {'en-GB': ('Checked by Claude', 'list changed', 'Lists', 'Settings and backup', 'More countries (12)'),
+            'de-AT': ('Von Claude geprüft', 'Liste geändert', 'Listen', 'Einstellungen und Sicherung', 'Weitere Länder (12)'),
+            'bg-BG': ('Проверено от Claude', 'списъкът е променен', 'Списъци', 'Настройки и резервно копие', 'Още държави (12)')}
+    def ctx314(loc, w, dark, want=None):
+        ctx = b314.new_context(viewport={'width': w, 'height': 844 if w > 360 else 740}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block')
+        ctx.add_init_script("if (!sessionStorage.getItem('s314')) { sessionStorage.setItem('s314', '1'); localStorage.setItem('lc.products', %s); localStorage.setItem('lc.history', %s);"
+                            " localStorage.setItem('lc.favs', %s); localStorage.setItem('lc.allergens', %s); %s }"
+                            % (json.dumps(json.dumps(PR314)), json.dumps(json.dumps(HI314)), json.dumps(json.dumps(['4000000314003'])),
+                               json.dumps(json.dumps({'food': ['gluten', 'milk'], 'cos': []})),
+                               ("localStorage.setItem('lc.packWant', %s);" % json.dumps(json.dumps(want))) if want is not None else ''))
+        ctx.route(re.compile(r'^https://'), lambda r: r.abort())
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        return ctx, pg
+    ROW = """sel => { const li = document.querySelector(sel), d = li.querySelector('.dot'), x = li.querySelector('.iconbtn'), l = li.getBoundingClientRect(), o = li.querySelector('.open').getBoundingClientRect();
+        return { pad: getComputedStyle(li).paddingLeft, dot: Math.round(d.getBoundingClientRect().left - l.left), w: Math.round(l.width), h: Math.round(l.height),
+                 xr: x && x.offsetParent ? Math.round(l.right - x.getBoundingClientRect().right) : null, ow: Math.round(o.width) }; }"""
+    for loc, w, dark in (('en-GB', 390, True), ('de-AT', 360, False), ('bg-BG', 320, True)):
+        tag = '%s %d %s' % (loc[:2], w, 'dark' if dark else 'light'); T = T314[loc]
+        ctx, pg = ctx314(loc, w, dark)
+        # ---- History rows ----
+        pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
+        r = pg.evaluate(ROW, '#historyList li.hrow')
+        ok(r['pad'] == '16px' and 16 <= r['dot'] <= 20 and r['h'] >= 56 and no_side_scroll(pg), '%s: History row: padding back, the dot %d px inside the card (was 2 px) (%s)' % (tag, r['dot'], r))
+        for part in ('.thumb', '.dot'):
+            bx = pg.evaluate("s => { const r = document.querySelector('#historyList li.hrow ' + s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", part)
+            pg.mouse.click(bx[0], bx[1]); pg.wait_for_timeout(400)
+            ok(pg.is_visible('#result') and pg.is_hidden('#tab-history') and 'Choc A' in pg.inner_text('#prodName'), '%s: a tap on the %s opens the product (before: nothing)' % (tag, part[1:]))
+            pg.go_back(); pg.wait_for_timeout(400)
+            ok(pg.is_visible('#tab-history'), '%s: Back returns to History' % tag)
+        t = pg.evaluate("""() => { const a = document.querySelector('#historyList li.hrow .ctag'), all = [...document.querySelectorAll('#historyList li.hrow')];
+            const sr = a && a.querySelector('.sr-only'), st = getComputedStyle(document.body);
+            return { cls: a && a.className, sr: sr && sr.textContent, srw: sr && sr.getBoundingClientRect().width, col: a && getComputedStyle(a).color, muted: (() => { const s = document.createElement('span'); s.style.color = 'var(--muted)'; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; })(),
+                     svg: a && a.querySelectorAll('svg').length, vis: all.map(li => li.querySelector('.sub').innerText), chg: (document.querySelector('#historyList .ctag.chg') || {}).innerText }; }""")
+        ok(t['cls'] == 'ctag ic' and t['svg'] == 1 and t['sr'] == T[0] and t['srw'] <= 1 and t['col'] == t['muted'] and not t['vis'][0].replace(T[0], '').count('Claude'),
+           '%s: "✓ Claude" = a small grey ✓; the screen reader says "%s" (%s)' % (tag, T[0], t))
+        ok(t['chg'] and T[1] in t['chg'] and 'Claude' not in t['vis'][2], '%s: "⚠ %s" stays as words; nothing on a row Claude did not check (%s)' % (tag, T[1], t['vis']))
+        pg.click('#histEdit'); pg.wait_for_timeout(200)
+        r = pg.evaluate(ROW, '#historyList li.hrow:last-child')
+        ok(r['xr'] is not None and r['xr'] >= 10, '%s: Edit mode: the X is %s px from the card edge (was 0) (%s)' % (tag, r['xr'], r))
+        n0 = pg.locator('#historyList li.hrow').count(); pg.click('#historyList li.hrow:last-child .iconbtn'); pg.wait_for_timeout(300)
+        ok(pg.locator('#historyList li.hrow').count() == n0 - 1 and pg.is_visible('#tab-history'), '%s: Edit mode: X removes the row and opens nothing' % tag)
+        pg.click('#histEdit'); pg.wait_for_timeout(150)
+        pg.click('#histFilter button[data-f=favs]'); pg.wait_for_timeout(300)
+        r = pg.evaluate(ROW, '#favList li.hrow')
+        ok(r['pad'] == '16px' and 16 <= r['dot'] <= 20, '%s: Favourites rows: the same padding (%s)' % (tag, r))
+        bx = pg.evaluate("() => { const r = document.querySelector('#favList li.hrow .thumb').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
+        pg.mouse.click(bx[0], bx[1]); pg.wait_for_timeout(400)
+        ok(pg.is_visible('#result') and 'Choc C' in pg.inner_text('#prodName'), '%s: Favourites: a tap on the icon opens the product' % tag)
+        pg.go_back(); pg.wait_for_timeout(300)
+        if loc == 'en-GB': pg.click('#histFilter button[data-f=favs]'); pg.wait_for_timeout(200); pg.screenshot(path=os.path.join(SHOTS, 'v314-history.png'))
+        # ---- My lists: two parts ----
+        pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+        g = pg.evaluate("""() => { const v = id => !!document.getElementById(id).offsetParent, s = [...document.querySelectorAll('#listParts .seg')];
+            return { segs: s.map(b => b.innerText), pr: s.map(b => b.getAttribute('aria-pressed')), lists: ['profile', 'avoidCard'].map(v), set: ['ghCard', 'packCard', 'setCard'].map(v),
+                     head: document.querySelectorAll('.set-head').length, h: Math.max(...s.map(b => b.getBoundingClientRect().height)) }; }""")
+        ok(g['segs'] == [T[2], T[3]] and g['pr'] == ['true', 'false'] and all(g['lists']) and not any(g['set']) and g['head'] == 0 and g['h'] <= 64 and no_side_scroll(pg),
+           '%s: My lists: "%s | %s" at the top; Lists = the chips + My own words (%s)' % (tag, T[2], T[3], g))
+        list_part(pg, 'set')
+        g = pg.evaluate("""() => ({ lists: ['profile', 'avoidCard'].map(id => !!document.getElementById(id).offsetParent), set: ['ghCard', 'packCard', 'setCard'].map(id => !!document.getElementById(id).offsetParent),
+            y: Math.round(document.getElementById('ghCard').getBoundingClientRect().top + scrollY), pr: document.querySelector('#listParts .seg[data-part=set]').getAttribute('aria-pressed'), st: localStorage.getItem('lc.listPart') })""")
+        ok(not any(g['lists']) and all(g['set']) and g['y'] < 260 and g['pr'] == 'true' and g['st'] == '"set"', '%s: Settings and backup: 1 tap, Backup at %d px (was 1,112 px) (%s)' % (tag, g['y'], g))
+        reload_ready(pg); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+        ok(pg.is_visible('#ghCard') and pg.is_hidden('#profile'), '%s: the app keeps the part you used last' % tag)
+        n_hist = pg.evaluate('history.length'); list_part(pg, 'lists')
+        ok(pg.evaluate('history.length') == n_hist and pg.is_visible('#profile'), '%s: the switch is no Back step' % tag)
+        # ---- one allergen list ----
+        ok(pg.locator('#foodAlgBox').count() == 0 and pg.locator('#avoidCard #cosAlgBox').count() == 1 and pg.locator('#avoidCard [data-t="alg.all"]').count() == 0,
+           '%s: "All allergens -> Food allergens (EU 14)" is gone; the fragrance allergens stay' % tag)
+        pg.click('#profAlgMore'); pg.wait_for_timeout(200)
+        ok(pg.locator('#profAlg .pchip[data-p]').count() == 14 and pg.locator('#profAlg .pchip.on').count() == 2, '%s: "+ 6 more": all 14 food allergens in the chips, 2 chosen' % tag)
+        # jumps to a card switch the part first
+        list_part(pg, 'set'); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+        pg.click('#checking .cchip[data-k=alg]'); pg.wait_for_timeout(150); pg.click('#checkInfoBtn'); pg.wait_for_timeout(500)
+        ok(pg.is_visible('#profAlgH') and pg.get_attribute('#listParts .seg[data-part=lists]', 'aria-pressed') == 'true', '%s: "Change allergens" from Settings and backup: the Lists part' % tag)
+        pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(200)
+        pg.click('#checking .cchip[data-k=eu]'); pg.wait_for_timeout(150); pg.click('#checkInfoBtn'); pg.wait_for_timeout(500)
+        ok(pg.is_visible('#rulesFold') and pg.eval_on_selector('#rulesFold', 'd => d.open'), '%s: "What the app checks" from Lists: the Settings part, the rules open' % tag)
+        ctx.close()
+        # ---- countries: yours on top, the others folded ----
+        ctx, pg = ctx314(loc, w, dark, want=['main'])
+        pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300); open_card(pg, 'packCard'); pg.wait_for_timeout(400)
+        f = pg.evaluate("""() => { const m = document.getElementById('packMore'); return { top: [...document.querySelectorAll('#packRows > .packset')].map(r => r.dataset.part),
+            sum: m && m.querySelector('summary').innerText, open: m && m.open, n: m && m.querySelectorAll('.packset').length, h: Math.round(document.getElementById('packCard').getBoundingClientRect().height) }; }""")
+        ok(f['top'] == ['main'] and f['sum'] == T[4] and f['open'] is False and f['n'] == 12 and no_side_scroll(pg), '%s: your pack on top, "%s" folded (%s)' % (tag, T[4], f))
+        pack_more(pg); pg.click('#packSw-hu'); pg.wait_for_timeout(600)
+        f = pg.evaluate("""() => { const m = document.getElementById('packMore'); return { top: [...document.querySelectorAll('#packRows > .packset')].map(r => r.dataset.part), open: m && m.open,
+            n: m && m.querySelectorAll('.packset').length, sw: document.getElementById('packSw-hu').checked }; }""")
+        ok(f['top'] == ['main', 'hu'] and f['open'] is True and f['n'] == 11 and f['sw'], '%s: Hungary on: it moves up, the fold stays open (%s)' % (tag, f))
+        if loc == 'en-GB': pg.locator('#packCard').screenshot(path=os.path.join(SHOTS, 'v314-pack.png'))
+        ctx.close()
+        ctx, pg = ctx314(loc, w, dark, want=[])
+        pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300); open_card(pg, 'packCard'); pg.wait_for_timeout(400)
+        ok(pg.locator('#packMore').count() == 0 and pg.locator('#packRows > .packset').count() == 13, '%s: no country on: the plain list of 13 as before' % tag)
+        ctx.close()
+    b314.close()
 
 srv.shutdown()
 

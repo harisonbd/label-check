@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.13</span></h1>
+    <h1>Label Check <span class="ver">v3.14</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -319,6 +319,11 @@
     <!-- MY LIST TAB (avoid list, allergens, settings, rules, backup) -->
     <section class="tab" id="tab-list" data-tab="list" hidden>
       <h2 data-t="tab.list">My lists</h2>
+      <!-- v3.14 (user 9 Dec, mockup line "B · EU 14 list off · countries fold"): two parts at the top; Settings and backup was 2 screens down -->
+      <div class="typesegs listparts" id="listParts" role="group" data-t-aria="tab.list">
+        <button type="button" class="seg" data-part="lists" aria-pressed="true" data-t="list.partLists">Lists</button>
+        <button type="button" class="seg" data-part="set" aria-pressed="false" data-t="set.head">Settings and backup</button>
+      </div>
       <!-- v2.41 (user 27 Nov): "easy to navigate menu where you set up your profile ... allergens and products to avoid, like seed oils, gluten" -->
       <section class="prof" id="profile" aria-labelledby="profAlgH">
         <!-- v2.82 (user 3 Dec, mockup "P2 on, P3 on"): plain headings with one short line; your choices first and counted (renderProfile) -->
@@ -334,7 +339,6 @@
       <!-- v2.36 (user: "fewer things on each screen"): one card per topic; only the avoid list starts open -->
       <!-- v2.46 (user OK, picture 23 "A"): 4 cards: My list and allergens, Backup, Without internet, Settings -->
       <!-- v2.82 (user 3 Dec, mockup "P4 on"): a heading over the cards; "My list and allergens" is "My own words" -->
-      <h3 class="set-head" data-t="set.head">Settings and backup</h3>
       <details class="lcard" id="avoidCard">
         <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.4 6.4l11.2 11.2"/></svg></span><span class="lct"><strong data-t="list.card">My own words</strong><small><span id="avoidSub"></span><span id="algSub"></span></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
         <div class="lcbody">
@@ -347,11 +351,7 @@
           <ul class="plainlist" id="avoidList"></ul>
         <p class="empty" id="avoidEmpty" data-t="list.empty"></p>
           <div class="picks" id="picks" hidden></div>
-        <h4 class="rules-sub" data-t="alg.all">All allergens</h4>
-          <details class="fold" id="foodAlgBox">
-          <summary><span data-t="alg.food">Food allergens (EU 14)</span> <span class="count" id="foodAlgCount"></span></summary>
-          <div class="ticks" id="foodAlgList"></div>
-        </details>
+        <!-- v3.14: "All allergens -> Food allergens (EU 14)" left: the chips above have all 14 ("+ 6 more") -->
           <details class="fold" id="cosAlgBox">
           <summary><span data-t="alg.cos">Fragrance allergens in cosmetics</span> <span class="count" id="cosAlgCount"></span></summary>
           <label class="sr-only" for="cosAlgSearch" data-t="alg.search"></label>

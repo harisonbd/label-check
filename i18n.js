@@ -356,7 +356,7 @@ window.LC_TEXT = {
     'd.det.engOnly': 'EU texts are in English only.',
 
     'list.title': 'Your avoid list',
-    'list.card': "My own words", 'alg.all': "All allergens", 'bk.card': "Backup", 'bk.file': "Backup file", 'pack.card': "Without internet",
+    'list.card': "My own words", 'alg.all': "All allergens", 'bk.card': "Backup", 'bk.file': "Backup file", 'pack.card': "Without internet", 'pack.more': "More countries", 'list.partLists': "Lists",
     'list.lead': 'A product with anything from this list turns red. Put other names on one line with commas: palm oil, palmöl, палмово масло. A * at the end allows any ending.',
     'list.inputLabel': 'Ingredient to avoid',
     'list.ph': 'Ingredient and other names',
@@ -774,7 +774,7 @@ window.LC_TEXT = {
     'd.det.engOnly': 'EU-Texte gibt es nur auf Englisch.',
 
     'list.title': 'Deine Meiden-Liste',
-    'list.card': "Meine eigenen Wörter", 'alg.all': "Alle Allergene", 'bk.card': "Sicherung", 'bk.file': "Sicherungsdatei", 'pack.card': "Ohne Internet",
+    'list.card': "Meine eigenen Wörter", 'alg.all': "Alle Allergene", 'bk.card': "Sicherung", 'bk.file': "Sicherungsdatei", 'pack.card': "Ohne Internet", 'pack.more': "Weitere Länder", 'list.partLists': "Listen",
     'list.lead': 'Ein Produkt mit etwas von dieser Liste wird rot. Andere Namen in eine Zeile mit Kommas: palm oil, palmöl, палмово масло. Ein * am Ende erlaubt jede Endung.',
     'list.inputLabel': 'Zutat, die du meidest',
     'list.ph': 'Zutat und andere Namen',
@@ -1192,7 +1192,7 @@ window.LC_TEXT = {
     'd.det.engOnly': 'Текстовете на ЕС са само на английски.',
 
     'list.title': 'Списък за избягване',
-    'list.card': "Моите думи", 'alg.all': "Всички алергени", 'bk.card': "Резервно копие", 'bk.file': "Файл с копие", 'pack.card': "Без интернет",
+    'list.card': "Моите думи", 'alg.all': "Всички алергени", 'bk.card': "Резервно копие", 'bk.file': "Файл с копие", 'pack.card': "Без интернет", 'pack.more': "Още държави", 'list.partLists': "Списъци",
     'list.lead': 'Продукт с нещо от този списък става червен. Други имена пиши на един ред със запетаи: palm oil, palmöl, палмово масло. * в края позволява всякакъв край на думата.',
     'list.inputLabel': 'Съставка за избягване',
     'list.ph': 'Съставка и други имена',

@@ -2733,7 +2733,10 @@
   function claudeTag(p, dot) {
     if (!p || !(p.claude || p.source === 'own')) return null;
     const chg = p.claude && p.claude.changed;
-    return el('span', { class: 'ctag' + (chg ? ' chg' : '') }, (dot ? ' · ' : ''), icon(chg ? (ICON.warn || ICON.info) : ICON.ok), t(chg ? 'hist.changed' : 'hist.claude'));
+    // v3.14 (user 9 Dec, mockup line "B · tag icon"): "✓ Claude" in blue looked like a link: now a small grey ✓; the screen reader
+    // says "Checked by Claude". "⚠ list changed" and the recall mark stay as words (they ask for an action).
+    if (!chg) return el('span', { class: 'ctag ic' }, icon(ICON.ok), el('span', { class: 'sr-only', text: t('read.okClaude') }));
+    return el('span', { class: 'ctag chg' }, (dot ? ' · ' : ''), icon(ICON.warn || ICON.info), t('hist.changed'));
   }
   // v2.82 (user 3 Dec, mockup "H4 on"): what was found, in a few words, for the History rows ("Milk, Seed oils")
   function whyNames(a) {
@@ -2883,8 +2886,20 @@
   // Start screen: what is being checked, and the last 3 products.
   // v2.58 (user OK, mockup "Checking B"): a tap on a chip shows what is checked, right under the chips; one button goes to the place to change it.
   let checkOpen = null;
+  // v3.14 (user 9 Dec, mockup line "B · EU 14 list off · countries fold"): My lists has two parts, "Lists" (the chips, My own
+  // words, Taught names) and "Settings and backup" (Backup, Without internet, Settings). The app keeps the part you used last
+  // (only on this phone, not in the backup). The switch is no Back step.
+  function listPart(part, save) {
+    part = part === 'set' ? 'set' : 'lists';
+    const tab = $('tab-list'); if (!tab) return;
+    tab.dataset.part = part;
+    tab.querySelectorAll('#listParts .seg').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.part === part)));
+    if (save !== false) store.set('listPart', part);
+  }
+  const listPartOf = id => { const e = $(id); return e && e.closest('#ghCard, #packCard, #setCard') ? 'set' : 'lists'; };
   function openProfileAt(target, prep) {
     go('list');
+    listPart(listPartOf(target));   // v3.14: the part with that card first
     if (prep) prep();
     setTimeout(() => { const e = $(target); if (e) e.scrollIntoView({ block: 'start', behavior: smooth() }); }, 80);
   }
@@ -8065,14 +8080,7 @@
 
   function renderAllergens() {
     if (!DBINFO) return;
-    const food = LCDB.foodAllergens(LANG);
-    $('foodAlgList').replaceChildren(...food.map(a => tick(a.id, state.allergens.food.includes(a.id), cap(a.name), null, e => {
-      state.allergens.food = state.allergens.food.filter(x => x !== a.id);
-      if (e.target.checked) state.allergens.food.push(a.id);
-      store.set('allergens', state.allergens);
-      updateAllergenCounts();
-      settingsChanged();
-    })));
+    // v3.14 (user 9 Dec, "EU 14 list off"): the second list of the 14 food allergens is gone; the chips in My lists have all 14
     if (!COS_ALLERGENS.length) COS_ALLERGENS = LCDB.cosAllergens();
     const list = $('cosAlgList');
     list.classList.add('long');
@@ -8111,7 +8119,6 @@
   }
 
   function updateAllergenCounts() {
-    $('foodAlgCount').textContent = state.allergens.food.length ? '(' + t('alg.ticked', { n: state.allergens.food.length }) + ')' : '';
     $('cosAlgCount').textContent = '(' + (state.allergens.cos.length ? t('alg.ticked', { n: state.allergens.cos.length }) + ' / ' : '') + COS_ALLERGENS.length + ')';
     $('cosAlgClear').hidden = state.allergens.cos.length === 0;
     renderListCards();
@@ -8853,7 +8860,7 @@
       clearTimeout(kindTimer); kindTimer = setTimeout(updateKindGuess, 400);
       clearTimeout(fixTimer); fixTimer = setTimeout(renderFixes, 700);
     });
-    $('bkSave').addEventListener('click', () => { if (!ghCfg()) { exportBackup(); return; } go('list'); $('ghCard').open = true; setTimeout(() => $('ghCard').scrollIntoView({ block: 'start', behavior: smooth() }), 80); });
+    $('bkSave').addEventListener('click', () => { if (!ghCfg()) { exportBackup(); return; } go('list'); listPart('set'); $('ghCard').open = true; setTimeout(() => $('ghCard').scrollIntoView({ block: 'start', behavior: smooth() }), 80); });
     $('bkLater').addEventListener('click', () => { store.set('backupLater', Date.now()); renderStart(); });
     $('updReload').addEventListener('click', () => location.reload());
     $('shareClaude').addEventListener('click', () => { if (ocrFile) shareToClaude(ocrFile); else { claudeNext = true; $('photoInput').click(); } });
@@ -8887,6 +8894,11 @@
     $('histCheckRow').addEventListener('click', openCheck);
     $('chkFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importAnswer(await f.text()); });
     $('chkPasteBtn').addEventListener('click', () => { if (importAnswer($('chkPaste').value)) { $('chkPaste').value = ''; $('chkPasteFold').open = false; } });
+    listPart(store.get('listPart', 'lists'), false);
+    $('listParts').addEventListener('click', e => {
+      const b = e.target.closest('.seg[data-part]'); if (!b) return;
+      listPart(b.dataset.part); window.scrollTo({ top: 0 });
+    });
     $('packCard').addEventListener('toggle', () => { if ($('packCard').open) packInfo().then(renderPack); });
     $('camStartSwitch').addEventListener('change', e => { store.set('camStart', e.target.checked); setTimeout(renderListCards, 0); });
     $('vibSwitch').addEventListener('change', e => { state.vibrate = e.target.checked; store.set('vibrate', state.vibrate); if (state.vibrate) buzz('ok'); });
@@ -9153,10 +9165,11 @@
     if (!missing && c && (c.type === 'cellular' || c.saveData)) return;
     if (missing || Date.now() - store.get('packCheck', 0) > 7 * 864e5) packRun();
   }
+  let packMoreOpen = false;   // v3.14: "More countries" stays open while you switch countries
   async function renderPack() {
     if (!$('packRows')) return;
     const meta = await packMeta(), info = packInfoCache ? packInfoCache.info : null, want = packWanted();
-    $('packRows').replaceChildren(...PACK_PARTS.map(part => {
+    const rows = PACK_PARTS.map(part => {
       const have = meta[part], pi = info && info.parts && info.parts[part], on = want.includes(part);
       const busy = packBusy && packBusy.part === part, newer = have && pi && pi.file && info.date > have.date;
       const st = busy ? t('pack.busy')
@@ -9168,7 +9181,19 @@
         el('label', { class: 'grow', for: 'packSw-' + part }, el('span', { text: t('pack.' + part) }), el('span', { class: 'sub', id: 'packState-' + part, text: st })),
         el('span', { class: 'switch' }, el('input', { type: 'checkbox', role: 'switch', id: 'packSw-' + part, checked: on || null,
           onchange: e => packToggle(part, e.target.checked, e.target) })));
-    }));
+    });
+    // v3.14 (user 9 Dec, "countries fold"): the countries you have or switched on stay on top; the others fold under
+    // "More countries (12)". Nothing on: the plain list as before.
+    const mine = PACK_PARTS.map((part, i) => [!!(want.includes(part) || meta[part] || (packBusy && packBusy.part === part)), rows[i]]);
+    const top = mine.filter(x => x[0]).map(x => x[1]), rest = mine.filter(x => !x[0]).map(x => x[1]);
+    if (!top.length || !rest.length) $('packRows').replaceChildren(...rows);
+    else {
+      const more = el('details', { class: 'fold packmore', id: 'packMore' },
+        el('summary', {}, el('span', { text: t('pack.more') }), ' ', el('span', { class: 'count', text: '(' + rest.length + ')' })), ...rest);
+      more.open = packMoreOpen;
+      more.addEventListener('toggle', () => { packMoreOpen = more.open; });
+      $('packRows').replaceChildren(...top, more);
+    }
     const extra = PACK_PARTS.filter(p => p !== 'main' && meta[p]).map(p => t('pack.' + p));
     let sub = meta.main ? tn('pack.have', meta.main.n, { n: fmtNum(meta.main.n), date: fmtDate(Date.parse(meta.main.date)) }) : extra.length ? '' : t('pack.subNo');
     if (extra.length) sub += (sub ? ' · ' : '') + '+ ' + extra.join(', ');

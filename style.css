@@ -2091,3 +2091,19 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .nfp .nftips { margin-top: 14px; }
 .nfp .nftips .phototips { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .nfauto i { animation: none; } }
+
+/* ---------- v3.14 (UX walk My lists / History, user's mockup lines "B · tag icon" + "B · EU 14 list off · countries fold") ---------- */
+/* History rows: .plainlist li { padding: 10px 0 } was stronger than .hrow { padding: 0 14px 0 16px }: the dot sat on the card edge */
+#historyList > li.hrow, #favList > li.hrow { padding: 0 14px 0 16px; }
+.hrow { position: relative; }
+.hrow .open::before { content: ""; position: absolute; inset: 0; }   /* the whole row opens the product (before: only the name) */
+.hrow .iconbtn { position: relative; z-index: 1; }                    /* X in Edit mode stays its own button */
+.hrow .sub .ctag.ic { color: var(--muted); }
+.hrow .sub .ctag.ic svg { width: 15px; height: 15px; margin: 0 0 0 6px; vertical-align: -3px; stroke-width: 2.6; }
+/* My lists: two parts at the top (the part you used last stays) */
+.listparts { margin: 4px 0 14px; }
+.listparts .seg { min-height: 44px; font-size: 0.92rem; line-height: 1.2; }
+#tab-list[data-part="set"] :is(#profile, #avoidCard, #taughtBox) { display: none !important; }
+#tab-list:not([data-part="set"]) :is(#ghCard, #packCard, #setCard) { display: none !important; }
+/* Without internet: the countries you do not have fold under "More countries" */
+#packRows .packmore { margin-top: 6px; }
