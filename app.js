@@ -1212,7 +1212,7 @@
     }
     if (linkFor && Date.now() - linkFor.at < 5 * 60e3) { const p = linkFor.p; linkFor = null; linkToBarcode(p, code); return; }   // v2.43
     linkFor = null;
-    showChecking(code);
+    if (!(camFor === code && camSheetOk())) showChecking(code);   // v3.15: from the camera the found sign stays
     await ownReady;
 
     const cached = state.products[code];
@@ -1323,6 +1323,7 @@
     $('checkPanel').hidden = true;
     $('nfPanel').hidden = true;                                          // v3.13
     clearInterval(nfRetryT);
+    sheetOff();                                                          // v3.15
     $('status').hidden = true;
   }
 
@@ -1383,7 +1384,7 @@
       const cur = history.state || {};
       // v2.49 (user 28 Nov): a result after "Read a label" / "Type the list" takes that step's place, so one Back = the start screen
       // v2.60: the camera screen and the number box too
-      if (st.view === 'result' && !st.detail && ((cur.view === 'result' && !cur.detail) || ['label', 'type', 'scan', 'code', 'nf'].includes(cur.view))) history.replaceState(st, '');   // v3.13: + 'nf'
+      if (st.view === 'result' && !st.detail && !st.sheet && ((cur.view === 'result' && !cur.detail) || ['label', 'type', 'scan', 'code', 'nf'].includes(cur.view))) history.replaceState(st, '');   // v3.13: + 'nf'
       else history.pushState(st, '', hash || undefined);
     } catch (e) { /* ignore */ }
   }
@@ -1411,14 +1412,20 @@
     }
     applyName(p);
     applyListPick(p);   // v2.75
-    pushState({ tab: 'scan', view: 'result', code: p.code });
+    // v3.15: a code found by the camera, or a list photographed in the camera: the result is a sheet over the camera
+    const sheet = (camFor === p.code || camReadFor === p.code) && (camSheetOk() || (camReadFor === p.code && history.state && history.state.view === 'label'));
+    const fromRead = camReadFor === p.code;
+    camFor = null; camReadFor = null;
+    if (sheet && fromRead) { try { history.replaceState({ tab: 'scan', view: 'result', code: p.code, sheet: 1 }, ''); } catch (e) { /* ignore */ } }
+    else pushState(sheet ? { tab: 'scan', view: 'result', code: p.code, sheet: 1 } : { tab: 'scan', view: 'result', code: p.code });
     state.filter = null;
     state.open = null;
     state.detailsOpen = false;
     const a = renderResult(p, note);
     addHistory(p, a.verdict);
     if (buzzNext) { buzzNext = false; buzz(a.verdict); }
-    $('result').scrollIntoView({ behavior: smooth(), block: 'start' });
+    if (sheet) { if (fromRead) camUnderSheet(); }
+    else $('result').scrollIntoView({ behavior: smooth(), block: 'start' });
     claudeWatch(p);   // v2.83: once a month for a list Claude fixed
   }
 
@@ -1456,6 +1463,7 @@
       g2Bar(p),
       known ? g2Card(p, a, rc, ask2) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
       rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v3.07: from the ⋯ menu or "See all N names")
+      photo && p.source === 'label' && a.weak && !typedP ? edgeAgainRow(p) : null,   // v3.15
       (grey && photo && !a.unrec && !known) ? el('div', { class: 'qtip', id: 'capHint' }, icon(ICON.scan), el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) })) : null,
       p.kind === 'cosmetic' && known && needsUse(p, a) ? useBar(p) : null,
       el('div', { id: 'details', class: 'details', hidden: known ? !state.detailsOpen : null }, ...[
@@ -1474,6 +1482,7 @@
     ].filter(Boolean));
     renderGroups();
     r.hidden = false;
+    if (history.state && history.state.sheet && history.state.code === p.code) sheetDress(r);   // v3.15
     return a;
   }
 
@@ -2399,7 +2408,10 @@
     }
   }
 
-  function showNotFound(code) { showNf('nf', code); }
+  function showNotFound(code) {
+    if (camFor === String(code) && camSheetOk() && stream) { camFor = null; camNotFound(code); return; }   // v3.15: the same camera
+    showNf('nf', code);
+  }
 
   // ---------- v3.13: a barcode with no result (UX walk; user's mockup line "A · checked-before fold · tips fold · auto retry on") ----------
   // Not found / no connection / camera blocked share one screen that looks like the "No ingredients" result: the barcode in the top
@@ -2587,7 +2599,7 @@
     $('labelTitle').textContent = t('label.title');                     // v3.13: "Or read the label" went with the pick box
   }
 
-  function showOffline(code) { showNf('off', code); }   // v3.13
+  function showOffline(code) { const cam = camFor === String(code) && camSheetOk(); camFor = null; showNf('off', code, cam); }   // v3.13 (v3.15: from the camera it takes the camera's place)
 
   // From a result: go back to the scanner (the state below a result is always the scanner).
   function resultBack() {
@@ -5966,6 +5978,29 @@
     readParts();
   }
   function edgeStop() { if (edgeStep) { edgeStep = null; edgeUi(false); } }
+  // v3.15 (user 9 Dec, scan flow "edges if weak"): "Check" reads the camera photos at once with the edges the app finds (as "Auto for
+  // all · read now"); a weak read offers "Set the edges and read again" on the result (the same photos, the edges screen, a new read)
+  function readAuto() {
+    if (!partsList.length) return;
+    camOpen = false; stopPhotoCam(); setCamUi(false, false);
+    partsList.forEach(x => { x.edge = null; });
+    ocrFile = null; findTask = null;
+    readParts();
+  }
+  // the photos of this read: the whole photos while they are in memory, else the saved copies (1400 px JPEGs as data URLs)
+  const urlFile = (u, i) => { const m = /^data:([^;,]+);base64,(.*)$/.exec(String(u)); if (!m) return null; const bin = atob(m[2]), a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); return new File([a], 'part' + (i + 1) + '.jpg', { type: m[1] }); };
+  async function readPhotosOf(p) {
+    if (rep && rep.code === p.code && rep.photos && rep.photos.length) return rep.photos.slice(0, MAX_PARTS);
+    return (await getPhotos(p.code)).slice(0, MAX_PARTS).map((u, i) => (u instanceof Blob ? new File([u], 'part' + (i + 1) + '.jpg', { type: u.type || 'image/jpeg' }) : urlFile(u, i))).filter(Boolean);
+  }
+  async function edgeAgain(p) {
+    if (ocrBusy || partsBusy) return;
+    const files = await readPhotosOf(p);
+    if (!files.length) return;
+    openLabel(p);
+    files.forEach(f => addPart(f, null, null, null, true));
+    edgeStart();
+  }
 
   // ---------- v2.10: find the ingredient list (and the product name) on the photo ----------
   // A fast read of the whole photo (1200 px wide) gives the text blocks with their positions. The block with the
@@ -7612,7 +7647,7 @@
     crossMarks(p, ocrFile && lastRead && lastRead.cross ? lastRead.cross.fixes : [], main);
     if (ocrFile) autoPicks(p);                                              // v2.96: plain names take their first guess
     saveProduct(p);
-    if (ocrFile && rep && rep.photos && rep.photos.length) savePhotos(code, rep.photos, rep.boxes);   // v2.40: for the "To check" file (v2.92: + word boxes)
+    if (ocrFile && rep && rep.photos && rep.photos.length) { savePhotos(code, rep.photos, rep.boxes); rep.code = code; }   // v2.40: for the "To check" file (v2.92: + word boxes; v3.15: + whose photos)
     if (quiet) {   // v2.85: read while you were away: History gets it, the start row says the answer, a short vibration
       const a = analyze(p);
       verdictCache.delete(code); addHistory(p, a.verdict); buzz(a.verdict);
@@ -7746,6 +7781,7 @@
     $('scanner').classList.add('scanning');
     window.scrollTo({ top: 0 });
     fitCam();                                                            // v3.12
+    if (stream) { camResume(); return Promise.resolve(); }               // v3.15: Next product / Back from a sheet: no new start
     // only when the camera could not start (not when a code was already found: that lookup takes the step back itself)
     return startCamera().then(r => {
       if (r === 'blocked' && history.state && history.state.view === 'scan') { showNf('blk', '', true); return; }   // v3.13: Back = the screen before
@@ -7804,7 +7840,7 @@
       $('torchBtn').hidden = !caps.torch;
     } catch (e) { $('torchBtn').hidden = true; }
     scanLoop();
-    camPill('look');                                                     // v3.12
+    camPill(camHold ? null : 'look');                                    // v3.12 (v3.15: not behind a result sheet)
     clearTimeout(camHelpT);
     camHelpT = setTimeout(() => { if (stream && gen === camGen && $('viewfinder').dataset.st === 'look') camPill('hard'); }, CAM_HELP_MS);
     fitCam();
@@ -7824,6 +7860,7 @@
 
   async function scanLoop() {
     if (!stream || !detector) return;
+    if (camHold) { clearTimeout(scanTimer); scanTimer = setTimeout(scanLoop, 300); return; }   // v3.15: a result sheet is open
     try {
       const v = $('video');
       if (v.readyState >= 2) {
@@ -7840,9 +7877,8 @@
           camPill('hit', code);
           camHitT = setTimeout(() => {
             if (gen !== camGen) return;
-            stopCamera();
             buzzNext = true;
-            lookupFromScreen(code);
+            camFind(code);                                               // v3.15: the camera stays; the result opens as a sheet over it
           }, CAM_FOUND_MS);
           return;
         }
@@ -7854,6 +7890,7 @@
   function stopCamera() {
     camGen++; camStarting = false;                                       // cancels a start that is still waiting
     clearTimeout(camHelpT); clearTimeout(camHitT); camPill(null);        // v3.12
+    camHold = false; camFor = null; camNfOff();                          // v3.15
     if (camOpen || camStream) closeCam(true);
     clearTimeout(scanTimer);
     if (stream) stream.getTracks().forEach(tr2 => tr2.stop());
@@ -7866,6 +7903,155 @@
     $('torchBtn').classList.remove('on');
     $('vfIdle').hidden = false;
     $('scanner').classList.remove('scanning');
+  }
+
+  // ---------- v3.15 (user 9 Dec, scan flow; mockup line "A+B · camera start on · result sheet on · shutter in camera on · edges if weak") ----------
+  // A code found by the camera: the camera stays (its picture stops) and the result opens as a sheet over it (the product bar, the
+  // ring and the tiles; "Next product" / "Details"). Next product, a swipe down or Back = scan the next one at once (no new camera
+  // start); Details or a tap on the card = the whole result (Back = the camera). Not found: the same camera takes a photo of the
+  // list (read at once; the result is a sheet too). A typed code, Search and History open the whole result as before.
+  let camHold = false, camFor = null, camReadFor = null, camNf = null, nfShooting = false;
+  function camFind(code) {
+    camFor = String(code); camHold = true; camReadFor = null;
+    lookup(code);
+  }
+  const camSheetOk = () => currentTab === 'scan' && !!history.state && history.state.view === 'scan';
+  function camResume() {
+    camHold = false; camFor = null;
+    const hi = camNf && camNf.hi;
+    camNfOff();
+    if (hi) { stopCamera(); $('scanner').classList.add('scanning'); fitCam(); startCamera(); return; }   // the photo settings: start again for barcodes
+    const v = $('video'), gen = camGen;
+    try { v.play(); } catch (e) { /* ignore */ }
+    camPill('look');
+    clearTimeout(camHelpT);
+    camHelpT = setTimeout(() => { if (stream && gen === camGen && $('viewfinder').dataset.st === 'look') camPill('hard'); }, CAM_HELP_MS);
+    fitCam();
+    clearTimeout(scanTimer); scanLoop();
+  }
+  function edgeAgainRow(p) {                                            // shown when the photos of this read are still on the phone
+    const row = el('div', { class: 'edgeagain', id: 'edgeAgainRow', hidden: true },
+      el('button', { class: 'btn btn-ghost', id: 'edgeAgain', type: 'button', onclick: () => edgeAgain(p) }, icon(ICON.scan), el('span', { text: t('edge.again') })));
+    readPhotosOf(p).then(l => { if (l.length) row.hidden = false; });
+    return row;
+  }
+  function sheetDress(r) {
+    document.body.classList.add('rsheet'); r.classList.add('rsheet');
+    $('scanner').hidden = false; $('rsScrim').hidden = false;
+    r.prepend(el('div', { class: 'rsgrab', 'aria-hidden': 'true' }));
+    r.append(el('div', { class: 'rsbar', id: 'rsBar' },
+      el('button', { class: 'btn btn-primary', id: 'rsNext', type: 'button', text: t('btn.nextProduct'), onclick: sheetNext }),
+      el('button', { class: 'btn btn-ghost', id: 'rsDet', type: 'button', text: t('sheet.det'), onclick: sheetDetails })),
+      el('p', { class: 'rshint', id: 'rsHint', text: t('sheet.hint') }));
+    r.scrollTop = 0;
+  }
+  function sheetOff() {
+    document.body.classList.remove('rsheet');
+    const r = $('result'); r.classList.remove('rsheet'); r.style.transform = '';
+    $('rsScrim').hidden = true;
+  }
+  function sheetNext() {
+    if (history.state && history.state.sheet) { try { history.back(); return; } catch (e) { /* fall through */ } }
+    scanNext();
+  }
+  function sheetDetails() {
+    const p = state.current && state.current.p;
+    if (!p) return;
+    try { history.replaceState({ tab: 'scan', view: 'result', code: p.code }, ''); } catch (e) { /* ignore */ }
+    stopCamera();
+    renderResult(p);
+    window.scrollTo({ top: 0 });
+  }
+  // the camera behind a sheet that opened without it (a read from the camera, the app back from the background): on, not scanning
+  function camUnderSheet() {
+    if (stream || camStarting) return;
+    camHold = true;
+    $('scanner').classList.add('scanning'); fitCam();
+    startCamera();
+  }
+  // Not found: the same camera, now for a photo of the list (high resolution, focus, 2x as the label camera)
+  function camNotFound(code) {
+    camNf = { code: String(code) };
+    camHold = true;
+    try { history.replaceState({ tab: 'scan', view: 'scan', nf: camNf.code }, ''); } catch (e) { /* ignore */ }
+    const vf = $('viewfinder');
+    clearTimeout(camHelpT);
+    vf.classList.remove('hit'); vf.dataset.st = 'nf';
+    $('vfPill').hidden = false; $('vfPillT').textContent = t('cam.nf');
+    $('vfCode').hidden = false; $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
+    $('vfShut').hidden = false; $('vfShutL').hidden = false;
+    $('scanner').classList.add('camnf');
+    renderCamNf();
+    try { $('video').play(); } catch (e) { /* ignore */ }
+    camHiRes();
+  }
+  function renderCamNf() {
+    if (!camNf) return;
+    const n = pickPool().filter(x => !isBarcode(x.p.code)).length;
+    $('camPick').hidden = !n; $('camPick').textContent = t('cam.pick', { n });
+    $('camType').textContent = t('nf.typeList');
+    $('vfShut').setAttribute('aria-label', t('cam.shut')); $('vfShutL').textContent = t('cam.shut');
+    $('vfPillT').textContent = t('cam.nf'); $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
+    const vf = $('viewfinder'), box = vf.querySelector('.vf-box');
+    if (box && box.offsetParent) vf.style.setProperty('--nfcode', Math.round(box.getBoundingClientRect().bottom - vf.getBoundingClientRect().top - 18) + 'px');
+  }
+  function camNfOff() {
+    if (!camNf) return;
+    camNf = null;
+    $('scanner').classList.remove('camnf');
+    $('vfShut').hidden = true; $('vfShutL').hidden = true; $('camPick').hidden = true;
+    const vf = $('viewfinder'); if (vf.dataset.st === 'nf') { vf.dataset.st = ''; $('vfPill').hidden = true; $('vfCode').hidden = true; }
+  }
+  async function camHiRes() {
+    const nf = camNf, tr = stream && stream.getVideoTracks()[0];
+    if (!nf || !tr || !tr.applyConstraints) return;
+    try { await tr.applyConstraints({ width: { ideal: 4096 }, height: { ideal: 2160 } }); nf.hi = true; } catch (e) { /* the picture stays as it is */ }
+    try {
+      const caps = tr.getCapabilities ? tr.getCapabilities() : {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+      const sz = camStartZoom(caps);
+      if (sz) await tr.applyConstraints({ advanced: [{ zoom: sz }] });
+      nf.hi = true;
+    } catch (e) { /* ignore */ }
+  }
+  async function stillOf(st, v) {
+    const tr = st && st.getVideoTracks()[0];
+    if (window.ImageCapture && tr) {
+      try { const blob = await new ImageCapture(tr).takePhoto(); if (blob && blob.size > 1000) return blob; } catch (e) { /* use the video frame */ }
+    }
+    if (!v.videoWidth) return null;
+    const cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight;
+    cv.getContext('2d').drawImage(v, 0, 0);
+    return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
+  }
+  // the shutter: the sharpest of up to 3 pictures, read at once (no Check, no edges screen); the result is a sheet over the camera
+  async function camNfShoot() {
+    if (!camNf || !stream || nfShooting) return;
+    nfShooting = true;
+    const b = $('vfShut'); b.classList.add('busy');
+    if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
+    let best = null;
+    try {
+      for (let i = 0; i < 3 && stream && camNf; i++) {
+        const blob = await stillOf(stream, $('video'));
+        if (!blob) break;
+        const sc = camTestScore('photo', await blobScore(blob), i);
+        if (!best || sc > best.sc) best = { blob, sc };
+        if (sc >= CAM_MIN) break;
+      }
+    } finally { nfShooting = false; b.classList.remove('busy'); }
+    if (!best || !camNf) return;
+    const code = camNf.code;
+    camReadFor = code;
+    openLabel({ code });                                                 // the camera stops; Back from the result = the camera
+    addPart(new File([best.blob], 'part1.jpg', { type: 'image/jpeg' }), null, null, null, true);
+    readParts();
+  }
+  function camNfTo(fn) {                                                 // "Checked it before?" / "Type the list": the v3.13 screen does it
+    if (!camNf) return;
+    const code = camNf.code;
+    showNf('nf', code, true);
+    fn();
   }
 
   // ---------- My list: avoid list ----------
@@ -8024,7 +8210,10 @@
   }
 
   function openSetup() { $('setup').hidden = false; document.body.classList.add('setup-open'); renderSetup(); }
-  function closeSetup() { store.set('setupDone', true); $('setup').hidden = true; document.body.classList.remove('setup-open'); }
+  function closeSetup() {
+    store.set('setupDone', true); $('setup').hidden = true; document.body.classList.remove('setup-open');
+    if (store.get('camStart', true) && currentTab === 'scan' && !$('scanner').hidden && !stream && !(history.state && history.state.view)) openScan();   // v3.15
+  }
   // v2.52: legal notice (Offenlegung). Filled in with the user's name and place; empty = the line stays hidden.
   const LEGAL = { owner: '', place: '' };
   function renderLegal() {
@@ -8248,7 +8437,7 @@
     return {
       app: 'label-check', version: 2, exportedAt: new Date().toISOString(),
       avoid: state.avoid, favs: state.favs, names: state.names, taught: state.taught, allergens: state.allergens, avoidFragrance: state.avoidFragrance, vegan: state.vegan,
-      lang: state.lang, theme: state.theme, bigText: state.bigText, vibrate: state.vibrate, typedNames: typedNames(), camStart: !!store.get('camStart', false),
+      lang: state.lang, theme: state.theme, bigText: state.bigText, vibrate: state.vibrate, typedNames: typedNames(), camStart: !!store.get('camStart', true),
       packWant: packWanted(), history: state.history, products: state.products
     };
   }
@@ -8576,7 +8765,7 @@
   function syncSettingsControls() {
     $('bigSwitch').checked = !!state.bigText;
     $('vibSwitch').checked = !!state.vibrate;
-    $('camStartSwitch').checked = !!store.get('camStart', false);
+    $('camStartSwitch').checked = !!store.get('camStart', true);
     $('langSelect').value = state.lang;
     $('themeSelect').value = state.theme;
   }
@@ -8630,7 +8819,7 @@
       if (b.dataset.go === tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    if (tab !== 'scan') stopCamera();
+    if (tab !== 'scan') { stopCamera(); sheetOff(); }                  // v3.15: no sheet over another tab
     else fitSoon();
     if (tab !== 'history' && histEditing) setHistEdit(false);   // v2.82
     if (tab === 'list') { profFirst = null; renderProfile(); }   // v2.82: your choices first, fresh each visit (fixed while you tap)
@@ -8696,15 +8885,17 @@
     const fixShut = !!fixOn && !(st.view === 'result' && st.fix && st.code === fixOn.code);   // v3.06: Back from "Fix names"
     if (fixShut) fixOn = null;
     if (st.view !== 'code' && !$('manualForm').hidden) hideCodeForm();
-    if (st.view !== 'scan' && (stream || camStarting || $('scanner').classList.contains('scanning'))) stopCamera();   // v2.60
+    if (st.view !== 'scan' && !st.sheet && (stream || camStarting || $('scanner').classList.contains('scanning'))) stopCamera();   // v2.60 (v3.15: not under a sheet)
     if (!st.detail) hideDetail();
     if (st.tab !== currentTab) setTab(st.tab);
     if (st.tab !== 'scan') { if (!$('result').hidden) showScanner(); return; }   // v2.49: Back past a product closes it (Scan shows the start screen again)
     if (st.view === 'result') {
       const p = state.current && state.current.p.code === st.code ? state.current.p : productBy(st.code);
       if (!p || !DBINFO) showScanner();
-      else if (fixShut || (fixOn && st.fix && fixOn.code === p.code) || $('result').hidden || !state.current || state.current.p !== p) {
+      else if (fixShut || (fixOn && st.fix && fixOn.code === p.code) || $('result').hidden || !state.current || state.current.p !== p
+        || !!st.sheet !== $('result').classList.contains('rsheet')) {   // v3.15: a sheet again (from another tab) or no longer
         renderResult(p);
+        if (st.sheet) camUnderSheet();
         if (fixShut) { const c = fixToList && $('readCard'); if (c) c.scrollIntoView({ block: 'start' }); else window.scrollTo({ top: 0 }); }
       }
       fixToList = false;
@@ -8779,6 +8970,18 @@
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
     ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53
     $('nfSearch').addEventListener('click', () => openSearch());
+    // v3.15: the result sheet over the camera and the "not found" camera
+    $('vfShut').addEventListener('click', camNfShoot);
+    $('camPick').addEventListener('click', () => camNfTo(nfOpenPick));
+    $('camType').addEventListener('click', () => camNfTo(() => { nfToLabel(); openType(labelFor); }));
+    $('result').addEventListener('click', e => {                         // a tap on the card in a sheet = the whole result
+      if (!$('result').classList.contains('rsheet') || e.target.closest('#rsBar')) return;
+      e.preventDefault(); e.stopPropagation(); sheetDetails();
+    }, true);
+    let rsY = null, rsDy = 0;                                            // swipe down = next product
+    $('result').addEventListener('touchstart', e => { const r = $('result'); rsY = r.classList.contains('rsheet') && r.scrollTop <= 0 ? e.touches[0].clientY : null; rsDy = 0; }, { passive: true });
+    $('result').addEventListener('touchmove', e => { if (rsY === null) return; rsDy = Math.max(0, e.touches[0].clientY - rsY); $('result').style.transform = rsDy ? 'translateY(' + Math.round(rsDy) + 'px)' : ''; }, { passive: true });
+    $('result').addEventListener('touchend', () => { if (rsY === null) return; const d = rsDy; rsY = null; rsDy = 0; $('result').style.transform = ''; if (d > 80) sheetNext(); });
     // v3.13: the no-result screen
     $('nfPickRow').addEventListener('click', nfOpenPick);
     $('nfMain').addEventListener('click', nfMain);
@@ -8846,7 +9049,7 @@
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
-    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) edgeStart(); else onOcrRead(); });   // v2.93: set the edges first
+    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) readAuto(); else onOcrRead(); });   // v2.93: set the edges first (v3.15: read at once; edges after a weak read)
     $('edgeNext').addEventListener('click', () => { if (!edgeStep) return; edgeKeep(); if (edgeStep.i < partsList.length - 1) { edgeStep.i++; edgeShow(); } else edgeFinish(false); });
     $('edgeAll').addEventListener('click', () => edgeFinish(true));
     $('edgeAutoBtn').addEventListener('click', () => { if (!edgeStep) return; Object.assign(crop, edgeStep.auto); cropTouched = false; drawCrop(); });
@@ -8925,6 +9128,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) stopCamera();
       else if (currentTab === 'scan' && history.state && history.state.view === 'scan' && !$('scanner').hidden && !stream) openScan(true);   // v2.60
+      else if (currentTab === 'scan' && history.state && history.state.sheet && document.body.classList.contains('rsheet') && !stream) camUnderSheet();   // v3.15
     });
     try { history.replaceState({ tab: 'scan' }, '', location.pathname + location.search); } catch (e) { /* ignore */ }
 
@@ -9689,7 +9893,9 @@
   function openFromUrl() {
     const q = new URLSearchParams(location.search);
     const goTo = q.get('go'), shared = q.get('shared');
-    if (!goTo && !shared) { if (store.get('camStart', false)) openScan(); return; }   // v2.37: setting "Open on the barcode camera"
+    // v3.15 (user 9 Dec, scan flow "camera start on"): the app opens in the barcode camera unless you switched it off
+    // (on the very first start after the setup screen: closeSetup)
+    if (!goTo && !shared) { if (store.get('camStart', true) && !needsSetup()) openScan(); return; }   // v2.37: setting "Open on the barcode camera"
     try { history.replaceState({ tab: 'scan' }, '', location.pathname); } catch (e) { /* ignore */ }
     if (shared && 'caches' in window) {
       caches.open('lc-share').then(async c => {

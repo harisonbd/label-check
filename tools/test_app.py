@@ -6,6 +6,16 @@ Starts a local web server, fakes the Open Food Facts answer, and checks the main
 Screenshots go to tools/shots/ (not for GitHub)."""
 import json, os, re, sys, threading, http.server, functools
 from playwright.sync_api import sync_playwright, Page
+from playwright.sync_api import Browser
+
+# v3.15: the app opens in the barcode camera unless "Open on the barcode camera" is off. Every test context starts with the switch
+# off (as a user who switched it off), so the older tests start on the tiles; the v3.15 tests remove it to check the default.
+_new_ctx = Browser.new_context
+def _ctx_cam_off(self, *a, **k):
+    c = _new_ctx(self, *a, **k)
+    c.add_init_script("try { if (localStorage.getItem('lc.camStart') === null && !sessionStorage.getItem('lc.camDefault')) localStorage.setItem('lc.camStart', 'false'); } catch (e) {}")
+    return c
+Browser.new_context = _ctx_cam_off
 
 # v2.15: the text part of "Read a label" sits in a fold. Tests that type text open the fold first, as a person would.
 def _wrap(name):
@@ -710,7 +720,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.14' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.15' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1201,7 +1211,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v133')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v134')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1798,16 +1808,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v133'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v134'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v133' not in keys: break
+        if 'label-check-v134' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v133' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v134' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -2570,9 +2580,12 @@ with sync_playwright() as p:
         pg.go_back(); pg.wait_for_timeout(1000)
         ok(pg.evaluate('window.__live()') == 1 and pg.inner_text('#scanTitle') == 'Scan barcode', 'v2.60: Back from the number box: the camera screen again')
         pg.evaluate("window.__code = '9001234567890'"); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=8000)
-        ok(pg.evaluate('history.state.view') == 'result' and pg.evaluate('window.__live()') == 0, 'v2.60: a scanned product opens; camera off')
+        # v3.15 (changed on purpose, scan flow "result sheet on"): the result opens as a sheet over the camera; the camera stays
+        ok(pg.evaluate('history.state.view') == 'result' and pg.evaluate('history.state.sheet') == 1 and pg.evaluate('window.__live()') == 1, 'v2.60/v3.15: a scanned product opens as a sheet over the camera (the camera stays)')
         pg.go_back(); pg.wait_for_timeout(500)
-        ok(pg.is_visible('#cardScan') and pg.evaluate('window.__live()') == 0, 'v2.60: one Back from a scanned product = the start tiles (the result took the camera step)')
+        ok(pg.evaluate('history.state.view') == 'scan' and pg.evaluate('window.__live()') == 1 and pg.is_hidden('#result'), 'v2.60/v3.15: one Back from the sheet = the camera again (no new start)')
+        pg.go_back(); pg.wait_for_timeout(500)
+        ok(pg.is_visible('#cardScan') and pg.evaluate('window.__live()') == 0, 'v2.60/v3.15: one more Back = the start tiles, camera off')
         ctx.close()
     for case in ('double', 'leave'):
         ctx = bcam.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', permissions=['camera'])
@@ -2687,8 +2700,8 @@ with sync_playwright() as p:
         pg.goto(base); pg.evaluate('LC.dbReady'); pg.click('#cardScan')
         try: pg.wait_for_function("() => LC.state.current && LC.state.current.p && LC.state.current.p.code === '%s'" % bc_code, timeout=20000); got = True
         except Exception: got = False
-        ok(got and 'Test Sticks' in pg.inner_text('#prodName') and pg.is_hidden('#video'),
-           '%s: the camera reads the barcode with the app\'s own reader and opens the product; the camera stops' % what)
+        ok(got and 'Test Sticks' in pg.inner_text('#prodName') and pg.evaluate("document.getElementById('result').classList.contains('rsheet')"),
+           '%s: the camera reads the barcode with the app\'s own reader and opens the product (v3.15: as a sheet over the camera)' % what)
         ctx.close()
     bcm.close()
 
@@ -4807,9 +4820,15 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('LC.dbReady'); pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
     pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(2000)
     pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#shutter'); pg.wait_for_timeout(1500)
-    pg.click('#ocrRead'); pg.wait_for_timeout(1500)
+    # v3.15 (changed on purpose, scan flow "edges if weak"): "Check" reads at once; a weak read offers the edges after the read (the same photos)
+    pg.click('#ocrRead'); pg.wait_for_timeout(300)
+    ok(pg.is_hidden('#edgeTop'), 'v2.93/v3.15: "Check" reads the 2 photos at once (no edges screen first)')
+    pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(500)
+    code93 = pg.evaluate("LC.state.current.p.code")
+    pg.evaluate("c => { const p = LC.productBy(c); p.read.conf = 10; LC.saveProduct(p); LC.openSaved(c); }", code93)   # a weak read (low reader confidence)
+    pg.wait_for_selector('#edgeAgainRow:not([hidden])', timeout=8000); pg.click('#edgeAgain'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=8000); pg.wait_for_timeout(1200)
     ok(pg.is_visible('#edgeTop') and pg.inner_text('#edgeTitle') == 'Photo 1 of 2: the ingredient list' and pg.is_visible('#edgeAuto') and pg.inner_text('#edgeNext') == 'Next ›' and pg.is_hidden('#checkBar') and pg.is_visible('#cropBox'),
-       'v2.93 (user: "give the user time … to adjust the edges … or an option AUTO"): "Check" first shows photo 1 with the box marked "Auto"')
+       'v2.93/v3.15 (user: "give the user time … to adjust the edges … or an option AUTO"): "Set the edges and read again" shows photo 1 with the box marked "Auto"')
     bb = pg.locator('#cropBox i[data-h="se"]').bounding_box()
     pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 4, bb['y'] - 4, steps=4); pg.mouse.up()
     ok(pg.is_hidden('#edgeAuto'), 'v2.93: moving an edge takes "Auto" away')
@@ -4827,7 +4846,10 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
     if pg.is_visible('#cardLabel'): pg.click('#cardLabel')
     pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
-    pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#ocrRead'); pg.wait_for_timeout(800)
+    pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#ocrRead'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(500)
+    code93 = pg.evaluate("LC.state.current.p.code")
+    pg.evaluate("c => { const p = LC.productBy(c); p.read.conf = 10; LC.saveProduct(p); LC.openSaved(c); }", code93)
+    pg.wait_for_selector('#edgeAgainRow:not([hidden])', timeout=8000); pg.click('#edgeAgain'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=8000); pg.wait_for_timeout(800)
     ok(pg.inner_text('#edgeTitle') == 'The ingredient list' and pg.inner_text('#edgeNext') == 'Check 1 photo', 'v2.93: one photo: "The ingredient list" / "Check 1 photo"')
     pg.click('#edgeAll'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
     ok(pg.is_hidden('#edgeTop'), 'v2.93: "Auto for all · read now" reads at once')
@@ -5122,7 +5144,7 @@ with sync_playwright() as p:
         l = document.getElementById('camLinks').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect();
         return { h: Math.round(v.height), w: Math.round(v.width), box: [Math.round(x.width), Math.round(x.height), Math.round(x.left + x.width / 2 - v.left - v.width / 2), Math.round(x.top + x.height / 2 - v.top - v.height / 2)],
           lb: Math.round(l.bottom), bar: Math.round(t.top), scroll: document.documentElement.scrollHeight - innerHeight, pill: document.getElementById('vfPill').innerText,
-          btn: [...document.querySelectorAll('#camLinks button')].map(b => [b.innerText.trim(), b.className, Math.round(b.getBoundingClientRect().height)]) }; }"""
+          btn: [...document.querySelectorAll('#camLinks button')].filter(b => b.offsetParent).map(b => [b.innerText.trim(), b.className, Math.round(b.getBoundingClientRect().height)]) }; }"""   # v3.15: the not-found buttons hide
     for loc, w, h, dark, want in (('en-GB', 390, 844, True, 570), ('en-GB', 390, 844, False, 570), ('de-AT', 360, 740, True, None), ('bg-BG', 360, 740, False, None), ('en-GB', 412, 915, True, 570), ('en-GB', 360, 600, True, 360)):
         tag = '%s %dx%d %s' % (loc[:2], w, h, 'dark' if dark else 'light')
         ctx, pg = cam312(loc, w, h, dark)
@@ -5146,10 +5168,13 @@ with sync_playwright() as p:
                'v3.12: found: green corners, "✓ %s", "Found", the picture stops; the lookup has not started yet (%s)' % (CODE312, f))
             pg.screenshot(path=os.path.join(SHOTS, 'v312-camera-found.png'))
             pg.wait_for_selector('#result:not([hidden])', timeout=8000)
-            ok(pg.is_hidden('#video') and pg.is_hidden('#vfPill') and 'Essiggurken' in pg.inner_text('#prodName') and len(calls312) >= 1,
-               'v3.12: about half a second later the camera stops and the product opens')
+            # v3.15 (changed on purpose, "result sheet on"): the product opens as a sheet over the camera; the camera stays (paused)
+            ok(pg.evaluate("document.getElementById('result').classList.contains('rsheet') && document.getElementById('video').paused") and 'Essiggurken' in pg.inner_text('#prodName') and len(calls312) >= 1,
+               'v3.12/v3.15: about half a second later the product opens as a sheet over the camera')
+            pg.evaluate("window.__code = ''"); pg.go_back(); pg.wait_for_timeout(500)   # v3.15: the camera looks again, so no code in front of it
+            ok(pg.is_visible('#video') and pg.evaluate("document.getElementById('viewfinder').dataset.st") == 'look' and pg.is_hidden('#result'), 'v3.12/v3.15: one Back = the camera looks again')
             pg.go_back(); pg.wait_for_timeout(500)
-            ok(pg.is_visible('#cardScan') and pg.evaluate("document.getElementById('viewfinder').dataset.st") == '', 'v3.12: one Back = the start tiles, the camera line is off')
+            ok(pg.is_visible('#cardScan') and pg.evaluate("document.getElementById('viewfinder').dataset.st") == '', 'v3.12/v3.15: one more Back = the start tiles, the camera line is off')
             # Back in the found moment: no lookup
             calls312.clear(); pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000); pg.wait_for_timeout(200)
             pg.evaluate("window.__code = '%s'" % CODE312); pg.wait_for_selector('#viewfinder.hit', timeout=3000); pg.go_back(); pg.wait_for_timeout(1200)
@@ -5200,8 +5225,13 @@ with sync_playwright() as p:
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
         return ctx, pg
     def scan313(pg, code):
-        pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
-        pg.evaluate("c => { window.__code = c; }", code); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=10000); pg.evaluate("window.__code = ''"); pg.wait_for_timeout(300)
+        # v3.15 (changed on purpose, "shutter in camera on"): a code the camera finds and no database knows stays in the camera
+        # (the v3.15 tests); this screen is for a typed code. No connection from the camera still opens it.
+        if net313['mode'] == 'off':
+            pg.click('#cardScan'); pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+            pg.evaluate("c => { window.__code = c; }", code); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=10000); pg.evaluate("window.__code = ''"); pg.wait_for_timeout(300)
+        else:
+            pg.click('#codeLink'); pg.fill('#codeInput', code); pg.press('#codeInput', 'Enter'); pg.wait_for_selector('#nfPanel:not([hidden])', timeout=10000); pg.wait_for_timeout(300)
     NFG = """() => ({ word: document.getElementById('nfWord').innerText, code: document.getElementById('nfCode').innerText, sub: document.getElementById('nfSub').innerText,
         main: document.getElementById('nfMain').innerText, next: document.getElementById('nfNext').innerText, st: history.state, scroll: document.documentElement.scrollHeight - innerHeight,
         row: !document.getElementById('nfPickRow').hidden, box: !document.getElementById('pickBox').hidden, tips: !document.getElementById('nfTips').hidden && !document.getElementById('nfTips').open,
@@ -5852,6 +5882,166 @@ with sync_playwright() as p:
         ok(pg.locator('#packMore').count() == 0 and pg.locator('#packRows > .packset').count() == 13, '%s: no country on: the plain list of 13 as before' % tag)
         ctx.close()
     b314.close()
+
+    # ---- v3.15 (scan flow; user's mockup line "A+B · camera start on · result sheet on · shutter in camera on · edges if weak") ----
+    print('v3.15: the app opens in the camera, the result as a sheet over it, not found = the same camera takes the list, edges after a weak read')
+    import tempfile as _tf315
+    lab315 = os.path.join(_tf315.mkdtemp(), 'label315.mjpeg')
+    from PIL import ImageDraw as _ID315
+    im315 = Image.new('RGB', (640, 480), (70, 52, 38)); d315 = _ID315.Draw(im315); d315.rectangle((40, 100, 600, 400), fill=(243, 234, 215))
+    for k, line in enumerate(['ZUTATEN: Haferflocken 58 %, Zucker,', 'Weizenmehl, Palmfett, Salz,', 'Backtriebmittel Natron, Vollmilchpulver,', 'Emulgator Lecithine (Soja).']):
+        d315.text((60, 130 + k * 40), line, fill=(43, 33, 22))
+    buf315 = b''
+    for i in range(20):
+        bb = io.BytesIO(); im315.save(bb, 'JPEG', quality=90); buf315 += bb.getvalue()
+    open(lab315, 'wb').write(buf315)
+    b315 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    now315 = 1796900000000
+    P315 = {('label-31500000000%d' % i): {'code': 'label-31500000000%d' % i, 'name': nm, 'brand': '', 'kind': 'food', 'source': 'label', 'fetchedAt': now315 - i * 86400000, 'ingredientsText': txt}
+            for i, (nm, txt) in enumerate((('Salted pretzels', 'Wheat flour, water, salt, yeast'), ('Oat biscuits', 'Oat flakes, wheat flour, sugar, salt')), 1)}
+    T315 = {'en-GB': ('Next product', 'Details', 'Swipe down = next product', 'Not found · turn the pack and photograph the ingredient list', '4000000315099 · not found', 'Photo of the list', 'Checked it before? (2)', 'Type the list', 'Set the edges and read again'),
+            'de-AT': ('Nächstes Produkt', 'Details', 'Nach unten wischen = nächstes Produkt', 'Nicht gefunden · dreh die Packung und fotografiere die Zutatenliste', '4000000315099 · nicht gefunden', 'Foto der Liste', 'Schon geprüft? (2)', 'Liste eintippen', 'Ränder setzen und neu lesen'),
+            'bg-BG': ('Следващ продукт', 'Подробно', 'Плъзни надолу = следващ продукт', 'Не е намерен · обърни опаковката и снимай списъка със съставки', '4000000315099 · не е намерен', 'Снимка на списъка', 'Проверен преди? (2)', 'Въведи списъка', 'Задай краищата и прочети отново')}
+    net315 = {'mode': 'none'}
+    def api315(route):
+        u = route.request.url
+        if net315['mode'] == 'off': route.abort(); return
+        if '4000000315001' in u and 'openfoodfacts' in u:
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({'status': 1, 'product': {'code': '4000000315001', 'product_name': 'Kekse 315', 'ingredients_text': 'Weizenmehl, Zucker, Butter, Salz'}})); return
+        route.fulfill(status=200, content_type='application/json', body='{"status":0}')
+    def ctx315(loc, w, h, dark, default=True):
+        ctx = b315.new_context(viewport={'width': w, 'height': h}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
+        ctx.add_init_script(("if (!sessionStorage.getItem('v315')) { sessionStorage.setItem('v315', '1'); sessionStorage.setItem('lc.camDefault', '1'); localStorage.removeItem('lc.camStart'); localStorage.setItem('lc.products', %s); }" % json.dumps(json.dumps(P315)) if default else '')
+                            + " window.__code = ''; window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } };")
+        ctx.route('https://world.openfoodfacts.org/**', api315); ctx.route('https://world.openbeautyfacts.org/**', api315)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
+        return ctx, pg
+    def code315(pg, code, sel):
+        pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+        pg.evaluate("c => { window.__code = c; }", code); pg.wait_for_selector(sel, timeout=15000); pg.evaluate("window.__code = ''"); pg.wait_for_timeout(400)
+    SH = """() => { const r = document.getElementById('result'), b = document.querySelector('.tabbar').getBoundingClientRect(), rr = r.getBoundingClientRect(), v = document.getElementById('video');
+        return { st: history.state, sheet: r.classList.contains('rsheet'), scan: !document.getElementById('scanner').hidden && document.getElementById('scanner').classList.contains('scanning'),
+          scrim: !document.getElementById('rsScrim').hidden, paused: v.paused, same: v.srcObject === window.__s1, kids: [...r.children].filter(c => getComputedStyle(c).display !== 'none').map(c => c.id || c.className.split(' ')[0]),
+          gap: Math.round(b.top - rr.bottom), back: !!document.getElementById('resBack').offsetParent, top: Math.round(rr.top),
+          btns: [document.getElementById('rsNext').innerText, document.getElementById('rsDet').innerText], hint: document.getElementById('rsHint').innerText }; }"""
+    for loc, w, h, dark in (('en-GB', 390, 844, True), ('de-AT', 360, 740, False), ('bg-BG', 390, 844, False)):
+        tag = '%s %dx%d %s' % (loc[:2], w, h, 'dark' if dark else 'light'); T = T315[loc]
+        net315['mode'] = 'none'
+        ctx, pg = ctx315(loc, w, h, dark)
+        g = pg.evaluate("({ st: history.state, scan: document.getElementById('scanner').classList.contains('scanning'), sw: document.getElementById('camStartSwitch').checked })")
+        ok(g['st'] == {'tab': 'scan', 'view': 'scan'} and g['scan'] and g['sw'], '%s: the app opens in the barcode camera; "Open on the barcode camera" is on (%s)' % (tag, g))
+        pg.evaluate("window.__s1 = document.getElementById('video').srcObject")
+        # a known product: the result as a sheet over the camera
+        code315(pg, '4000000315001', '#result.rsheet')
+        g = pg.evaluate(SH)
+        ok(g['st'].get('sheet') == 1 and g['sheet'] and g['scan'] and g['scrim'] and g['paused'] and g['kids'] == ['rsgrab', 'appbar', 'answer', 'rsBar', 'rsHint'] and abs(g['gap']) <= 1 and not g['back']
+           and g['btns'] == [T[0], T[1]] and g['hint'] == T[2] and 'Kekse 315' in pg.inner_text('#prodName') and no_side_scroll(pg),
+           '%s: a known product = a sheet over the camera: product bar, ring and tiles, "%s" / "%s", "%s" (%s)' % (tag, T[0], T[1], T[2], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v315-sheet.png'))
+        pg.click('#rsNext'); pg.wait_for_timeout(700)
+        g = pg.evaluate(SH)
+        ok(g['st'] == {'tab': 'scan', 'view': 'scan'} and g['scan'] and not g['sheet'] and not g['scrim'] and not g['paused'] and g['same'] and pg.is_hidden('#result')
+           and pg.inner_text('#vfPillT') != '', '%s: "Next product": the camera scans again at once (the same camera, no new start) (%s)' % (tag, g))
+        # swipe down = next product
+        code315(pg, '4000000315001', '#result.rsheet')
+        pg.evaluate("""() => { const r = document.getElementById('result'), x = 180, mk = y => [new Touch({ identifier: 1, target: r, clientX: x, clientY: y })];
+            r.dispatchEvent(new TouchEvent('touchstart', { touches: mk(500), bubbles: true })); r.dispatchEvent(new TouchEvent('touchmove', { touches: mk(560), bubbles: true }));
+            r.dispatchEvent(new TouchEvent('touchmove', { touches: mk(640), bubbles: true })); r.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true })); }""")
+        pg.wait_for_timeout(700); g = pg.evaluate(SH)
+        ok(g['st'] == {'tab': 'scan', 'view': 'scan'} and g['scan'] and not g['sheet'] and g['same'], '%s: a swipe down = next product (%s)' % (tag, g['st']))
+        # phone Back on the sheet = the camera; a tap on the card / "Details" = the whole result, Back = the camera
+        code315(pg, '4000000315001', '#result.rsheet'); pg.go_back(); pg.wait_for_timeout(700); g = pg.evaluate(SH)
+        ok(g['st'] == {'tab': 'scan', 'view': 'scan'} and g['scan'] and not g['sheet'] and g['same'], '%s: phone Back on the sheet = the camera again' % tag)
+        code315(pg, '4000000315001', '#result.rsheet'); pg.click('#answer'); pg.wait_for_timeout(500)
+        g = pg.evaluate("({ st: history.state, sheet: document.getElementById('result').classList.contains('rsheet'), sc: !document.getElementById('scanner').hidden, cam: !!document.getElementById('video').srcObject, bar: !!document.getElementById('qBar') && !!document.getElementById('qBar').offsetParent })")
+        ok(g['st'] == {'tab': 'scan', 'view': 'result', 'code': '4000000315001'} and not g['sheet'] and not g['sc'] and not g['cam'] and g['bar'], '%s: a tap on the card = the whole result, the camera off (%s)' % (tag, g))
+        pg.go_back(); pg.wait_for_timeout(1200)
+        ok(pg.evaluate("history.state && history.state.view") == 'scan' and pg.evaluate("document.getElementById('scanner').classList.contains('scanning') && !!document.getElementById('video').srcObject"),
+           '%s: Back from the whole result = the camera (it starts again)' % tag)
+        pg.evaluate("window.__s1 = document.getElementById('video').srcObject")
+        code315(pg, '4000000315001', '#result.rsheet'); pg.click('#rsDet'); pg.wait_for_timeout(500)
+        ok(pg.evaluate("history.state") == {'tab': 'scan', 'view': 'result', 'code': '4000000315001'} and pg.is_hidden('#scanner') and pg.is_visible('#qBar'), '%s: "%s" = the whole result' % (tag, T[1]))
+        pg.go_back(); pg.wait_for_timeout(1200)
+        # not found: the same camera takes a photo of the list
+        code315(pg, '4000000315099', '#vfShut:not([hidden])')
+        g = pg.evaluate("""() => ({ st: history.state, nf: !document.getElementById('nfPanel').hidden, pill: document.getElementById('vfPillT').innerText, code: document.getElementById('vfCode').innerText,
+            shut: document.getElementById('vfShutL').innerText, btns: [...document.querySelectorAll('#camLinks button')].filter(b => b.offsetParent).map(b => b.innerText),
+            cr: (() => { const c = document.getElementById('vfCode').getBoundingClientRect(), v = document.getElementById('viewfinder').getBoundingClientRect(), s = document.getElementById('vfShut').getBoundingClientRect(); return [c.top > v.top, c.bottom < s.top, s.bottom <= v.bottom]; })() })""")
+        ok(g['st'] == {'tab': 'scan', 'view': 'scan', 'nf': '4000000315099'} and not g['nf'] and g['pill'] == T[3] and g['code'] == T[4] and g['shut'] == T[5] and g['btns'] == [T[6], T[7]] and all(g['cr']) and no_side_scroll(pg),
+           '%s: not found = the same camera: "%s", "%s", a shutter, "%s" / "%s" (%s)' % (tag, T[3], T[4], T[6], T[7], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v315-notfound.png'))
+        pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900")
+        pg.click('#vfShut'); pg.wait_for_timeout(400)
+        ok(pg.evaluate("history.state && history.state.view") == 'label' and pg.is_visible('#labelPanel') and pg.is_hidden('#edgeTop'), '%s: the shutter = the photo is read at once (no Check, no edges screen)' % tag)
+        pg.wait_for_selector('#result.rsheet', timeout=90000); pg.wait_for_timeout(1500)
+        g = pg.evaluate(SH)
+        ok(g['st'].get('sheet') == 1 and g['st'].get('code') == '4000000315099' and g['scan'] and pg.evaluate("!!document.getElementById('video').srcObject") and len(pg.locator('#qTiles .qtile, #answer .g2tile').all()) >= 0,
+           '%s: the read result is a sheet over the camera too (%s)' % (tag, g['st']))
+        pg.click('#rsNext'); pg.wait_for_timeout(1200)
+        ok(pg.evaluate("history.state") == {'tab': 'scan', 'view': 'scan'} and pg.evaluate("document.getElementById('scanner').classList.contains('scanning') && !document.getElementById('scanner').classList.contains('camnf')")
+           and pg.is_hidden('#vfShut'), '%s: "Next product" after the read: the camera looks for a barcode again' % tag)
+        # "Checked it before?" and "Type the list" (the v3.13 screen does it)
+        code315(pg, '4000000315098', '#vfShut:not([hidden])'); pg.click('#camPick'); pg.wait_for_timeout(400)   # (…099 is known now: it was just read)
+        ok(pg.is_visible('#nfPanel') and pg.is_visible('#pickBox') and pg.is_hidden('#nfPickRow') and not pg.evaluate("!!document.getElementById('video').srcObject"), '%s: "%s" opens the list of your products without a barcode' % (tag, T[6]))
+        pg.go_back(); pg.wait_for_timeout(500)
+        ok(pg.is_visible('#cardScan'), '%s: Back = the start screen (the not-found camera took the camera\'s place)' % tag)
+        pg.click('#cardScan'); code315(pg, '4000000315097', '#vfShut:not([hidden])'); pg.click('#camType'); pg.wait_for_timeout(400)
+        ok(pg.is_visible('#typePanel'), '%s: "%s" opens Type the list' % (tag, T[7]))
+        ctx.close()
+        # no connection from the camera: the v3.13 screen takes the camera's place; a typed code: the whole result, no sheet
+        net315['mode'] = 'off'; ctx, pg = ctx315(loc, w, h, dark)
+        code315(pg, '4000000315077', '#nfPanel:not([hidden])')
+        ok(pg.evaluate("history.state") == {'tab': 'scan', 'view': 'nf', 'nf': 'off', 'code': '4000000315077'} and not pg.evaluate("!!document.getElementById('video').srcObject"), '%s: no connection: the v3.13 screen' % tag)
+        pg.go_back(); pg.wait_for_timeout(500)
+        ok(pg.is_visible('#cardScan'), '%s: Back from it = the start screen' % tag)
+        net315['mode'] = 'none'
+        pg.click('#codeLink'); pg.fill('#codeInput', '4000000315001'); pg.press('#codeInput', 'Enter'); pg.wait_for_selector('#result:not([hidden])'); pg.wait_for_timeout(300)
+        ok(not pg.evaluate("document.getElementById('result').classList.contains('rsheet')") and pg.is_hidden('#scanner'), '%s: a typed code: the whole result (no sheet)' % tag)
+        ctx.close()
+    # the very first start: the setup screen first; the camera opens when you close it
+    ctx = b315.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block', permissions=['camera'])
+    ctx.add_init_script("if (!sessionStorage.getItem('v315s')) { sessionStorage.setItem('v315s', '1'); sessionStorage.setItem('lc.camDefault', '1'); localStorage.removeItem('lc.camStart'); }"
+                        " window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return []; } };")
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base + '?setup=1'); pg.evaluate('LC.dbReady'); pg.wait_for_selector('#setup:not([hidden])', timeout=8000); pg.wait_for_timeout(500)
+    ok(not pg.evaluate("!!document.getElementById('video').srcObject"), 'v3.15: the first start shows the setup screen, no camera behind it')
+    pg.click('#setupGo'); pg.wait_for_timeout(1200)
+    ok(pg.is_hidden('#setup') and pg.evaluate("!!document.getElementById('video').srcObject && history.state.view === 'scan'"), 'v3.15: after the setup screen the app opens the barcode camera')
+    ctx.close()
+    # the switch off = the start tiles (as before v3.15)
+    ctx, pg = ctx315('en-GB', 390, 844, True)
+    pg.click('#scanBack'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#cardScan') and not pg.evaluate("!!document.getElementById('video').srcObject"), 'v3.15: ‹ on the camera at the start = the start tiles')
+    pg.click('.tabbar button[data-go=list]'); list_part(pg, 'set'); open_card(pg, 'setCard'); pg.click('#camStartSwitch'); pg.wait_for_timeout(100)
+    reload_ready(pg); pg.wait_for_timeout(800)
+    ok(pg.is_visible('#cardScan') and not pg.evaluate("document.getElementById('scanner').classList.contains('scanning')") and pg.evaluate("localStorage.getItem('lc.camStart')") == 'false',
+       'v3.15: "Open on the barcode camera" off = the app opens on the start tiles')
+    ctx.close()
+    # edges if weak: "Check" in the label camera reads at once; a weak read offers "Set the edges and read again"
+    for loc in ('en-GB', 'de-AT', 'bg-BG'):
+        T = T315[loc]
+        ctx = b315.new_context(viewport={'width': 390, 'height': 844}, locale=loc, color_scheme='dark', service_workers='block', permissions=['camera'])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
+        pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+        pg.click('#shutter'); pg.wait_for_timeout(1500); pg.click('#ocrRead'); pg.wait_for_timeout(300)
+        ok(pg.is_hidden('#edgeTop'), 'v3.15 %s: "Check" reads at once (no edges screen before the read)' % loc[:2])
+        pg.wait_for_selector('#result:not([hidden])', timeout=90000); pg.wait_for_timeout(300)
+        ok(not pg.evaluate("document.getElementById('result').classList.contains('rsheet')"), 'v3.15 %s: the label camera result is the whole result (no sheet)' % loc[:2])
+        # a weak read (the list ends with a comma = cut off) with its photo on the phone
+        pg.evaluate("""async () => { const now = Date.now();
+            LC.saveProduct({ code: 'label-315weak', kind: 'food', source: 'label', name: 'Weak 315', brand: '', ingredientsText: 'Zutaten: Haferflocken, Zucker, Weizenmehl,', texts: ['x'], tags: [], allergens: [], traces: [], analysis: [], cats: [],
+              fetchedAt: now, read: { photo: true, list: true, conf: 90, at: now } });
+            const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480; const c = cv.getContext('2d'); c.fillStyle = '#f3ead7'; c.fillRect(0, 0, 640, 480); c.fillStyle = '#2b2116'; c.font = '28px sans-serif';
+            ['ZUTATEN: Haferflocken, Zucker,', 'Weizenmehl, Salz.'].forEach((l, i) => c.fillText(l, 40, 120 + i * 50));
+            const b = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.9)); await LC.savePhotos('label-315weak', [new File([b], 'p.jpg', { type: 'image/jpeg' })]); LC.openSaved('label-315weak'); }""")
+        pg.wait_for_selector('#edgeAgainRow:not([hidden])', timeout=8000)
+        ok(pg.inner_text('#edgeAgain') == T[8], 'v3.15 %s: a weak read: "%s"' % (loc[:2], T[8]))
+        pg.click('#edgeAgain'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=8000)
+        ok(pg.is_visible('#cropBox') and pg.is_visible('#edgeNext'), 'v3.15 %s: it opens the edges screen with the same photo' % loc[:2])
+        pg.click('#edgeNext'); pg.wait_for_selector('#result:not([hidden])', timeout=90000); pg.wait_for_timeout(300)
+        ok(pg.evaluate("history.state && history.state.view") == 'result' and pg.evaluate("history.state.code") == 'label-315weak', 'v3.15 %s: then a new read of the same product' % loc[:2])
+        ctx.close()
+    b315.close()
 
 srv.shutdown()
 

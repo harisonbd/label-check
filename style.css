@@ -2107,3 +2107,34 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 #tab-list:not([data-part="set"]) :is(#ghCard, #packCard, #setCard) { display: none !important; }
 /* Without internet: the countries you do not have fold under "More countries" */
 #packRows .packmore { margin-top: 6px; }
+
+/* ---------- v3.15 (user 9 Dec, scan flow; mockup line "A+B · camera start on · result sheet on · shutter in camera on · edges if weak") ---------- */
+/* A code found by the camera: the result as a sheet over the camera (product bar, ring, tiles, "Next product" / "Details") */
+.rsscrim { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, .45); }
+#result.rsheet { position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--sab)); z-index: 9; margin: 0 auto; max-width: 640px;
+  max-height: calc(100dvh - var(--nav-h) - var(--sab) - 72px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px 14px; background: var(--card); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 28px rgba(0, 0, 0, .45); transition: transform .15s ease-out; }
+#result.rsheet > :not(.g2bar):not(#answer):not(.rsgrab):not(.rsbar):not(.rshint) { display: none !important; }
+#result.rsheet .g2bar { position: static; background: transparent; margin: 0 -16px 2px; padding-top: 0; }
+#result.rsheet #resBack { display: none; }
+#result.rsheet #answer { margin-top: 0; }
+.rsgrab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 6px; }
+.rsbar { display: flex; gap: 10px; margin-top: 12px; }
+.rsbar .btn { flex: 1 1 0; min-width: 0; min-height: 50px; margin: 0; font-size: 1rem; }
+.rshint { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: .78rem; }
+/* Not found: the same camera, now for a photo of the list (amber line and number, a shutter, two buttons under the camera) */
+#viewfinder[data-st="nf"] video { filter: brightness(.82); }
+#viewfinder[data-st="nf"] .vf-dot { background: #F2B544; animation: none; }
+#viewfinder[data-st="nf"] .vf-code { bottom: auto; top: var(--nfcode, 62%); background: #F2B544; color: #2A1C00; font-size: .95rem; padding: 7px 13px; }
+.vf-shut { position: absolute; left: 50%; bottom: 26px; z-index: 4; translate: -50% 0; width: 72px; height: 72px; padding: 0; border-radius: 50%;
+  border: 5px solid #fff; background: rgba(255, 255, 255, .18); display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0, 0, 0, .4); cursor: pointer; }
+.vf-shut i { width: 52px; height: 52px; border-radius: 50%; background: #fff; transition: transform .1s; }
+.vf-shut.busy i { transform: scale(.8); background: #ddd; }
+.vf-shutl { position: absolute; left: 50%; bottom: 4px; z-index: 4; translate: -50% 0; color: #fff; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); white-space: nowrap; pointer-events: none; }
+#scanner.camnf #codeLinkCam, #scanner.camnf #nameLinkCam { display: none; }
+#scanner:not(.camnf) #camPick, #scanner:not(.camnf) #camType { display: none; }
+@media (prefers-reduced-motion: reduce) { #result.rsheet { transition: none; } .vf-shut i { transition: none; } }
+/* "Edges if weak": a weak photo read offers the edges after the read */
+.edgeagain { margin: 12px 0 0; }
+.edgeagain .btn { width: 100%; min-height: 48px; justify-content: center; gap: 8px; }
+.edgeagain .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

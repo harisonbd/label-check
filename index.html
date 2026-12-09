@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.14</span></h1>
+    <h1>Label Check <span class="ver">v3.15</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -76,6 +76,9 @@
                a line at the top of the camera says what the scan is doing; a found code shows green corners + its number -->
           <p class="vf-pill" id="vfPill" role="status" aria-live="polite" hidden><i class="vf-dot" aria-hidden="true"></i><span id="vfPillT"></span></p>
           <p class="vf-code" id="vfCode" hidden></p>
+          <!-- v3.15 (scan flow, "shutter in camera on"): not found = the same camera takes a photo of the list -->
+          <button class="vf-shut" id="vfShut" type="button" hidden aria-label="Photo of the list"><i aria-hidden="true"></i></button>
+          <span class="vf-shutl" id="vfShutL" aria-hidden="true" hidden>Photo of the list</span>
           <div class="vf-idle" id="vfIdle">
             <p class="vf-hint" data-t="cam.hint">Point it at the barcode. The scan starts by itself.</p>
           </div>
@@ -83,7 +86,7 @@
         </div>
 
         <!-- v2.58: while the camera runs, the tiles are hidden; these two links stay under the camera -->
-        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-primary" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button></div>
+        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-primary" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button><button class="btn btn-ghost" id="camPick" type="button" hidden></button><button class="btn btn-ghost" id="camType" type="button" data-t="nf.typeList">Type the list</button></div>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
           <div class="row">
@@ -533,6 +536,8 @@
     <div class="sheet-body" id="detailBody"></div>
   </section>
 
+  <!-- v3.15: behind a result sheet over the camera (the camera stays dim; a tap here does nothing) -->
+  <div class="rsscrim" id="rsScrim" hidden></div>
   <nav class="tabbar" aria-label="Sections">
     <button type="button" data-go="scan" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M7 12h10"/></svg>
