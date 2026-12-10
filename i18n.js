@@ -241,6 +241,7 @@ window.LC_TEXT = {
     'ocr.read': 'Check', 'ocr.oneNote': 'Reads and checks in one step. The text is under "Fix the text" on the result.', 'set.vib': 'Vibrate on the result', 'set.vibNote': "1 short = Clear · 2 = Check · 3 = Avoid. Android only.",
     'ocr.loading': 'Getting the reader. First time only, about 4 MB…',
     'ocr.reading': 'Reading the text…',
+    'ocr.turning': 'Reading the photo turned…',   // v3.16
     'ocr.done': 'Done in {s} s. Check the text below and fix wrong words.',
     'ocr.switched': 'Read with {lang}: the text was not in the chosen language.',
     'ocr.little': 'Little text found. Take the photo again: flat, sharp, good light. Or ask Claude below.',
@@ -659,6 +660,7 @@ window.LC_TEXT = {
     'ocr.read': 'Prüfen', 'ocr.oneNote': 'Liest und prüft in einem Schritt. Der Text ist unter „Text korrigieren“ im Ergebnis.', 'set.vib': 'Vibration beim Ergebnis', 'set.vibNote': "1 kurz = Unauffällig · 2 = Prüfen · 3 = Meiden. Nur Android.",
     'ocr.loading': 'Der Leser wird geladen. Nur beim ersten Mal, etwa 4 MB …',
     'ocr.reading': 'Der Text wird gelesen …',
+    'ocr.turning': 'Das Foto wird gedreht gelesen …',   // v3.16
     'ocr.done': 'Fertig in {s} s. Prüf den Text unten und korrigier falsche Wörter.',
     'ocr.switched': 'Mit {lang} gelesen: Der Text war nicht in der gewählten Sprache.',
     'ocr.little': 'Wenig Text gefunden. Mach das Foto noch einmal: flach, scharf, gutes Licht. Oder frag unten Claude.',
@@ -1077,6 +1079,7 @@ window.LC_TEXT = {
     'ocr.read': 'Провери', 'ocr.oneNote': 'Чете и проверява наведнъж. Текстът е зад „Поправи текста“ в резултата.', 'set.vib': 'Вибрация при резултат', 'set.vibNote': "1 кратка = Чисто · 2 = Провери · 3 = Избягвай. Само на Android.",
     'ocr.loading': 'Зарежда се четецът. Само първия път, около 4 MB…',
     'ocr.reading': 'Текстът се чете…',
+    'ocr.turning': 'Снимката се чете завъртяна…',   // v3.16
     'ocr.done': 'Готово за {s} с. Провери текста долу и поправи грешните думи.',
     'ocr.switched': 'Прочетено с {lang}: текстът не беше на избрания език.',
     'ocr.little': 'Намерен е малко текст. Снимай отново: равно, ясно, добра светлина. Или питай Claude долу.',

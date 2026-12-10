@@ -720,7 +720,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.15' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.16' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1211,7 +1211,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v134')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v135')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1808,16 +1808,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v134'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v135'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v134' not in keys: break
+        if 'label-check-v135' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v134' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v135' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -6042,6 +6042,64 @@ with sync_playwright() as p:
         ok(pg.evaluate("history.state && history.state.view") == 'result' and pg.evaluate("history.state.code") == 'label-315weak', 'v3.15 %s: then a new read of the same product' % loc[:2])
         ctx.close()
     b315.close()
+
+    # ---- v3.16 (gold 1000 study, 9 Dec): list rules round 2 for hu cs sk pl hr sl it + a photo taken sideways is read turned ----
+    print('v3.16: list rules round 2 (headings without accents, "Heading - name", label end and "may contain" in hu cs sk pl hr sl it) + a sideways photo is read turned')
+    b316 = p.chromium.launch()
+    _b316nc = b316.new_context
+    def _b316_nc(*a, **k):
+        c = _b316nc(*a, **k); c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
+    b316.new_context = _b316_nc
+    ctx, pg = new_page(b316, base, 'en-GB')
+    pg.wait_for_function("() => LC.nameKnown('Zucker') && LC.nameKnown('захар')", timeout=20000)
+    T316 = ['Osszetevōk: víz, cukor, só', 'Slozeni: cukr, kakaové máslo, sůl', 'Ingredienti - Pasta di cacao, zucchero, burro di cacao',
+            'Összetevők: víz, cukor, só. Tápérték 100 g-ban: energia 200 kJ', 'Složení: cukr, kakaové máslo, mléko. Může obsahovat stopy lískových ořechů a sóji.',
+            'Sestavine: svinjska mast, jedilna sol. Lahko vsebuje sledove mleka.', 'Składniki: cukier, mąka pszenna, sól. Wartość odżywcza w 100 g: energia 1500 kJ',
+            'Sastojci: šećer, kakao maslac, sol. Čuvati na suhom mjestu.', 'INGREDIENTS: Sugar, Salt, Paprika Powder', 'ingredients - sugar, salt']
+    r = pg.evaluate("ts => ts.map(t => LC.repairNames(LC.cleanOcr(LC.fixHeads(t))))", T316)
+    ok(r[0] == 'Összetevők: víz, cukor, só' and r[1] == 'Složení: cukr, kakaové máslo, sůl', 'v3.16: a heading read without its accents is the heading ("Osszetevōk:", "Slozeni:") (%s)' % r[:2])
+    ok(r[2] == 'Ingredienti: Pasta di cacao, zucchero, burro di cacao' and r[9] == T316[9], 'v3.16: "Ingredienti - Pasta …" = a heading with a colon (only with a capital letter) (%s)' % [r[2], r[9]])
+    ok(r[3] == 'Összetevők: víz, cukor, só.' and r[6] == 'Składniki: cukier, mąka pszenna, sól.' and r[7] == 'Sastojci: šećer, kakao maslac, sol.',
+       'v3.16: the nutrition table and storage text of the new languages end the list (%s)' % [r[3], r[6], r[7]])
+    ok(r[4] == T316[4] and r[5] == T316[5], 'v3.16: "Může obsahovat" / "Lahko vsebuje" (may contain) stays with the list (%s)' % r[4:6])
+    ok(r[8] == T316[8], 'v3.16: an English list stays as it was (%s)' % r[8])
+    tf = pg.evaluate("""() => ['Složení: cukr, mléko. Muže obsahovat stopy lískových ořechů.', 'Zloženie: cukor, mlieko. Môže obsahovať stopy orechov.', 'Sastav: šećer, mlijeko. Može da sadrži tragove lešnika.', 'Složení: cukr, mléko, sůl.']
+        .map(t => { const r = LCDB.labelSegments(t); return [r.segs.length, r.traceFrom === Infinity ? -1 : r.traceFrom]; })""")
+    ok(tf[0][1] == 3 and tf[1][1] == 3 and tf[2][1] == 3 and tf[3][1] == -1, 'v3.16: "may contain" read as "Muže obsahovat", "Môže obsahovať", "Može da sadrži" starts the traces (as in the list rules); a list without it has none (%s)' % tf)
+    tw = pg.evaluate("""() => [LC.turnWanted({ engine: 'paddle', text: 'cYawbl RaRoT MaM cawb Smwb xyzq', tsv: '' }), LC.turnWanted({ engine: 'paddle', text: 'Ingredients: sugar, salt, palm oil', tsv: '' }),
+        LC.turnWanted({ engine: 'tess', text: 'cYawbl RaRoT MaM cawb', tsv: '' }), LC.turnWanted({ engine: 'paddle', text: 'Sugar, wheat flour, palm oil, glucose syrup, salt, milk, hazelnuts, cocoa butter, cocoa mass, soya lecithin, vanilla, whey powder, lactose, butter, cream, yeast', tsv: '' })]""")
+    ok(tw == [True, False, False, False], 'v3.16: only a Paddle read with no heading and few known names is read turned (junk yes; a heading, the old reader, 16 known names no) (%s)' % tw)
+    ctx.close()
+    # a label photographed sideways (both ways) is read turned; an upright one is not
+    L316 = ['Ingredients: Sugar, wheat flour, palm oil, glucose', 'syrup, emulsifier: soya lecithin, colour:', 'tartrazine, salt, flavouring. May contain', 'traces of milk and hazelnuts.']
+    im316 = Image.new('RGB', (1400, 520), (250, 248, 240)); d316 = ImageDraw.Draw(im316)
+    for i, line in enumerate(L316): d316.text((50, 60 + i * 100), line, fill=(25, 25, 25), font=font(48))
+    up316 = os.path.join(SHOTS, 'v316-upright.jpg'); im316.save(up316, quality=90)
+    side316 = {90: os.path.join(SHOTS, 'v316-side-ccw.jpg'), 270: os.path.join(SHOTS, 'v316-side-cw.jpg')}
+    im316.rotate(90, expand=True).save(side316[90], quality=90); im316.rotate(-90, expand=True).save(side316[270], quality=90)
+    for deg, loc in ((90, 'en-GB'), (270, 'de-AT')):
+        ctx, pg = new_page(b316, base, loc)
+        st316 = []
+        pg.expose_function('st316', lambda x: st316.append(x))
+        pg.evaluate("() => { const s = document.getElementById('ocrStatus'); new MutationObserver(() => window.st316(s.textContent)).observe(s, { childList: true, characterData: true, subtree: true }); }")
+        pg.click('#cardLabel')
+        read_photo(pg, lang=None, file=side316[deg], box=(0.01, 0.01, 0.99, 0.99))
+        txt = pg.input_value('#labelText').lower()
+        fr = pg.evaluate("LC.getRep().frames[0]")
+        ok(fr.get('turned') == deg and all(w in txt for w in ('sugar', 'wheat flour', 'palm oil', 'tartrazine')), 'v3.16 %s: a label photo turned sideways is read turned %d degrees (%s)' % (loc[:2], deg, txt[:80]))
+        ok(pg.evaluate("LC.getRep().boxes[0]") is None, 'v3.16 %s: a turned read puts no word marks on the photo (they would sit in the wrong place)' % loc[:2])
+        TURN = {'en-GB': 'Reading the photo turned…', 'de-AT': 'Das Foto wird gedreht gelesen …'}[loc]
+        ok(any(TURN in x for x in st316), 'v3.16 %s: while it reads the turned photo the status says "%s"' % (loc[:2], TURN))
+        ctx.close()
+    ctx, pg = new_page(b316, base, 'bg-BG')
+    pg.click('#cardLabel')
+    read_photo(pg, lang=None, file=up316, box=(0.01, 0.01, 0.99, 0.99))
+    txt = pg.input_value('#labelText').lower()
+    fr = pg.evaluate("LC.getRep().frames[0]")
+    ok(fr.get('turned') is None and 'sugar' in txt and 'tartrazine' in txt, 'v3.16: an upright label photo is read once, not turned (%s)' % txt[:60])
+    ok(pg.evaluate("Array.isArray(LC.getRep().boxes[0])"), 'v3.16: an upright read keeps its word marks')
+    ctx.close()
+    b316.close()
 
 srv.shutdown()
 

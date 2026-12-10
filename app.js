@@ -6474,12 +6474,15 @@
     if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
     return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
   };
+  // v3.16 (gold 551-585, new languages): the reader loses or changes accents in a heading ("Osszetevōk:", "Slozeni:"): the same
+  // word without its accent marks is the heading too
+  const headBare = w => String(w).normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/đ/g, 'd').toLowerCase();
   function fixHeads(s) {
     headWords = headWords || Object.values(HEADS).join('|').split('|').filter(w => !w.includes(' ') && w.length >= 7);
     return String(s || '').replace(/(?<!\p{L})(\p{L}{6,})(?=\s*[:：])/gu, w => {
       const lw = w.toLowerCase();
       if (headWords.includes(lw)) return w;
-      const h = headWords.find(x => x[0] === lw[0] && oneOff(lw, x));
+      const h = headWords.find(x => x[0] === lw[0] && oneOff(lw, x)) || headWords.find(x => headBare(x) === headBare(lw));
       if (!h) return w;
       return w === w.toUpperCase() ? h.toUpperCase() : w[0] === w[0].toUpperCase() ? h[0].toUpperCase() + h.slice(1) : h;
     });
@@ -6493,7 +6496,7 @@
     headWords = headWords || Object.values(HEADS).join('|').split('|').filter(w => !w.includes(' ') && w.length >= 7);
     for (const m of s.matchAll(/(?<!\p{L})(\p{Lu}\p{L}{5,})\s*\.(?=\s*\p{L})/gu)) {
       const lw = m[1].toLowerCase();
-      if (headWords.includes(lw) || headWords.some(x => x[0] === lw[0] && oneOff(lw, x))) return s.slice(0, m.index) + fixHeads(m[1] + ':') + ' ' + s.slice(m.index + m[0].length).replace(/^\s+/, '');
+      if (headWords.includes(lw) || headWords.some(x => (x[0] === lw[0] && oneOff(lw, x)) || headBare(x) === headBare(lw))) return s.slice(0, m.index) + fixHeads(m[1] + ':') + ' ' + s.slice(m.index + m[0].length).replace(/^\s+/, '');
     }
     return s;
   }
@@ -6556,7 +6559,7 @@
   // v2.21.1: sentence words (any text line that is no ingredient) and blocks that hold known names with noise around them.
   const SENTENCE_WORD = /(^|\s)(das|der|die|und|mit|für|von|zur|bei|ist|einer|eines|wird|werden|nicht|auf|the|and|with|for|is|are|this|which|dem|den|des|или|и|за|на|със|не)(\s|$)/iu;
   const CONTACT_LINE = /www\.|https?:|@|\btel\.?\s*[:\d+(]|\b[A-Z]{1,2}-\d{4,5}\b|\bUFI\b|\bGmbH\b|\b(stra(ß|ss)e|str\.|platz)\s*\d/iu;
-  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да с[ъь]държа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di|peut contenir|traces? (?:[ée]ventuelles? )?d[e'’]|puede contener|trazas de|pode conter|kan sporen|sporen van|mo\S{1,2}e zawiera|mo\S{1,2}e sadr|kan inneh\S{1,2}lla|kan indeholde|kan inneholde/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic
+  const TRACE_LINE = /may contain|kann (spuren|enthalten)|spuren von|traces? of|може да с[ъь]държа|следи от|poate con[tțţ]ine|urme de|môže obsahovať|pu\S?\s+contenere|tracce di|peut contenir|traces? (?:[ée]ventuelles? )?d[e'’]|puede contener|trazas de|pode conter|kan sporen|sporen van|mo\S{1,2}e zawiera|mo\S{1,2}e sadr|kan inneh\S{1,2}lla|kan indeholde|kan inneholde|m\S{1,2}[žz]e\s+obsahova|lahko\s+vsebuje|tartalmazhat|mo\S{1,2}e\s+da\s+sadr/iu;   // v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic
   const KEEP_LINE = /contain|trace|spur|enth[äa]lt|kann|allerg|gluten|с[ъь]държа|следи|алерг|nuts?\b|milk|egg|soy|wheat|nüsse|milch|ei\b|\bmay\b|con[tțţ]ine|urme/iu;
   // v2.32: a piece that names an allergen (any language the data knows: "пшенично нишесте", "Weizenmehl") is never dropped as running text
   function hasAllergen(seg) { try { return LCDB.checkFood(seg).allergens.length > 0; } catch (e) { return false; } }
@@ -6961,12 +6964,14 @@
   // v2.38 (Луканка report 27 Nov): after the list the reader also took the nutrition table ("Мазнини: 30,7 g, …") and the label
   // text ("при съхранение …", "най-добър до", "Произведено от", "Нетно количество"). They end the list. A nutrient with an amount
   // counts only when 2 different nutrients follow (a table), so "сол 1,5 г на 100 г" in a list stays. A heading alone is enough.
-  const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
-  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|консумира[йи]те|условие\s+(?:на|за)\s+съхранение|условия\s+за\s+съхранение|референтни\s+количества|с\s+масленост|независимо\s+от\s+многократн|произход\s*[:\-–]?\s*(?:ес|българия|гърция|румъния|турция|италия|германия|полша)(?!\p{L})|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+с[ъь]хранение|да\s*се\s*с[ъь]хранява|с[ъь]хранява[йи]те|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch|allerg(?:y|en)\s+advice|allergy\s+information|dietary\s+advice|for\s+allergens|nutrition(?:al)?\s+inform|cooking\s+instructions|pre\s?[pv]aration\s+instructions|made\s+(?:using|in\s+(?:the\s+)?(?:uk|eu|china|germany|ireland|italy|a\s+shared|a\s+factory|a\s+facility))|not\s+suitable\s+for|verwendung\s*:|(?:ge)?[öo]ffnet\s+(?:unter|bei|gek[üu]hlt)|allergens?\s+in\s+bold|see\s+ingredients\s+in)/giu;
+  const NUTRIENT = /(?<!\p{L})(енергийна\s+стойност|енергия|мазнини|наситени(?:\s+мастни\s+киселини)?|въглехидрати|захари|влакнини|белт[ъь]ци|протеини|сол|energie|energy|brennwert|fett|fat|ges[äa]ttigte(?:\s+fetts[äa]uren)?|saturates|kohlenhydrate|carbohydrates?|zucker|sugars|ballaststoffe|fibre|fiber|eiwei(?:ß|ss)|protein|salz|salt|valoare\s+energetic[ăa]|gr[ăa]simi|glucide|zaharuri|proteine|sare|energia|energetick[áa]\s+hodnota|tuky|sacharidy|b[ií]lkoviny|bielkoviny|s[ůu]l|so[ľl]|t[łl]uszcz|w[ęe]glowodany|bia[łl]ko|s[óo]l|masti|ugljikohidrati|bjelan[čc]evine|ma[šs][čc]obe|ogljikovi\s+hidrati|beljakovine|grassi|carboidrati|zuccheri|sale|zs[íi]r|sz[ée]nhidr[áa]t|feh[ée]rje|s[óo]|cukrok)\s*[:：]?\s*(?:<\s*)?\d+(?:[.,]\d+)?\s*(?:g|г|д|gr|kj|kcal|кдж|ккал|mg|мг)(?!\p{L})/giu;
+  const LABEL_END = /(?<!\p{L})(?:(?:средни\s+)?хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|консумира[йи]те|условие\s+(?:на|за)\s+съхранение|условия\s+за\s+съхранение|референтни\s+количества|с\s+масленост|независимо\s+от\s+многократн|произход\s*[:\-–]?\s*(?:ес|българия|гърция|румъния|турция|италия|германия|полша)(?!\p{L})|хранителна\s+информация|n[äa]hrwert(?:e|angaben|information)?|nutrition(?:al)?\s+(?:information|facts|declaration|values?)|valori\s+nutri[tțţ]ionale|най-добър\s+до|годен\s+до|да\s+се\s+консумира\s+до|срок\s+на\s+годност|mindestens\s+haltbar|zu\s+verbrauchen\s+bis|best\s+before|use\s+by|a\s+se\s+consuma|при\s+с[ъь]хранение|да\s*се\s*с[ъь]хранява|с[ъь]хранява[йи]те|съхранява\s+се|условия\s+на\s+съхранение|k[üu]hl\s+(?:und\s+trocken\s+)?lagern|trocken\s+(?:und\s+[^.,]{0,30}?)?lagern|vor\s+w[äa]rme\s+gesch[üu]tzt|origine\s+(?:del|della|dei|delle|degli)\s|paese\s+d['’]origine|herkunft\s+(?:der|des|von)\s|herkunftsland|ursprungsland|country\s+of\s+origin|origin\s+of\s+the\s|страна\s+на\s+произход|store\s+(?:in|at|below|cool)|keep\s+refrigerated|a\s+se\s+p[ăa]stra|произведено\s+(?:от|в|за)|производител|hergestellt|hersteller|produced\s+(?:by|for|in)|manufactured\s+(?:by|for)|produs\s+de|produc[ăa]tor|партида|нетно\s+(?:количество|тегло)|nettof[üu]llmenge|net\s+(?:weight|quantity)|неотворен|след\s+отваряне|nach\s+dem\s+[öo]ffnen|after\s+opening|опаковано\s+в\s+защитна|unter\s+schutzatmosph[äa]re|packaged\s+in\s+a\s+protective|ungeöffnet|ungeoffnet|enth(?:ä|a)lt\s+von\s+natur\s+aus|f(?:ü|u)r\s+vegetarier|suitable\s+for\s+(?:vegetarians|vegans)|gesamtfettgehalt|fruchtgehalt|zubereitung\s*:|kochzeit|serving\s+suggestion|once\s+opened|nach\s+anbruch|allerg(?:y|en)\s+advice|allergy\s+information|dietary\s+advice|for\s+allergens|nutrition(?:al)?\s+inform|cooking\s+instructions|pre\s?[pv]aration\s+instructions|made\s+(?:using|in\s+(?:the\s+)?(?:uk|eu|china|germany|ireland|italy|a\s+shared|a\s+factory|a\s+facility))|not\s+suitable\s+for|verwendung\s*:|(?:ge)?[öo]ffnet\s+(?:unter|bei|gek[üu]hlt)|allergens?\s+in\s+bold|see\s+ingredients\s+in|t[áa]p[ée]rt[ée]k|[áa]tlagos\s+t[áa]p|felbont[áa]s\s+(?:el[őöo]tt|ut[áa]n)|t[áa]rol(?:ja|juk|and[óo]|[áa]s)|min[őöo]s[ée]g[ée]t\s+meg[őöo]rzi|forgalmazza|gy[áa]rtja|gy[áa]rt[óo](?!\p{L})|fenilalani|v[ýy][žz]ivov[ée]\s+[úu]daje|pr[ůu]m[ěe]rn[ée]\s+v[ýy][žz]ivov|energetick[áa]\s+hodnota|skladujte|skladovat|uchov[áa]v[ae]jte|minim[áa]ln[íi]\s+trvanlivos|spot[řr]?ebujte\s+do|vyrobeno\s+(?:pro|v)\s|vyroben[ée]\s+(?:pre|v)\s|v[ýy]robc[ea](?!\p{L})|distrib[úu]tor(?!\p{L})|po\s+otev[řr]en[íi]|po\s+otvoren[íi]|konzumujte\s+s\s+mierou|[čc]ist[áa]\s+hmotnos|warto[śs][ćc]\s+od[żz]ywcz|przechowywa[ćc]|przechowywanie|nale[żzž]y\s+spo[żzž]y[ćc]|najlepiej\s+spo[żzž]y[ćc]|po\s+otwarciu|wyprodukowano|masa\s+netto|zawarto[śs][ćc]\s+netto|wstrz[ąa]sn[ąa][ćc]|producent\s*[:：]|hranjiva\s+vrijednost|prosje[čc]na\s+hranjiva|energetska\s+vrijednost|[čc]uvati\s|najbolje\s+upotrijebiti|upotrijebiti\s+do|otvoren[io]?\s+proizvod|proizvo[đd]a[čc]|uvoznik|zemlja\s+(?:podrijetla|porijekla)|neto\s+koli[čc]ina|proizvedeno\s+(?:za|u|v)\s|hranilna\s+vrednost|povpre[čc]na\s+hranilna|energijska\s+vrednost|hraniti\s|shranjevati|uporabno\s+najmanj|porabiti\s+do|(?:ne)?odprt\s+izdelek|po\s+odprtju|proizvajalec|pakirano\s+v\s|dr[žz]ava\s+porekla|dichiarazione\s+nutrizionale|valori\s+(?:nutrizionali|medi)|conservare\s|da\s+consumarsi|consumare\s+(?:entro|preferibilmente)|dopo\s+l['’]apertura|una\s+volta\s+aperto|prodotto\s+(?:da|e\s+confezionato|in)\s|confezionato\s+(?:da|in|per)\s|peso\s+netto|stabilimento\s+di|informaci[óo]n\s+nutricional|cons[ée]rvese|conservar\s+(?:en|entre)|consumir\s+preferentemente|fecha\s+de\s+caducidad|una\s+vez\s+abierto|informations?\s+nutritionnelles?|valeurs\s+nutritionnelles|[àa]\s+conserver|[àa]\s+consommer\s+de\s+pr[ée]f[ée]rence|apr[èe]s\s+ouverture|fabriqu[ée]\s+(?:par|en|pour)\s|poids\s+net)/giu;
   // v2.97 (Bulgarian study 6 Dec: "краве масло с масленост … условие на съхранение", "млечен протеин произход ЕС"): a list of one or
   // two names had no end, because a label end needs 3 names before it. These Bulgarian label words end even a short list.
   const STRONG_END = /(?<!\p{L})(?:с\s+масленост|хранителн[аи]\s+сто[йи]ност|енерги[йи]на\s+сто[йи]ност|услови[ея]\s+(?:на|за)\s+с[ъь]хранение|най-добър\s+до|да\s*се\s*с[ъь]хранява|произход\s*[:\-–]?\s*ес(?!\p{L})|allerg(?:y|en)\s+advice|allergy\s+information|dietary\s+advice|for\s+allergens|nutrition(?:al)?\s+inform|cooking\s+instructions|pre\s?[pv]aration\s+instructions)/giu;
   const MAKER_END = /^(?:manufactured\s+(?:by|for)|produced\s+(?:by|for)|distributed\s+by|hergestellt\s+(?:von|f[üu]r|durch)|произведено\s+(?:от|за)|производител)/iu;
+  // v3.16 (gold 551-585): the same for the new languages, but only at the start of a sentence
+  const STRONG_END2 = /(?<!\p{L})(?:t[áa]p[ée]rt[ée]k|[áa]tlagos\s+t[áa]p|felbont[áa]s|t[áa]rol|fenilalani|gy[üu]m[öo]lcstartalom|v[ýy][žz]ivov[ée]\s+[úu]daje|skladujte|uchov[áa]v|spot[řr]?ebujte|minim[áa]ln[íi]\s+trvanliv|konzumujte|warto[śs][ćc]\s+od[żz]ywcz|nale[żzž]y\s+spo|najlepiej\s+spo|przechowywa[ćc]|wstrz[ąa]sn|zawiera\s+aktywn|hranjiva\s+vrijednost|[čc]uvati\s|najbolje\s+upotrijebiti|otvoren[io]?\s+proizvod|sadr[žz]i\s+najmanje|hranilna\s+vrednost|hraniti\s|uporabno\s+najmanj|(?:ne)?odprt\s+izdelek|vsebuje\s+najmanj|dichiarazione\s+nutrizionale|valori\s+(?:nutrizionali|medi)|conservare\s|da\s+consumarsi|una\s+volta\s+aperto)/giu;
   function labelTailAt(b) {
     const depthOk = i => { const before = b.slice(0, i); return (before.match(/[(\[]/g) || []).length <= (before.match(/[)\]]/g) || []).length; };
     const enough = i => (b.slice(0, i).match(/[,;]/g) || []).length >= 2;            // at least 3 names before it
@@ -6984,6 +6989,7 @@
       if (depthOk(m.index) && (enough(m.index) || maker)) { at = m.index; break; }
     }
     if (at < 0) for (const m of b.matchAll(STRONG_END)) if (depthOk(m.index) && /\p{L}{3}/u.test(b.slice(0, m.index))) { at = m.index; break; }   // v2.97
+    if (at < 0) for (const m of b.matchAll(STRONG_END2)) if (depthOk(m.index) && /[.!]\s*$/.test(b.slice(0, m.index)) && /\p{L}{3}/u.test(b.slice(0, m.index))) { at = m.index; break; }   // v3.16
     return at;
   }
   // v2.99 (reader plan 3a): a bracket the reader never closed ("Wheat Flour [with Calcium, …", "gegart (54 %) (Trinkwasser, …") hid every
@@ -7047,7 +7053,7 @@
   // v2.79 (Vitale, egg spread): a comma the reader lost at a line end or after a percent: "SALE\nCAROTE" (two known names),
   // "(96,4%)\nOLIO EXTRA…" (a bracket closes the line), "gekocht 43% Wasser" (a known name after "43%"). Not inside brackets,
   // not before "and / or" words.
-  const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+с[ъь]държа|с[ъь]държа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere)/iu;
+  const TRACE_START = /^(?:kann\s|may\s+contain|may\s+also\s+contain|enth(?:ä|a)lt\s+spuren|spuren\s|може\s+да\s+с[ъь]държа|с[ъь]държа\s+следи|peut\s+contenir|pu(?:ò|o)\s+contenere|m\S{1,2}[žz]e\s+obsahova|mo\S{1,2}e\s+(?:sadr|zawiera)|lahko\s+vsebuje|nyomokban|puede\s+contener)/iu;
   // v2.94 (Spar Carbonara "19 % Teigwaren (Hartweizengriess)\n10 % Schlagobers"): a list that puts the percent BEFORE the name
   const pctFirst = s => (s.match(/(?:^|[,;:(]\s*)\d{1,3}(?:[.,]\d+)?\s?%\s+\p{L}/gu) || []).length > (s.match(/\p{L}\)?\s\d{1,3}(?:[.,]\d+)?\s?%\s*[,;)]/gu) || []).length;
   function lineCommas(s) {
@@ -7157,7 +7163,11 @@
   // start of a line or a sentence and a name after it. Not in running text ("see ingredients in bold", "Минерален състав").
   const HEAD_LINE = new RegExp('(^|\\n|[.!]\\s*)([ \\t]*(?:[^\\p{L}\\n]{1,2}[ \\t]+)?(?:(?:our|my|unsere|наши)\\s+)?)(' + Object.values(HEADS).join('|') + ')((?:\\s*\\/\\s*\\p{L}+)*)(?:[ \\t]*\\.{1,3}|[ \\t]*;)?(?=[ \\t]*(\\n|[ \\t]+\\S))', 'giu');
   const HEAD_NEXT_NO = /^(?:aus|from|of|in|made|and|und|&|и|от|с|with|see|listed|are|is|list|are|для)$/iu;
+  // v3.16 (gold 581, Italian chocolate in 4 languages): "Ingredienti - Pasta di cacao", "Ingredients - Cocoa mass": a heading with a capital
+  // and a dash between spaces is a heading with a colon, also inside a line
+  const HEAD_DASH = new RegExp('(?<!\\p{L})(' + Object.values(HEADS).join('|') + ')[ \\t]+[-–][ \\t]+(?=\\p{L})', 'giu');
   function headColon(t) {
+    t = String(t).replace(HEAD_DASH, (m, w) => (/^\p{Lu}/u.test(w) ? w + ': ' : m));
     return String(t).replace(HEAD_LINE, function (m, pre, lead, w, more, nl) {
       const at = arguments[arguments.length - 2], all = arguments[arguments.length - 1], after = all.slice(at + m.length);
       if (/^\s*[:：]/.test(after)) return m;
@@ -7453,6 +7463,35 @@
   }
 
   const knownWords = t => (String(t || '').match(/\p{L}{3,}/gu) || []).filter(w => nameKnown(w)).length;
+  // v3.16 (gold 1000 study, 9 Dec): a label photographed sideways reads as junk ("cYawbl", "RaRoT"). A Paddle read with no list
+  // heading, no list block and few known names (< 15, or < 35 % of its words) is read again turned 90 and 270 degrees; the turn
+  // with the most known names stays when it has 5+ known names and 3 x the first read's.
+  const turnWanted = r => {
+    if (!r || r.engine !== 'paddle') return false;
+    if (listFromPieces(tsvPieces(r.tsv)) || new RegExp(HEAD_RE.source, 'iu').test(r.text) || listBlocks(r.text).length) return false;
+    const w = (String(r.text || '').match(/\p{L}{3,}/gu) || []).length, k = knownWords(r.text);
+    return k < 15 || k < 0.35 * w;
+  };
+  async function turnImage(bytes, deg) {     // the read image (PNG) turned by 90 / 270 degrees
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const side = deg % 180 !== 0, W = side ? bmp.height : bmp.width, H = side ? bmp.width : bmp.height;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d'); cx.translate(W / 2, H / 2); cx.rotate(deg * Math.PI / 180); cx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  async function readTurned(image, lang, r) {   // -> { r, deg } of the better turn, or null (keep the first read)
+    const k0 = knownWords(r.text); let best = null;
+    for (const deg of [90, 270]) {
+      try {
+        ocrStatus(t('ocr.turning'), 'busy');
+        const rt = await ocrRun(await turnImage(image, deg), lang, { quiet: true }), k = knownWords(rt.text);
+        if (!best || k > best.k) best = { r: rt, k, deg };
+      } catch (e) { /* keep the first read */ }
+    }
+    return best && best.k >= 5 && best.k >= 3 * k0 ? best : null;
+  }
   // German warning text has few ingredient names too ("Verursacht schwere Augenschäden"): garbage = few known names AND either some
   // Cyrillic in the reader's alphabet test or many "words" like "cYawb", "MaM", "Smwb" (Cyrillic letters read as Latin ones)
   function garbledRead(t, cyrShare) {
@@ -7515,6 +7554,11 @@
           if (cy >= la && knownWords(rc.text) >= knownWords(r.text) + 2) { r = rc; used = 'bul'; switched = true; }
         } catch (e) { /* keep the first read */ }
       }
+      let turned = 0;                                         // v3.16: a photo taken sideways is read turned
+      if (!readLeft(gen) && turnWanted(r)) {
+        const tr = await readTurned(image, lang, r);
+        if (tr) { r = tr.r; turned = tr.deg; used = r_lang(r, lang); }
+      }
       if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: a new read started (v2.85: leaving the screen no longer stops it)
       setReadPct(0.95);
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
@@ -7534,8 +7578,9 @@
       const head = (String(r.text || '').match(/[\p{L}]+(?=\s*[:：])/gu) || []).find(w => isListHead(w)) || '';
       lastRead.lang = used; if (head) lastRead.head = head.slice(0, 30);   // v2.92: "Deutsch · found “Zutaten”"
       if (cross) lastRead.cross = { langs: cross.langs, fixes: cross.fixes };
-      const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
-      const words = boxWords(r.tsv);                                    // v2.92: where each word is on the photo
+      const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, turned: turned || undefined, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
+      if (turned) lastRead.turned = turned;
+      const words = turned ? null : boxWords(r.tsv);                   // v2.92: where each word is on the photo (v3.16: a turned read has no marks)
       if (collect) {                                                    // v2.17: one of several photos: keep the text, check later
         collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross });
         return;
@@ -9914,7 +9959,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
+    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
 })();
