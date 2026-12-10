@@ -243,6 +243,7 @@ window.LC_TEXT = {
     'ocr.loading': 'Getting the reader. First time only, about 4 MB…',
     'ocr.reading': 'Reading the text…',
     'ocr.turning': 'Reading the photo turned…',   // v3.16
+    'ocr.again': 'Reading again…',   // v3.19
     'ocr.done': 'Done in {s} s. Check the text below and fix wrong words.',
     'ocr.switched': 'Read with {lang}: the text was not in the chosen language.',
     'ocr.little': 'Little text found. Take the photo again: flat, sharp, good light. Or ask Claude below.',
@@ -663,6 +664,7 @@ window.LC_TEXT = {
     'ocr.loading': 'Der Leser wird geladen. Nur beim ersten Mal, etwa 4 MB …',
     'ocr.reading': 'Der Text wird gelesen …',
     'ocr.turning': 'Das Foto wird gedreht gelesen …',   // v3.16
+    'ocr.again': 'Wird noch einmal gelesen …',   // v3.19
     'ocr.done': 'Fertig in {s} s. Prüf den Text unten und korrigier falsche Wörter.',
     'ocr.switched': 'Mit {lang} gelesen: Der Text war nicht in der gewählten Sprache.',
     'ocr.little': 'Wenig Text gefunden. Mach das Foto noch einmal: flach, scharf, gutes Licht. Oder frag unten Claude.',
@@ -1083,6 +1085,7 @@ window.LC_TEXT = {
     'ocr.loading': 'Зарежда се четецът. Само първия път, около 4 MB…',
     'ocr.reading': 'Текстът се чете…',
     'ocr.turning': 'Снимката се чете завъртяна…',   // v3.16
+    'ocr.again': 'Чете се отново…',   // v3.19
     'ocr.done': 'Готово за {s} с. Провери текста долу и поправи грешните думи.',
     'ocr.switched': 'Прочетено с {lang}: текстът не беше на избрания език.',
     'ocr.little': 'Намерен е малко текст. Снимай отново: равно, ясно, добра светлина. Или питай Claude долу.',

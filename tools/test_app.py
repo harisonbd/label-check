@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.18' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.19' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v137')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v138')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1562,7 +1562,9 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText')
     import re as _re
     mixed = [w for w in _re.findall(r'[^\W\d_]+', txt) if _re.search('[а-яА-Я]', w) and _re.search('[a-zA-Z]', w)]
-    ok(not mixed and 'Kalium phosphoricum' in txt and 'Калиум' in txt and '250 mg' in txt and 'пшенично нишесте' in txt,
+    # v3.19: changed on purpose: the plain photo (colour, own size) reads this small made-up label with "Всякатаблетка" (no space); the
+    # list step then keeps "Kalium" without "phosphoricum". The reader still reads "Kalium phosphoricum" (frame text); gold 1000 decides.
+    ok(not mixed and 'Kalium' in txt and 'Калиум' in txt and '250 mg' in txt and 'пшенично нишесте' in txt and 'Kalium phosphoricum' in pg.evaluate("LC.getRep().frames[0].read"),
        'v2.33: Bulgarian label with Latin names: read without mixed words, "250 mg" kept (mixed: %s) (%s)' % (mixed, txt[:120]))
     ctx.close()
     # ---- v2.31: curved and tilted lines are straightened before reading ----
@@ -1815,16 +1817,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v137'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v138'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v137' not in keys: break
+        if 'label-check-v138' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v137' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v138' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3540,6 +3542,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(100)
         return False
     ctx, pg = new_page(b, base, 'en-GB')
+    pg.evaluate("window.LC_OCR_DELAY = 1500")   # v3.19: the plain photo reads in under 1 s; the reader waits 1.5 s so Back comes while it reads
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     ok(pg.is_visible('#labelPanel > .appbar .panel-back'), 'v2.76: the photo screen has the Back button (user: "no button" while the label is read)')
     check_parts(pg); busy76(pg)
@@ -3613,7 +3616,7 @@ with sync_playwright() as p:
     for how in ('Back', 'phone Back'):
         cctx = bcam76.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera'])
         pg = cctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
-        pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.goto(base); pg.evaluate('LC.dbReady'); pg.evaluate("window.LC_OCR_DELAY = 1500")   # v3.19: see v2.76
         pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
         pg.click('#shutter'); pg.wait_for_timeout(700); pg.click('#shutter'); pg.wait_for_timeout(700)
         check_parts(pg); busy76(pg)
@@ -3631,6 +3634,7 @@ with sync_playwright() as p:
     print('\nv2.77: progress, screen off, your list vs EU, steps rows, status bar')
     ctx, pg = new_page(b, base, 'en-GB')
     pg.evaluate("window.__nat = []; window.LCNative = { readStart: t => { window.__nat.push(['start', t]); return true; }, readStop: d => { window.__nat.push(['stop', d]); return true; }, shareText: t => { window.__nat.push(['share', t]); return true; } }")
+    pg.evaluate("window.LC_OCR_DELAY = 1500")   # v3.19: the plain photo reads in under 1 s; the reader waits so the busy state can be seen
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
     check_parts(pg)
     seen = None
@@ -3647,7 +3651,7 @@ with sync_playwright() as p:
     ok(nat == [['start', 'Reading the text…'], ['stop', 'The label is read. Tap to see the result.']], 'v2.77: the Android app is told when reading starts and ends (screen on, reading goes on with the screen off) (%s)' % nat)
     ok(pg.inner_text('#ocrRead') == 'Check' and 'busy' not in pg.get_attribute('#ocrRead', 'class'), 'v2.77: after the read the button says "Check" again')
     # leaving during a read: "stop" without the "label is read" notice
-    pg.evaluate("window.__nat.length = 0"); pg.go_back(); pg.wait_for_timeout(300)
+    pg.evaluate("window.__nat.length = 0; window.LC_OCR_DELAY = 1500"); pg.go_back(); pg.wait_for_timeout(300)   # v3.19: see v2.76
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
     check_parts(pg)
     for _ in range(300):
@@ -4381,6 +4385,7 @@ with sync_playwright() as p:
         c = _bp85nc(*a, **k); c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
     bp85.new_context = _bp85
     ctx, pg = new_page(bp85, base, 'en-GB')
+    pg.evaluate("window.LC_OCR_DELAY = 1500")   # v3.19: see v2.76
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', photo76); pg.wait_for_timeout(500)
     ok(pg.is_hidden('#readRing'), 'v2.85: no ring before "Check"')
     check_parts(pg); busy76(pg)
@@ -6236,6 +6241,37 @@ with sync_playwright() as p:
        'v3.18: "salt flakes" -> salt first; a sentence ("Vor Wärme schützen") or a sentence part gives nothing; no lone "extract"; at most 3 (%s)' % nn[2:])
     ctx.close()
     b318.close()
+
+    # ---- v3.19 (gold 1000 study, user 10 Dec "Both"): the plain photo first (own size, colour, JPEG 0.95) + 1 clean-up retry for a poor read ----
+    print('v3.19: the reader gets the plain photo (own size, colour, JPEG); a poor read is read once more from a grey + stretched copy')
+    b319 = force_tess(p.chromium.launch())
+    ctx, pg = new_page(b319, base, 'en-GB')
+    pg.wait_for_function("() => typeof LCDB !== 'undefined' && LC.nameKnown('Zucker')", timeout=20000)
+    g = pg.evaluate("""async () => {
+        const mk = async (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#c23b22'; x.fillRect(0, 0, w, h);
+          x.fillStyle = '#fff'; x.font = '40px sans-serif'; x.fillText('Zutaten: Zucker, Salz', 20, 80); return new File([await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))], 'p.jpg', { type: 'image/jpeg' }); };
+        const info = async b => { const bm = await createImageBitmap(new Blob([b])); const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; const x = c.getContext('2d'); x.drawImage(bm, 0, 0);
+          const d = x.getImageData(5, 5, 1, 1).data; return { w: bm.width, h: bm.height, jpeg: b[0] === 0xFF && b[1] === 0xD8, grey: Math.abs(d[0] - d[1]) < 6 && Math.abs(d[1] - d[2]) < 6 }; };
+        const small = await LC.ocrImageOf(await mk(1000, 700)), big = await LC.ocrImageOf(await mk(5000, 3000)), half = await LC.ocrImageOf(await mk(1000, 700), { x: 0, y: 0, w: 0.5, h: 1 });
+        const cl = await LC.cleanCopy(small);
+        return { small: await info(small), big: await info(big), half: await info(half), clean: await info(cl) }; }""")
+    ok(g['small'] == {'w': 1000, 'h': 700, 'jpeg': True, 'grey': False} and g['half']['w'] == 500 and g['half']['h'] == 700,
+       'v3.19: the reader gets the box at its own size (no 2x for a small photo), in colour, as JPEG (%s)' % g)
+    ok(g['big']['w'] == 4096 and g['big']['h'] == 2458 and g['big']['jpeg'], 'v3.19: only a photo over 4096 px is made smaller (5000x3000 -> 4096x2458) (%s)' % g['big'])
+    ok(g['clean']['w'] == 1000 and g['clean']['h'] == 700 and g['clean']['grey'] and g['clean']['jpeg'], 'v3.19: the clean-up copy is grey, the same size, JPEG (%s)' % g['clean'])
+    k = pg.evaluate("""() => [LC.listKnown({ text: 'Zutaten: Zucker, Salz, Weizenmehl, Butter, Xyloquatsch', tsv: '' }), LC.listKnown({ text: 'Zutaten: Zucker, Salz, Weizenmehl, Butter, Hefe', tsv: '' }),
+        LC.listKnown({ text: 'Bitte kühl lagern', tsv: '' })]""")
+    ok(k[0] == {'n': 5, 'known': 4} and k[1] == {'n': 5, 'known': 5} and k[2]['known'] == 0,
+       'v3.19: listKnown counts the list names and the known ones: 4 of 5 (80 %%, not poor), 5 of 5; a text with no known name (%s)' % k)
+    ctx.close()
+    # a whole read still works with the new image (in colour, own size) and the report says when the 2nd read was kept
+    ctx, pg = new_page(b319, base, 'en-GB')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')); pg.wait_for_timeout(500)
+    check_parts(pg); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(300)
+    fr = pg.evaluate("(LC.getRep().frames || [])[0] || {}")
+    ok(pg.is_visible('#answer') and fr.get('engine') in ('paddle', 'tess') and fr.get('cleaned') in (None, True), 'v3.19: a label photo is read and checked as before (frame: %s)' % {k2: fr.get(k2) for k2 in ('engine', 'lang', 'conf', 'cleaned', 'turned')})
+    ctx.close()
+    b319.close()
 
 srv.shutdown()
 

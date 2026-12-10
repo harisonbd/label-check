@@ -6306,18 +6306,32 @@
   }
 
   // Cut out the box, make the text clear (grey + contrast) and send it as PNG.
+  // v3.19 (gold 1000 study, user 10 Dec "Both"): the reader gets the box of the PLAIN photo at its own size: no grey, no stretch, no
+  // resize (only a photo over 4096 px is made smaller, for memory), as a JPEG 0.95 (a 12 MP PNG is slow on the phone). Gold 1000: the
+  // old grey + stretch + resize to 2400 / up to 2x read 74.2 %, the plain photo 75.5 %. The old clean-up is now cleanCopy(), the 2nd try.
   async function ocrImage() {
     const bmp = await createImageBitmap(ocrFile, { imageOrientation: 'from-image' });
     const sx = Math.round(crop.x * bmp.width), sy = Math.round(crop.y * bmp.height);
     const sw = Math.max(1, Math.round(crop.w * bmp.width)), sh = Math.max(1, Math.round(crop.h * bmp.height));
-    let k = Math.min(2400 / sw, 2400 / sh, 1);       // not too big (speed)
-    if (sw < 1400) k = Math.min(2, 1600 / sw);      // small print: make it bigger
-    const W = Math.round(sw * k), H = Math.round(sh * k);
+    const k = Math.min(1, OCR_MAX_SIDE / Math.max(sw, sh));
+    const W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k));
     ocrDims = { W, H, crop: { x: sx / bmp.width, y: sy / bmp.height, w: sw / bmp.width, h: sh / bmp.height } };   // v2.92: to put the word boxes back on the photo
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const cx = cv.getContext('2d', { willReadFrequently: true });
+    const cx = cv.getContext('2d');
     cx.imageSmoothingQuality = 'high';
     cx.drawImage(bmp, sx, sy, sw, sh, 0, 0, W, H);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', OCR_JPEG_Q));
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  const OCR_MAX_SIDE = 4096, OCR_JPEG_Q = 0.95;
+  // v3.19: the cleaned-up copy for a poor first read: the same image in grey with a 1 % contrast stretch (the old ocrImage clean-up), same size
+  async function cleanCopy(bytes) {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+    const W = bmp.width, H = bmp.height;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0);
     if (bmp.close) bmp.close();
     const im = cx.getImageData(0, 0, W, H), d = im.data, n = W * H;
     const g = new Uint8ClampedArray(n), hist = new Uint32Array(256);
@@ -6341,7 +6355,7 @@
       }
       cx.putImageData(im, 0, 0);
     }
-    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', OCR_JPEG_Q));
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -6564,6 +6578,7 @@
   }
   async function ocrRead(image, lang, opts) {
     opts = opts || {};
+    if (navigator.webdriver && window.LC_OCR_DELAY) await new Promise(r => setTimeout(r, window.LC_OCR_DELAY));   // v3.19: tests of Back while a label is read
     if (paddleOK()) {
       try {
         const m = await workerRun('paddle', image.slice(), lang, opts);
@@ -7528,15 +7543,22 @@
     const w = (String(r.text || '').match(/\p{L}{3,}/gu) || []).length, k = knownWords(r.text);
     return k < 15 || k < 0.35 * w;
   };
-  async function turnImage(bytes, deg) {     // the read image (PNG) turned by 90 / 270 degrees
-    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  async function turnImage(bytes, deg) {     // the read image turned by 90 / 270 degrees (v3.19: JPEG 0.95, as the read image)
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
     const side = deg % 180 !== 0, W = side ? bmp.height : bmp.width, H = side ? bmp.width : bmp.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const cx = cv.getContext('2d'); cx.translate(W / 2, H / 2); cx.rotate(deg * Math.PI / 180); cx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
     if (bmp.close) bmp.close();
-    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', OCR_JPEG_Q));
     return new Uint8Array(await blob.arrayBuffer());
   }
+  // v3.19: the names of the list a read gives, and how many of them the app knows
+  function listKnown(r) {
+    const segs = LCDB.labelSegments(repairNames(cleanOcr(listFromPieces(tsvPieces(r.tsv)) || r.text))).segs.filter(Boolean);
+    return { n: segs.length, known: segs.filter(s => { try { return nameKnown(s); } catch (e) { return false; } }).length };
+  }
+  const poorRead = k => !k.n || k.known / k.n < POOR_SHARE;
+  const POOR_SHARE = 0.8;
   async function readTurned(image, lang, r) {   // -> { r, deg } of the better turn, or null (keep the first read)
     const k0 = knownWords(r.text); let best = null;
     for (const deg of [90, 270]) {
@@ -7615,6 +7637,20 @@
         const tr = await readTurned(image, lang, r);
         if (tr) { r = tr.r; turned = tr.deg; used = r_lang(r, lang); }
       }
+      // v3.19 (gold 1000 study, user 10 Dec "Both"): a poor read (under 80 % of the list's names known, or no names; about half of the
+      // photos) is read once more from the cleaned-up copy; the 2nd read stays when it knows 1+ more names (gold 1000: 75.5 -> 76.9 %).
+      // Not after a turn (that read is already a 2nd one).
+      let cleaned = false;
+      if (!readLeft(gen) && !turned) {
+        const k1 = listKnown(r);
+        if (poorRead(k1)) {
+          try {
+            ocrStatus(t('ocr.again'), 'busy');
+            const r2 = await ocrRun(await cleanCopy(image), used, Object.assign({ quiet: true }, r.script ? { script: r.script } : {})), k2 = listKnown(r2);
+            if (k2.known >= k1.known + 1) { r = r2; used = r_lang(r, used); cleaned = true; }
+          } catch (e) { /* keep the first read */ }
+        }
+      }
       if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: a new read started (v2.85: leaving the screen no longer stops it)
       setReadPct(0.95);
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
@@ -7634,7 +7670,7 @@
       const head = (String(r.text || '').match(/[\p{L}]+(?=\s*[:：])/gu) || []).find(w => isListHead(w)) || '';
       lastRead.lang = used; if (head) lastRead.head = head.slice(0, 30);   // v2.92: "Deutsch · found “Zutaten”"
       if (cross) lastRead.cross = { langs: cross.langs, fixes: cross.fixes };
-      const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, turned: turned || undefined, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
+      const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, turned: turned || undefined, cleaned: cleaned || undefined, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
       if (turned) lastRead.turned = turned;
       const words = turned ? null : boxWords(r.tsv);                   // v2.92: where each word is on the photo (v3.16: a turned read has no marks)
       if (collect) {                                                    // v2.17: one of several photos: keep the text, check later
@@ -10067,7 +10103,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
