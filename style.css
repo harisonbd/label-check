@@ -2138,3 +2138,46 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .edgeagain { margin: 12px 0 0; }
 .edgeagain .btn { width: 100%; min-height: 48px; justify-content: center; gap: 8px; }
 .edgeagain .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- v3.18 (user 10 Dec, market test; mockup line "1=A · 2=A · 4=close names (3, why on) · 5=A · Scan tab=Home on · button "Check the label" · dim 60%") ---------- */
+/* 1. Not found: a card over the dimmed camera (dim 60 %), then the camera for the list: amber line on top, a tall frame, the shutter */
+#viewfinder.nfcard video { filter: brightness(.4); }
+#viewfinder.nfcard :is(.vf-box, #vfPill, #vfCode, #vfShut, #vfShutL) { display: none !important; }
+#scanner.nfcard #camLinks { display: none !important; }
+.nfc { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; max-height: calc(100% - 24px); overflow-y: auto; background: var(--card); color: var(--ink);
+  border-radius: 22px; padding: 18px 16px 14px; text-align: center; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); }
+.nfc-turn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
+.nfc-turn span { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.nfc-turn span.to { background: var(--accent); color: var(--accent-ink); }
+.nfc-turn svg, .nfc-go svg, .vf-turn { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nfc-turn span svg { width: 28px; height: 28px; }
+.nfc-turn i { color: var(--muted); display: grid; } .nfc-turn i svg { width: 22px; height: 22px; }
+.nfc-t { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.2; }
+.nfc-code { margin: 2px 0 0; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.nfc-l { margin: 8px 0 12px; color: var(--muted); }
+.nfc-go { width: 100%; min-height: 56px; margin: 0; font-size: 1.1rem; display: flex; gap: 10px; align-items: center; justify-content: center; }
+.nfc-go svg { width: 24px; height: 24px; flex: none; }
+.nfc-row { display: flex; gap: 8px; margin-top: 8px; }
+.nfc-row .btn { flex: 1 1 0; min-width: 0; min-height: 46px; margin: 0; font-size: .92rem; line-height: 1.2; }
+.vf-turn { display: none; }
+#viewfinder.nflist #vfPill { left: 10px; right: 10px; width: auto; max-width: none; background: #F4B740; color: #1B1405; font-size: 1.02rem; font-weight: 750;
+  padding: 11px 14px; border-radius: 16px; display: flex; gap: 10px; align-items: center; text-align: left; }
+#viewfinder.nflist #vfPill .vf-dot { display: none; }
+#viewfinder.nflist .vf-turn { display: block; flex: none; width: 24px; height: 24px; stroke-width: 2.2; }
+#viewfinder.nflist .vf-box { width: min(70%, calc(var(--vfh, 360px) * .5)); aspect-ratio: 3 / 4; top: 47%; }
+#viewfinder.nflist .vf-box::after { content: attr(data-l); position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: #fff; font-weight: 700; font-size: .95rem;
+  background: rgba(0, 0, 0, .45); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+#viewfinder.nflist #vfCode, #scanner.nflist #camPick { display: none !important; }
+/* 2. While the photos are read: the box is a fixed green AUTO frame (no corners, no drag) */
+.cropbox.auto { border-color: #5FD39F; cursor: default; pointer-events: none; }
+.cropbox.auto i { display: none; }
+.cropbox.auto::before { content: attr(data-l); position: absolute; left: -2px; top: -26px; background: #5FD39F; color: #08140E; font-weight: 800; font-size: .75rem;
+  letter-spacing: .04em; padding: 3px 8px; border-radius: 8px 8px 8px 0; }
+/* 5. Every result ends with "Scan another" + "Home" (same size); "Photo again" a link above them on an incomplete result */
+.qbar.qhome .btn, .qbar.qhome .btn:first-child, .qbar.qhome .btn:last-child { flex: 1 1 0; min-width: 0; padding: 8px 12px; font-weight: 650; }
+.qbar.qhome .btn svg, .rsbar .btn svg { display: block; width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qbar.qhome .btn, .rsbar .btn { display: flex; gap: 8px; align-items: center; justify-content: center; white-space: nowrap; }
+.qagain { margin: 14px 0 0; text-align: center; }
+.qagainbtn { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 650; }
+.qagainbtn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 380px) { .qbar.qhome .btn svg, .rsbar .btn svg { display: none; } .qbar.qhome .btn, .rsbar .btn { padding-left: 8px; padding-right: 8px; } }

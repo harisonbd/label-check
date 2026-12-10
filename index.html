@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.17</span></h1>
+    <h1>Label Check <span class="ver">v3.18</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -74,11 +74,25 @@
           <div class="vf-box" aria-hidden="true"></div>
           <!-- v3.12 (UX walk, user's mockup line "A · camera 570px · help after 5s · found sign on" + buttons from the start):
                a line at the top of the camera says what the scan is doing; a found code shows green corners + its number -->
-          <p class="vf-pill" id="vfPill" role="status" aria-live="polite" hidden><i class="vf-dot" aria-hidden="true"></i><span id="vfPillT"></span></p>
+          <p class="vf-pill" id="vfPill" role="status" aria-live="polite" hidden><i class="vf-dot" aria-hidden="true"></i><svg class="vf-turn" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 0 1 12.5-3M19 15a7 7 0 0 1-12.5 3M17.5 3v3h-3M6.5 21v-3h3"/></svg><span id="vfPillT"></span></p>
           <p class="vf-code" id="vfCode" hidden></p>
           <!-- v3.15 (scan flow, "shutter in camera on"): not found = the same camera takes a photo of the list -->
           <button class="vf-shut" id="vfShut" type="button" hidden aria-label="Photo of the list"><i aria-hidden="true"></i></button>
           <span class="vf-shutl" id="vfShutL" aria-hidden="true" hidden>Photo of the list</span>
+          <!-- v3.18 (user 10 Dec, market test; mockup line "1=A · button "Check the label" · dim 60%"): not found = first this card over
+               the dimmed camera; "Check the label" = the camera for a photo of the list (amber line, tall frame, shutter) -->
+          <div class="nfc" id="nfCard" role="dialog" aria-labelledby="nfcTitle" hidden>
+            <div class="nfc-turn" aria-hidden="true">
+              <span><svg viewBox="0 0 24 24"><path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg></span>
+              <i><svg viewBox="0 0 24 24"><path d="M5 9a7 7 0 0 1 12.5-3M19 15a7 7 0 0 1-12.5 3M17.5 3v3h-3M6.5 21v-3h3"/></svg></i>
+              <span class="to"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></svg></span>
+            </div>
+            <p class="nfc-t" id="nfcTitle" data-t="nfc.title">Not in the database</p>
+            <p class="nfc-code" id="nfcCode"></p>
+            <p class="nfc-l" data-t="nfc.line">Check the label instead: take a photo of the ingredient list.</p>
+            <button class="btn btn-primary nfc-go" id="nfcGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z"/></svg><span data-t="nfc.go">Check the label</span></button>
+            <div class="nfc-row"><button class="btn btn-ghost" id="nfcType" type="button" data-t="nf.typeList">Type the list</button><button class="btn btn-ghost" id="nfcPick" type="button" hidden></button></div>
+          </div>
           <div class="vf-idle" id="vfIdle">
             <p class="vf-hint" data-t="cam.hint">Point it at the barcode. The scan starts by itself.</p>
           </div>

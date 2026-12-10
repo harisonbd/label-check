@@ -1276,6 +1276,8 @@
     cam: 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z',
     info: 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM12 11v6M12 7.5h.01',
     again: 'M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7',
+    bar: 'M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12',                    // v3.18: Scan another
+    home: 'M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M10 19v-5h4v5',                  // v3.18: Home
     heart: 'M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z',
     share: 'M12 15V4M8 8l4-4 4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13',
     close: 'M6 6l12 12M18 6L6 18',
@@ -1445,9 +1447,13 @@
     const photo = !!(p.read && p.read.photo), typedP = !!(p.read && p.read.typed);
     // v2.34 (new look, result B): answer, what the app read, "Show all N ingredients", tip (grey), use question, details, and the two buttons at the bottom.
     // Heart, share, 2nd photo, type, "Send to Claude" and "Look up online" are in the ⋯ menu (moreMenu).
-    const again = el('button', { class: 'btn ' + (grey ? 'btn-primary' : 'btn-ghost'), id: 'againBtn', type: 'button', onclick: () => (typedP ? openType(p) : openLabel(p)) },
-      el('span', { text: t(typedP ? 'type.edit' : p.source === 'label' ? 'btn.again' : 'btn.photoLabel') }));
-    const next = el('button', { class: 'btn ' + (grey ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', text: t('btn.nextProduct'), onclick: scanNext });
+    // v3.18 (user 10 Dec, market test: "an easier way back to the main menu, or to scan another product"; mockup line "5=A · Scan tab=Home on"):
+    // every result ends with "Scan another" (the barcode camera) and "Home" (the start screen). "Photo again" / "Photo the label" /
+    // "Change the list" is a link above them on an incomplete result, and always in the ⋯ menu.
+    const again = el('button', { class: 'linkbtn qagainbtn', id: 'againBtn', type: 'button', onclick: () => (typedP ? openType(p) : openLabel(p)) },
+      icon(typedP ? ICON.pen : ICON.cam), el('span', { text: t(againKey(p)) }));
+    const next = el('button', { class: 'btn btn-primary', id: 'nextBtn', type: 'button', onclick: scanNext }, icon(ICON.bar), el('span', { text: t('btn.nextProduct') }));
+    const home = el('button', { class: 'btn btn-ghost', id: 'homeBtn', type: 'button', onclick: goHome }, icon(ICON.home), el('span', { text: t('btn.home') }));
     const rc = known && !typedP ? readCard(p, a) : null;
     // v3.04 (user 7 Dec "yes go"; multi-photo study): a list read from ONE photo with orange names, or cut off, asks for a 2nd photo of
     // the same list; the two lists are then lined up and the check card asks only about the names they do not agree on
@@ -1455,7 +1461,6 @@
     const ask2 = photo && p.source === 'label' && known && !marksOn(p) && !((p.read && p.read.photos) >= 2) && (orangeN > 0 || a.weak === 'Cut');
     // v2.70 (user 30 Nov: "If it's all clear and checked why do we need the photo the label option?"; chose "Hide on Clear"):
     // a Clear result from a database or our list shows only "Next product"; "Photo the label" is in the ⋯ menu.
-    const lone = labelInMenu(p, a);
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
       // v3.07 (G2): the top bar has the product (thumb, name, brand · kind) and the ⋯ menu; under it the ring, the word and the tiles.
@@ -1478,7 +1483,8 @@
           : null,
         dbWarn()
       ].filter(Boolean)),
-      el('div', { class: 'qbar' + (grey ? ' grey' : '') + (lone ? ' one' : ''), id: 'qBar' }, ...(grey ? [again, next] : lone ? [next] : [next, again]))
+      grey ? el('p', { class: 'qagain', id: 'qAgain' }, again) : null,
+      el('div', { class: 'qbar qhome' + (grey ? ' grey' : ''), id: 'qBar' }, next, home)
     ].filter(Boolean));
     renderGroups();
     r.hidden = false;
@@ -1497,6 +1503,7 @@
     return !!nw.length && !iw.some(w => nw.some(n => n.includes(w.slice(0, 5)) || w.includes(n.slice(0, 5))));
   }
   const labelInMenu = (p, a) => a.verdict === 'ok' && !(p.read && (p.read.photo || p.read.typed)) && p.source !== 'label' && !shortDbList(p, a);
+  const againKey = p => (p.read && p.read.typed ? 'type.edit' : p.source === 'label' ? 'btn.again' : 'btn.photoLabel');   // v3.18
   function toggleDetails(open, scroll) {
     state.detailsOpen = open === undefined ? !state.detailsOpen : !!open;
     const d = $('details'), b = $('detBtn');
@@ -2125,7 +2132,7 @@
         // "Add 2nd photo" is after "Photo again" (#addSecondRow).
         item('favBtn', ICON.heart, t(isFav ? 'btn.unfav' : 'btn.fav'), () => toggleFav(p), { 'aria-pressed': String(isFav), class: 'mitem' + (isFav ? ' on' : '') }),
         item('mShare', ICON.share, t('btn.share'), shareResult),
-        state.current && state.current.p === p && labelInMenu(p, state.current.a) ? item('mLabel', ICON.scan, t('btn.photoLabel'), () => openLabel(p)) : null,
+        state.current && state.current.p === p ? item('mLabel', p.read && p.read.typed ? ICON.pen : ICON.scan, t(againKey(p)), () => (p.read && p.read.typed ? openType(p) : openLabel(p))) : null,   // v3.18: every result
         frontOf(p.code) ? item('mFrontRm', ICON.close, t('front.remove'), () => removeFront(p)) : null,
         label && isBarcode(p.code) ? item('mOnline', ICON.globe, t('btn.lookupOnline'), () => lookup(p.code, true)) : null,
         p.ingredientsText ? el('div', { class: 'mkind', role: 'group', 'aria-label': t('label.kind') },
@@ -4079,11 +4086,47 @@
     }
     // 4. the app's guesses (look-alike letters), 5. the best typing suggestion
     (it.guesses || []).forEach(g => add({ label: fxLabel(it, g), sub: t('rq.known'), to: fxLabel(it, g), run: () => fxSave(p, it, { to: g }) }, g));
+    // 5. v3.18: close names (two names glued, a known name inside, look-alike letters, names that start the same)
     try {
-      const sg = LCDB.suggestNames(tidy, r.kind === 'food' ? 'food' : r.kind, 1, LANG)[0];
-      if (sg && sg.name) typed(sg.name, sg.name, t('fxs.subClose'));
+      for (const c of nearNames(tidy, r.kind)) {
+        if (c.split) { const [a, b] = c.split.map(x => fxCaps(cap(x))); add({ label: t('rd.split', { a: a + ' · ' + b }), sub: t('fxs.subSplit', { n: 2 }), to: a + ' · ' + b, run: () => fxSave(p, it, { to: a + ', ' + b, typed: true }) }, a + ',' + b); }
+        else typed(fxCaps(cap(c.name)), fxCaps(cap(c.name)), t(c.sub));
+      }
     } catch (e) { /* no suggestion */ }
     return out;
+  }
+  // v3.18 (user 10 Dec, market test: "no choices show, only edit the name … similar names show and I pick 1 of 2-3"; mockup line
+  // "4=close names (3, why on)"). Before, only names that START with the whole read text were looked for, so "3.5 % sour cherries
+  // freeze-dried" found nothing. Now, best first: two names glued ("cane sugo cocoa butter" -> Cane sugar · Cocoa butter), a known
+  // name inside the read, longest first ("sour cherries", then "cherries"), look-alike letters on 2 words, names that start the same.
+  // A leading "3.5 %" is left out; a lone class word ("extract", "powder") is not offered. The fix screen shows the first 3.
+  const CLOSE_SKIP = /^(?:extract|extrakt|extrait|estratto|екстракт|powder|pulver|poudre|прах|flakes|flocken|люспи|oil|öl|масло|flour|mehl|брашно)$/iu;
+  function nearNames(s, kind) {
+    const k = kind === 'food' ? 'food' : kind;
+    const read = String(s || '').replace(/^[\d.,\s%*]+(?=\p{L})/u, '').replace(/[\s.,;:*]+$/, '').trim();
+    const w = read.split(/\s+/).filter(Boolean), out = [], seen = new Set([fwN(read)]);
+    if (!w.length) return out;
+    const add = (o, key) => { const kk = String(key).split(',').map(fwN).join('|'); if (!kk || seen.has(kk)) return; seen.add(kk); out.push(o); };
+    const known = x => x.replace(/[^\p{L}]/gu, '').length >= 4 && !CLOSE_SKIP.test(x) && fxKnown(x);
+    const look = x => { if (x.replace(/[^\p{L}]/gu, '').length < 4) return null;
+      try { const g = k === 'food' ? LCDB.closestFood(x, 1) : LCDB.guessCosmetic(x, 1); return g && g[0] && fwN(g[0]) !== fwN(x) ? String(g[0]) : null; } catch (e) { return null; } };
+    for (let i = 2; i <= w.length - 2; i++) {                            // 1. two names glued, one read wrong
+      const a = w.slice(0, i).join(' '), b = w.slice(i).join(' '), ka = known(a), kb = known(b);
+      if (ka && kb) continue;                                             // two known names: smartFixes offers that split
+      const ra = ka ? a : look(a), rb = kb ? b : look(b);
+      if (ra && rb) { add({ split: [ra, rb] }, ra + ',' + rb); break; }
+    }
+    let part = 0;                                                         // 2. a known name inside the read, longest first
+    for (let n = w.length - 1; n >= 1; n--) for (let i = 0; i + n <= w.length; i++) {
+      const x = w.slice(i, i + n).join(' ');
+      if (known(x)) { const before = out.length; add({ name: x, sub: part ? 'fxs.subPart2' : 'fxs.subPart' }, x); if (out.length > before) part++; }
+    }
+    for (let i = 0; i + 2 <= w.length; i++) { const g = look(w.slice(i, i + 2).join(' ')); if (g) add({ name: g, sub: 'fxs.subLook' }, g); }   // 3.
+    for (const [q, last] of [[read], [w.slice(0, 2).join(' ')], [w[0], 1]]) {   // 4. names that start the same (the 1st word alone: only when nothing else,
+      if (q.replace(/[^\p{L}]/gu, '').length < (last ? 4 : 3) || (last && (out.length || w.length > 2))) continue;   //    for a short read, not a sentence)
+      try { (LCDB.suggestNames(q, k, 3, LANG) || []).forEach(x => { if (x && x.name && !CLOSE_SKIP.test(x.name)) add({ name: x.name, sub: 'fxs.subStart' }, x.name); }); } catch (e) { /* none */ }
+    }
+    return out.slice(0, 3);
   }
   // the spot of the name on the photo: 84 px, the whole name (all its lines) in an orange frame; a tap shows the whole photo
   const fxPc = v => (Math.round(v * 10000) / 100) + '%';
@@ -5108,7 +5151,7 @@
     // v2.79 (user 3 Dec): in the Android app the read goes on when you leave (app 1.0.8): say so while it reads
     // v2.85: you can also go back in the app (the read goes on): the line shows everywhere
     const hint = $('bgHint');
-    if (hint) { hint.hidden = !text; hint.textContent = hint.hidden ? '' : t('bg.hint2'); }
+    if (hint) { hint.hidden = !text; hint.textContent = hint.hidden ? '' : t(autoRead === 'auto' ? 'ocr.autoHint' : 'bg.hint2'); }
     if (text && (ocrBusy || partsBusy)) showReadProgress();
   }
 
@@ -5808,6 +5851,18 @@
       return sg && sg.d <= 2 ? sg.inci : null;
     } catch (e) { return null; }
   };
+  // v3.18 (user 10 Dec, market test: "the app starts reading it while I am correcting the borders … Either show it is AUTO and don't
+  // let me correct it, OR let me correct it first and then press Check"; mockup line "2=A"): while the photos are read, the box the
+  // app found is a fixed green "AUTO" frame (no corners, no drag) with "AUTO: the app finds the list and reads it." A weak read
+  // still offers "Set the edges and read again" on the result. Edges you set there: "Reading the list with your edges…".
+  let autoRead = '';
+  function autoMarks(on, mine) {
+    autoRead = on ? (mine ? 'mine' : 'auto') : '';
+    const box = $('cropBox'), m = $('ocrMark'), h = $('bgHint');
+    box.classList.toggle('auto', !!on); box.dataset.l = t('ocr.autoTag');
+    m.dataset.t = on ? (mine ? 'ocr.mine' : 'ocr.autoMark') : 'ocr.mark'; m.textContent = t(m.dataset.t);
+    if (h && !h.hidden) h.textContent = t(autoRead === 'auto' ? 'ocr.autoHint' : 'bg.hint2');
+  }
   const nameKnown = n => { try { const r = LCDB.checkCosmetic(n, LANG); if (r.length === 1 && r[0].found) return true; return LCDB.checkFood(n, LANG).additives.length > 0 || LCDB.knownFood(n); } catch (e) { return false; } };
   async function readParts() {
     if (!partsList.length || ocrBusy) return;
@@ -5817,6 +5872,7 @@
     setCamUi(false, true);
     $('photoStart').hidden = true;
     collect = []; partsBusy = true; bgStart();
+    autoMarks(true, partsList.every(x => x.mine));                       // v3.18
     readPct = 0; readPart = { base: 0, span: 1 }; readDone = null; setReadPct(0.01);   // v2.85
     const pc = $('photoCam'), lp = $('labelPanel');
     if (files.length > 1) {                                       // v2.18.3: stay on one screen: the small pictures show which one is read now
@@ -5836,7 +5892,7 @@
         await onOcrRead();
         if (files.length > 1) setProg((i + 1) / files.length);
       }
-    } finally { partsBusy = false; bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
+    } finally { partsBusy = false; autoMarks(false); bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(wholes),
@@ -7985,8 +8041,8 @@
     $('scanner').hidden = false; $('rsScrim').hidden = false;
     r.prepend(el('div', { class: 'rsgrab', 'aria-hidden': 'true' }));
     r.append(el('div', { class: 'rsbar', id: 'rsBar' },
-      el('button', { class: 'btn btn-primary', id: 'rsNext', type: 'button', text: t('btn.nextProduct'), onclick: sheetNext }),
-      el('button', { class: 'btn btn-ghost', id: 'rsDet', type: 'button', text: t('sheet.det'), onclick: sheetDetails })),
+      el('button', { class: 'btn btn-primary', id: 'rsNext', type: 'button', onclick: sheetNext }, icon(ICON.bar), el('span', { text: t('btn.nextProduct') })),
+      el('button', { class: 'btn btn-ghost', id: 'rsHome', type: 'button', onclick: goHome }, icon(ICON.home), el('span', { text: t('btn.home') }))),   // v3.18: Details = a tap on the card
       el('p', { class: 'rshint', id: 'rsHint', text: t('sheet.hint') }));
     r.scrollTop = 0;
   }
@@ -8016,7 +8072,7 @@
   }
   // Not found: the same camera, now for a photo of the list (high resolution, focus, 2x as the label camera)
   function camNotFound(code) {
-    camNf = { code: String(code) };
+    camNf = { code: String(code), card: true };                          // v3.18: first the card "Not in the database"
     camHold = true;
     try { history.replaceState({ tab: 'scan', view: 'scan', nf: camNf.code }, ''); } catch (e) { /* ignore */ }
     const vf = $('viewfinder');
@@ -8026,6 +8082,7 @@
     $('vfCode').hidden = false; $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
     $('vfShut').hidden = false; $('vfShutL').hidden = false;
     $('scanner').classList.add('camnf');
+    nfCardOn(true);
     renderCamNf();
     try { $('video').play(); } catch (e) { /* ignore */ }
     camHiRes();
@@ -8036,13 +8093,35 @@
     $('camPick').hidden = !n; $('camPick').textContent = t('cam.pick', { n });
     $('camType').textContent = t('nf.typeList');
     $('vfShut').setAttribute('aria-label', t('cam.shut')); $('vfShutL').textContent = t('cam.shut');
-    $('vfPillT').textContent = t('cam.nf'); $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
+    $('vfPillT').textContent = t(camNf.card ? 'cam.nf' : 'cam.nfList'); $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
+    $('nfcCode').textContent = camNf.code;                               // v3.18: the card
+    $('nfcPick').hidden = !n; $('nfcPick').textContent = t('cam.pick', { n });
     const vf = $('viewfinder'), box = vf.querySelector('.vf-box');
+    if (box) box.dataset.l = t('cam.listBox');
     if (box && box.offsetParent) vf.style.setProperty('--nfcode', Math.round(box.getBoundingClientRect().bottom - vf.getBoundingClientRect().top - 18) + 'px');
+  }
+  // v3.18 (user 10 Dec, market test: "I want to get prompted with an easier to use and visual UI to go from that menu to the label
+  // checker"; mockup line "1=A · button "Check the label" · dim 60%"): a not-found code first shows a card over the dimmed camera
+  // (the camera runs on behind it): "Not in the database", the code, one big "Check the label", then "Type the list" and
+  // "Checked it before? (N)". "Check the label" = the same camera for a photo of the list: an amber line on top, a tall frame
+  // "Ingredient list" and the shutter.
+  function nfCardOn(on) {
+    const vf = $('viewfinder'), sc = $('scanner');
+    vf.classList.toggle('nfcard', on); sc.classList.toggle('nfcard', on);
+    vf.classList.toggle('nflist', !on && !!camNf); sc.classList.toggle('nflist', !on && !!camNf);
+    $('nfCard').hidden = !on;
+  }
+  function camNfList() {
+    if (!camNf) return;
+    camNf.card = false;
+    nfCardOn(false);
+    renderCamNf();
   }
   function camNfOff() {
     if (!camNf) return;
     camNf = null;
+    ['nfcard', 'nflist'].forEach(c => { $('viewfinder').classList.remove(c); $('scanner').classList.remove(c); });
+    $('nfCard').hidden = true;
     $('scanner').classList.remove('camnf');
     $('vfShut').hidden = true; $('vfShutL').hidden = true; $('camPick').hidden = true;
     const vf = $('viewfinder'); if (vf.dataset.st === 'nf') { vf.dataset.st = ''; $('vfPill').hidden = true; $('vfCode').hidden = true; }
@@ -8872,14 +8951,36 @@
     window.scrollTo({ top: 0 });
   }
 
+  // v3.18 (user 10 Dec, "Scan tab=Home on"): "Home" on a result and the Scan tab on any scan screen = the start screen (the tiles).
+  // The steps on the way (camera, Read a label, result, Fix names) are taken back one by one, as the phone's Back would, so Back
+  // from the start screen does not open them again. No step to take back (or Back does nothing within 400 ms): the start screen at once.
+  let homeBack = false, homeT = 0;
+  const homeStep = s => !!s && (s.tab || 'scan') === 'scan' && !!(s.view || s.fix || s.sheet || s.detail || s.photo || s.menu);
+  const atHome = () => currentTab === 'scan' && !homeStep(history.state) && !$('scanner').hidden && !$('scanner').classList.contains('scanning')
+    && !$('scanner').classList.contains('typing') && $('result').hidden;
+  function goHome() {
+    if (homeBack) return;                                                 // a 2nd tap while the steps go back
+    clearTimeout(homeT);
+    if (homeStep(history.state)) {
+      homeBack = true; homeT = setTimeout(homeDone, 400);
+      try { history.back(); return; } catch (e) { /* the start screen at once */ }
+    }
+    homeDone();
+  }
+  function homeDone() {
+    clearTimeout(homeT); homeBack = false;
+    closeMore(true); closePhotoView(true); hideDetail();
+    fixOn = null; skipRead = null;
+    stopCamera(); sheetOff();
+    if (!$('manualForm').hidden) hideCodeForm();
+    try { history.replaceState({ tab: 'scan' }, ''); } catch (e) { /* ignore */ }
+    if (currentTab !== 'scan') setTab('scan');
+    showScanner();
+  }
   function go(tab) {
     hideDetail();
     if (tab === currentTab) {
-      // Tapping "Scan" on a result goes back to the scanner.
-      if (tab === 'scan' && $('scanner').hidden) {
-        try { history.replaceState({ tab: 'scan' }, ''); } catch (e) { /* ignore */ }
-        showScanner();
-      }
+      if (tab === 'scan' && !atHome()) goHome();                         // v3.18: Scan = the start screen
       return;
     }
     pushState({ tab }, '#' + tab);
@@ -8921,6 +9022,11 @@
     return false;
   }
   function onPop(e) {
+    if (homeBack) {                                                       // v3.18: "Home" takes back the steps of the scan
+      clearTimeout(homeT);
+      if (homeStep(e.state)) { homeT = setTimeout(homeDone, 400); try { history.back(); return; } catch (err) { /* stop here */ } }
+      homeDone(); return;
+    }
     if (moreBack) { const done = moreBack; moreBack = null; done(); return; }   // v2.34: the ⋯ menu took its step back
     if (photoBack) { photoBack = false; return; }                         // v3.09: "Close" on the whole photo took its step back
     if (readSkip(e.state || { tab: 'scan' })) return;
@@ -9019,6 +9125,9 @@
     $('vfShut').addEventListener('click', camNfShoot);
     $('camPick').addEventListener('click', () => camNfTo(nfOpenPick));
     $('camType').addEventListener('click', () => camNfTo(() => { nfToLabel(); openType(labelFor); }));
+    $('nfcGo').addEventListener('click', camNfList);                     // v3.18: the not-found card
+    $('nfcPick').addEventListener('click', () => camNfTo(nfOpenPick));
+    $('nfcType').addEventListener('click', () => camNfTo(() => { nfToLabel(); openType(labelFor); }));
     $('result').addEventListener('click', e => {                         // a tap on the card in a sheet = the whole result
       if (!$('result').classList.contains('rsheet') || e.target.closest('#rsBar')) return;
       e.preventDefault(); e.stopPropagation(); sheetDetails();
@@ -9958,7 +10067,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
