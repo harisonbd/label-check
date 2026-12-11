@@ -1,11 +1,12 @@
-// Label Check v3.05: tests for the word beam search in ocr-paddle/paddle-worker-11.js (reader plan step 4), without the models.
+// Label Check v3.05: tests for the word beam search in ocr-paddle/paddle-worker-12.js (reader plan step 4), without the models.
+// v3.24: + the block rule of reader 12 (columns and sections kept apart), compared with reader 11.
 // Run from the repo root: node tools/test_wbs.js
 // The worker's word code (known words, look-alike letters, known-word step, word beam search) runs here on made-up letter
 // chances: one frame per letter, a blank frame after it.
 'use strict';
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(ROOT, 'ocr-paddle', 'paddle-worker-11.js'), 'utf8');
+const src = fs.readFileSync(path.join(ROOT, 'ocr-paddle', 'paddle-worker-12.js'), 'utf8');
 const part = src.slice(src.indexOf('// ---- v2.95: known words'), src.indexOf('async function runRec('));
 const lexTxt = fs.readFileSync(path.join(ROOT, 'data', 'lexicon.txt'), 'utf8');
 global.fetch = async () => ({ ok: true, text: async () => lexTxt });
@@ -68,6 +69,25 @@ function read(txt) {   // as runRec: plain reading, alphabet fold, known-word st
   ok(lay.colEdges(para).length === 0 && lay.toResult(lay.layout(para)).text.split('\n\n').length === 1, 'v3.21: a normal list (one column) has no column edge and stays 1 piece');
   const two = [B('Zucker,', 10, 0, 60), B('Salz', 110, 0, 40), B('Wasser,', 10, 28, 60), B('Mehl', 110, 28, 40)];
   ok(lay.colEdges(two).length === 0, 'v3.21: a gap in only 2 rows is no column edge');
+  // v3.24 (paddle-worker-12.js): a block does not take a line from another column or section
+  const src11 = fs.readFileSync(path.join(ROOT, 'ocr-paddle', 'paddle-worker-11.js'), 'utf8');
+  const lay11 = new Function(src11.slice(src11.indexOf('// ---- layout:'), src11.indexOf('let queue = Promise.resolve();')) + '\nreturn { layout, toResult, colEdges };')();
+  const both = mk => [lay11, lay].map(L => L.toResult(L.layout(mk())).text);
+  const L22 = (rows, x0, y0, step, w) => rows.map((t, i) => B(t, x0, y0 + i * step, w));
+  const [l11, l12] = both(() => L22(['Ingredients: oat flakes, sugar,', 'sunflower oil, honey, salt,', 'barley malt extract, natural', 'flavouring. May contain nuts.'], 10, 0, 22, 260)
+    .concat(L22(['Zutaten: Haferflocken, Zucker,', 'Sonnenblumenöl, Honig, Salz,', 'Gerstenmalzextrakt, Aroma.'], 10, 102, 22, 260)));
+  ok(l11.split('\n\n').length === 1 && l12.split('\n\n').length === 2 && /^Ingredients: [^]*nuts\.\n\nZutaten: [^]*Aroma\.$/.test(l12),
+    'v3.24: the next language after a bigger step is its own piece (reader 11: one piece): ' + JSON.stringify(l12));
+  const [t11, t12] = both(() => [B('Ingredients: wholegrain oat flakes 60%, sugar, honey 5%,', 10, 0, 380)]
+    .concat(L22(['sunflower oil,', 'rice flour,', 'salt, natural', 'flavouring.', 'May contain nuts.'], 10, 24, 24, 140), [B('Store in a dry place.', 250, 136, 140)]));
+  ok(/nuts\.\nStore/.test(t11) && /nuts\.\n\nStore in a dry place\.$/.test(t12),
+    'v3.24: a line far down on the right does not join a list under a wide first line (reader 11 joined it): ' + JSON.stringify(t12));
+  let y = 0; const uneven = ['Zutaten: Zucker, Weizenmehl,', 'Palmfett, Haselnüsse 13%,', 'Magermilchpulver, Kakao,', 'Emulgator Lecithine (Soja),', 'Vanillin. Kann Spuren von', 'Erdnüssen enthalten.']
+    .map((t, i) => { const b = B(t, 10, y, 250); y += [22, 25, 23, 27, 24][i] || 0; return b; });
+  const [u11, u12] = both(() => uneven.map(b => Object.assign({}, b)));
+  ok(u12 === u11 && u12.split('\n\n').length === 1, 'v3.24: a normal list with uneven line steps stays 1 piece, as in reader 11');
+  ok(both(() => table.map(b => Object.assign({}, b)))[1] === t1 && both(() => para.map(b => Object.assign({}, b))).every(t => t.split('\n\n').length === 1),
+    'v3.24: the v3.21 table and the one-column list read the same in reader 11 and 12');
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
