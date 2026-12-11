@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.22' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.23' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v140')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v141')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1848,16 +1848,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v140'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v141'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v140' not in keys: break
+        if 'label-check-v141' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v140' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v141' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4867,11 +4867,13 @@ with sync_playwright() as p:
     # v3.15 (changed on purpose, scan flow "edges if weak"): "Check" reads at once; a weak read offers the edges after the read (the same photos)
     pg.click('#ocrRead'); pg.wait_for_timeout(300)
     ok(pg.is_hidden('#edgeTop'), 'v2.93/v3.15: "Check" reads the 2 photos at once (no edges screen first)')
+    g = pg.evaluate("({ c: document.getElementById('cropBox').className, h: document.getElementById('bgHint').hidden ? '' : document.getElementById('bgHint').textContent })")
+    ok('drag' not in g['c'] and g['h'] in ('', 'Box wrong? After the answer: ⋯ → “Set the edges and read again”.'), 'v3.23: 2 photos: the AUTO frame stays fixed (v3.18); the hint names the ⋯ menu (%s)' % g)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(500)
     code93 = pg.evaluate("LC.state.current.p.code")
     pg.evaluate("c => { const p = LC.productBy(c); p.read.conf = 10; LC.saveProduct(p); LC.openSaved(c); }", code93)   # a weak read (low reader confidence)
     pg.wait_for_selector('#edgeAgainRow:not([hidden])', timeout=8000); pg.click('#edgeAgain'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=8000); pg.wait_for_timeout(1200)
-    ok(pg.is_visible('#edgeTop') and pg.inner_text('#edgeTitle') == 'Photo 1 of 2: the ingredient list' and pg.is_visible('#edgeAuto') and pg.inner_text('#edgeNext') == 'Next ›' and pg.is_hidden('#checkBar') and pg.is_visible('#cropBox'),
+    ok(pg.is_visible('#edgeTop') and pg.inner_text('#edgeTitle') == 'Photo 1 of 2: your edges' and pg.is_visible('#edgeAuto') and pg.inner_text('#edgeNext') == 'Next photo ›' and pg.is_hidden('#checkBar') and pg.is_visible('#cropBox'),   # v3.23 words
        'v2.93/v3.15 (user: "give the user time … to adjust the edges … or an option AUTO"): "Set the edges and read again" shows photo 1 with the box marked "Auto"')
     bb = pg.locator('#cropBox i[data-h="se"]').bounding_box()
     pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 4, bb['y'] - 4, steps=4); pg.mouse.up()
@@ -4880,7 +4882,7 @@ with sync_playwright() as p:
     ok(pg.is_visible('#edgeAuto'), 'v2.93: "Auto" puts the app box back')
     pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down(); pg.mouse.move(bb['x'] + 4, bb['y'] - 4, steps=4); pg.mouse.up()
     pg.click('#edgeNext'); pg.wait_for_timeout(1500)
-    ok(pg.inner_text('#edgeTitle') == 'Photo 2 of 2: the ingredient list' and pg.inner_text('#edgeNext') == 'Check 2 photos', 'v2.93: "Next ›" goes to photo 2; the last button says "Check 2 photos"')
+    ok(pg.inner_text('#edgeTitle') == 'Photo 2 of 2: your edges' and pg.inner_text('#edgeNext') == 'Read 2 photos' and pg.inner_text('#edgeAll') == 'AUTO for all · read now', 'v2.93 (v3.23 words): "Next photo ›" goes to photo 2; the last button says "Read 2 photos"')
     # v3.05: the box state each time a photo is put on screen for its read (photo 1 = your edges, photo 2 = Auto)
     pg.evaluate("() => { window.__boxLog = []; new MutationObserver(() => __boxLog.push(document.getElementById('cropBox').hidden)).observe(document.getElementById('cropImg'), { attributes: true, attributeFilter: ['src'] }); }")
     pg.click('#edgeNext'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
@@ -4894,9 +4896,10 @@ with sync_playwright() as p:
     code93 = pg.evaluate("LC.state.current.p.code")
     pg.evaluate("c => { const p = LC.productBy(c); p.read.conf = 10; LC.saveProduct(p); LC.openSaved(c); }", code93)
     pg.wait_for_selector('#edgeAgainRow:not([hidden])', timeout=8000); pg.click('#edgeAgain'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=8000); pg.wait_for_timeout(800)
-    ok(pg.inner_text('#edgeTitle') == 'The ingredient list' and pg.inner_text('#edgeNext') == 'Check 1 photo', 'v2.93: one photo: "The ingredient list" / "Check 1 photo"')
+    ok(pg.inner_text('#edgeTitle') == 'Your edges: the ingredient list' and pg.inner_text('#edgeNext') == 'Read this box' and pg.inner_text('#edgeAll') == 'Cancel · read with AUTO',
+       'v2.93 (v3.23 words): one photo: "Your edges: the ingredient list" / "Read this box" / "Cancel · read with AUTO"')
     pg.click('#edgeAll'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000)
-    ok(pg.is_hidden('#edgeTop'), 'v2.93: "Auto for all · read now" reads at once')
+    ok(pg.is_hidden('#edgeTop'), 'v2.93: "Cancel · read with AUTO" reads at once with the app box')
     ctx.close(); bc93.close()
 
     # ---- v2.94 (user 5 Dec: "languages check each other"; picked "ok go" after the before/after on 15 real photos) ----
@@ -6171,13 +6174,13 @@ with sync_playwright() as p:
     print('v3.18: not-found card, AUTO frame while reading, close names to pick, "Scan another" + "Home", Scan tab = Home')
     b318 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
     T318 = {'en-GB': ('Not in the database', 'Check the label instead: take a photo of the ingredient list.', 'Check the label', 'Type the list', 'Checked it before? (2)', 'Photo of the ingredient list',
-                      'Ingredient list', 'AUTO: the app finds the list and reads it.', 'Box wrong? A weak result offers “Set the edges and read again”.', 'AUTO', 'Scan another', 'Home',
+                      'Ingredient list', 'AUTO: the app finds the list and reads it.', 'Box wrong? Drag the corners.', 'AUTO', 'Scan another', 'Home',
                       'the known name inside the read', 'a shorter known name inside', 'starts the same', 'Photo the label'),
             'de-AT': ('Nicht in der Datenbank', 'Prüf stattdessen das Etikett: fotografiere die Zutatenliste.', 'Etikett prüfen', 'Liste eintippen', 'Schon geprüft? (2)', 'Foto der Zutatenliste',
-                      'Zutatenliste', 'AUTO: Die App findet die Liste und liest sie.', 'Rahmen falsch? Bei einem schwachen Ergebnis kommt „Ränder setzen und neu lesen“.', 'AUTO', 'Weiter scannen', 'Start',
+                      'Zutatenliste', 'AUTO: Die App findet die Liste und liest sie.', 'Rahmen falsch? Zieh an den Ecken.', 'AUTO', 'Weiter scannen', 'Start',
                       'der bekannte Name im gelesenen Text', 'ein kürzerer bekannter Name darin', 'fängt gleich an', 'Etikett fotografieren'),
             'bg-BG': ('Няма го в базата данни', 'Провери етикета: снимай списъка със съставки.', 'Провери етикета', 'Въведи списъка', 'Проверен преди? (2)', 'Снимка на списъка със съставки',
-                      'Списък със съставки', 'АВТО: приложението намира списъка и го чете.', 'Грешна рамка? При слаб резултат ще видиш „Задай краищата и прочети отново“.', 'АВТО', 'Сканирай друг', 'Начало',
+                      'Списък със съставки', 'АВТО: приложението намира списъка и го чете.', 'Грешна рамка? Дръпни ъглите.', 'АВТО', 'Сканирай друг', 'Начало',
                       'познатото име в прочетения текст', 'по-кратко познато име в него', 'започва по същия начин', 'Снимай етикета')}
     def ctx318(loc, w, h, dark):
         ctx = b318.new_context(viewport={'width': w, 'height': h}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
@@ -6218,8 +6221,9 @@ with sync_playwright() as p:
         g = pg.evaluate("""() => { const b = document.getElementById('cropBox'), m = document.getElementById('ocrMark'), h = document.getElementById('bgHint');
             return { pe: getComputedStyle(b).pointerEvents, tag: getComputedStyle(b, '::before').content, corners: [...b.querySelectorAll('i')].filter(i => getComputedStyle(i).display !== 'none').length,
               mark: m.innerText, dt: m.dataset.t, hint: h.hidden ? '' : h.innerText, vis: !!b.offsetParent, st: history.state && history.state.view }; }""")
-        ok(g['vis'] and g['pe'] == 'none' and g['tag'] == '"%s"' % T[9] and g['corners'] == 0 and g['mark'] == T[7] and g['dt'] == 'ocr.autoMark' and g['hint'] in ('', T[8]) and g['st'] == 'label',
-           '%s: while it reads: a fixed "%s" frame (no corners, no drag), "%s" (%s)' % (tag, T[9], T[7], g))
+        # v3.23 (changed on purpose, user 11 Dec "drag while AUTO reads quietly"): one photo: the AUTO frame has its 4 corners and can be dragged
+        ok(g['vis'] and g['pe'] == 'auto' and g['tag'] == '"%s"' % T[9] and g['corners'] == 4 and g['mark'] == T[7] and g['dt'] == 'ocr.autoMark' and g['hint'] in ('', T[8]) and g['st'] == 'label',
+           '%s: while it reads: the "%s" frame (v3.23: 4 corners, you may drag it), "%s" (%s)' % (tag, T[9], T[7], g))
         if loc == 'en-GB': pg.wait_for_timeout(600); pg.screenshot(path=os.path.join(SHOTS, 'v318-auto.png'))
         pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(800)
         g = pg.evaluate("({ auto: document.getElementById('cropBox').classList.contains('auto'), dt: document.getElementById('ocrMark').dataset.t, btns: [document.getElementById('rsNext').innerText, document.getElementById('rsHome').innerText] })")
@@ -6468,6 +6472,105 @@ with sync_playwright() as p:
         ok(g == ['6/7', T[2]] and 'cane sugo cocoa butter' in r3 and any('ocoa butter' in x for x in o3), '%s: "(cocoa mass, cane sugo cocoa butter, …)": the misread is its own row, to fix, with the split to pick (%s %s %s)' % (tag, g, r3, o3))
         ctx.close()
     b321.close()
+
+    # ---- v3.23 (user 11 Dec: "I dont see the option to manually adjust the window"; "just remove the indication that it works while I adjust";
+    #      mockup "drag while AUTO reads quietly"; "make some view/icon showing you can drag"): one photo: drag the AUTO frame, "Read my box" ----
+    print('v3.23: one photo: the AUTO frame can be dragged (finger sign); your touch hides the reading signs; "Read my box"; ⋯ "Set the edges and read again"; clearer edges screen')
+    b323 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    b318 = b323   # ctx318 opens its pages in b318
+    T323 = {'en-GB': ('Box wrong? Drag the corners.', 'YOUR BOX', 'Your box: drag the corners around the list only.', 'Then tap “Read my box”.', 'Read my box', 'Reading your box…',
+                      'Set the edges and read again', 'Your edges: the ingredient list', 'AUTO box', '↺ AUTO box', 'Read this box', 'Cancel · read with AUTO'),
+            'de-AT': ('Rahmen falsch? Zieh an den Ecken.', 'DEIN RAHMEN', 'Dein Rahmen: zieh die Ecken nur um die Liste.', 'Dann tippe auf „Meinen Rahmen lesen“.', 'Meinen Rahmen lesen', 'Dein Rahmen wird gelesen…',
+                      'Ränder setzen und neu lesen', 'Deine Ränder: die Zutatenliste', 'AUTO-Rahmen', '↺ AUTO-Rahmen', 'Diesen Rahmen lesen', 'Abbrechen · mit AUTO lesen'),
+            'bg-BG': ('Грешна рамка? Дръпни ъглите.', 'ТВОЯТА РАМКА', 'Твоята рамка: дръпни ъглите само около списъка.', 'После докосни „Прочети моята рамка“.', 'Прочети моята рамка', 'Чете се твоята рамка…',
+                      'Задай краищата и прочети отново', 'Твоите краища: съставът', 'АВТО рамка', '↺ АВТО рамка', 'Прочети тази рамка', 'Отказ · чети с АВТО')}
+    ST323 = """() => { const b = document.getElementById('cropBox'), r = document.getElementById('ocrRead'), h = document.getElementById('bgHint');
+        return { drag: b.classList.contains('drag'), yours: b.classList.contains('yours'), tag: b.dataset.l, pe: getComputedStyle(b).pointerEvents,
+          corners: [...b.querySelectorAll('i')].filter(i => getComputedStyle(i).display !== 'none').length, hint: getComputedStyle(b.querySelector('.draghint')).display,
+          ring: document.getElementById('readRing').hidden, chip: document.getElementById('ocrChip').hidden, status: document.getElementById('ocrStatus').hidden, bar: document.getElementById('readBar').hidden,
+          btn: r.textContent, dis: r.disabled, busy: r.classList.contains('busy'), bg: h.hidden ? '' : h.textContent, mark: document.getElementById('ocrMark').textContent,
+          res: !document.getElementById('result').hidden, reading: LC.readBusy(), view: history.state && history.state.view }; }"""
+    def drag323(pg, sel='#cropBox i[data-h="se"]'):
+        bb = pg.locator(sel).bounding_box(); bx = pg.locator('#cropBox').bounding_box()
+        pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down()
+        pg.mouse.move(bb['x'] + bb['width'] / 2 - bx['width'] * 0.05, bb['y'] + bb['height'] / 2 - bx['height'] * 0.1, steps=5); pg.mouse.up(); pg.wait_for_timeout(300)
+    def idle323(pg, s=90):
+        for _ in range(s * 4):
+            if not pg.evaluate("LC.readBusy()"): return True
+            pg.wait_for_timeout(250)
+        return False
+    for loc in ('en-GB', 'de-AT', 'bg-BG'):
+        T = T323[loc]; tag = 'v3.23 ' + loc[:2]
+        ctx, pg = ctx318(loc, 390, 844, loc != 'de-AT')
+        code315(pg, '4000000323099', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300)
+        pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_OCR_DELAY = 2500")
+        pg.click('#vfShut'); pg.wait_for_selector('#cropBox.auto', timeout=8000)
+        for _ in range(160):                                # the finder puts the AUTO box on the list first (you may drag before, too)
+            if pg.evaluate("!!(LC.lastFind() && LC.lastFind().box)"): break
+            pg.wait_for_timeout(250)
+        pg.wait_for_timeout(300)
+        g = pg.evaluate(ST323)
+        ok(g['drag'] and g['pe'] == 'auto' and g['corners'] == 4 and g['hint'] == 'grid' and g['bg'] == T[0] and not g['yours'] and g['reading'] and not g['ring'],
+           '%s: one photo: the AUTO frame has 4 corners and a finger sign, "%s"; the reading signs show (%s)' % (tag, T[0], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v323-auto.png'))
+        drag323(pg)
+        g = pg.evaluate(ST323)
+        ok(g['yours'] and g['tag'] == T[1] and g['hint'] == 'none' and g['ring'] and g['chip'] and g['status'] and g['bar'] and g['btn'] == T[4] and not g['dis'] and not g['busy']
+           and g['bg'] == T[3] and g['mark'] == T[2] and g['reading'] and g['view'] == 'label',
+           '%s: your touch: "%s"; no ring, chip, status line, bar or %%; "%s"; AUTO goes on quietly (%s)' % (tag, T[1], T[4], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v323-yours.png'))
+        pg.evaluate("window.LC_OCR_DELAY = 0")
+        ok(idle323(pg), '%s: AUTO ends in the background' % tag)
+        pg.wait_for_timeout(500); g = pg.evaluate(ST323)
+        ok(not g['res'] and g['yours'] and g['btn'] == T[4] and g['ring'] and g['view'] == 'label', '%s: AUTO ended while you set your box: its answer is not shown, still "%s" (%s)' % (tag, T[4], g))
+        pg.evaluate("window.LC_OCR_DELAY = 1500"); pg.click('#ocrRead'); pg.wait_for_timeout(700)
+        g = pg.evaluate("({ mark: document.getElementById('ocrMark').textContent, mine: (LC.partsInfo ? null : null), auto: document.getElementById('cropBox').classList.contains('drag') })")
+        ok(g['mark'] == T[5] and not g['auto'], '%s: "%s": the app reads only your box (%s)' % (tag, T[5], g))
+        pg.evaluate("window.LC_OCR_DELAY = 0")
+        pg.wait_for_selector('#result:not([hidden])', timeout=120000); pg.wait_for_timeout(500)
+        code = pg.evaluate("LC.state.current.p.code"); txt = pg.evaluate("LC.state.current.p.ingredientsText || ''").lower()
+        n = pg.evaluate("c => LC.state.history.filter(h => h.code === c).length", code)
+        ok('haferflocken' in txt and n == 1, '%s: one answer, from your box (%s; History rows %s)' % (tag, txt[:70], n))
+        # the ⋯ menu of a photo result (not weak): "Set the edges and read again" -> the edges screen with the clearer words and the finger sign
+        pg.evaluate("c => LC.openSaved(c)", code); pg.wait_for_timeout(800)
+        pg.click('#moreBtn'); pg.wait_for_selector('#mEdges:not([hidden])', timeout=8000)
+        ok(pg.inner_text('#mEdges') == T[6] and pg.evaluate("c => !LC.analyze(LC.productBy(c)).weak", code), '%s: a result that is not weak: "%s" in the ⋯ menu' % (tag, T[6]))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v323-menu.png'))
+        pg.click('#mEdges'); pg.wait_for_selector('#edgeTop:not([hidden])', timeout=15000); pg.wait_for_timeout(800)
+        E = "({ t: document.getElementById('edgeTitle').innerText, tag: document.getElementById('edgeAuto').innerText, auto: document.getElementById('edgeAutoBtn').innerText, next: document.getElementById('edgeNext').innerText, all: document.getElementById('edgeAll').innerText, hint: getComputedStyle(document.querySelector('#cropBox .draghint')).display })"
+        g = pg.evaluate(E)
+        ok(g == {'t': T[7], 'tag': T[8], 'auto': T[9], 'next': T[10], 'all': T[11], 'hint': 'grid'}, '%s: the edges screen: "%s", "%s", "%s", "%s", "%s", finger sign (%s)' % (tag, T[7], T[8], T[9], T[10], T[11], g))
+        drag323(pg); g = pg.evaluate(E)
+        ok(g['hint'] == 'none' and pg.is_hidden('#edgeAuto'), '%s: you drag: the finger sign and "%s" go away (%s)' % (tag, T[8], g))
+        pg.click('#edgeAutoBtn'); pg.wait_for_timeout(200); g = pg.evaluate(E)
+        ok(g['hint'] == 'grid' and pg.is_visible('#edgeAuto'), '%s: "%s" puts the app box back, with the finger sign (%s)' % (tag, T[9], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v323-edges.png'))
+        pg.click('#edgeNext'); pg.wait_for_selector('#result:not([hidden])', timeout=120000); pg.wait_for_timeout(300)
+        ok(pg.evaluate("LC.state.current.p.code") == code, '%s: "%s" reads the same product again' % (tag, T[10]))
+        ctx.close()
+    # "Read my box" while AUTO still reads: AUTO stops, no failure line, one answer from your box
+    ctx, pg = ctx318('en-GB', 390, 844, True)
+    code315(pg, '4000000323098', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300)
+    pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_OCR_DELAY = 4000")
+    pg.click('#vfShut'); pg.wait_for_selector('#cropBox.auto', timeout=8000); pg.wait_for_timeout(300)
+    drag323(pg, '#cropBox i[data-h="nw"]')
+    pg.evaluate("window.__st = []; window.__ob = new MutationObserver(() => { const s = document.getElementById('ocrStatus'); if (!s.hidden) __st.push(s.textContent); }); __ob.observe(document.getElementById('ocrStatus'), { childList: true, characterData: true, subtree: true, attributes: true })")
+    pg.evaluate("window.LC_OCR_DELAY = 0"); pg.click('#ocrRead')
+    pg.wait_for_selector('#result:not([hidden])', timeout=120000); pg.wait_for_timeout(500)
+    code = pg.evaluate("LC.state.current.p.code")
+    fails323 = [x for x in pg.evaluate("window.__st") if x.startswith('Could not') or 'fail' in x.lower()]
+    ok(pg.evaluate("c => LC.state.history.filter(h => h.code === c).length", code) == 1 and not fails323 and 'haferflocken' in pg.evaluate("LC.state.current.p.ingredientsText || ''").lower(),
+       'v3.23: "Read my box" while AUTO reads: AUTO stops quietly (no failure line), one answer from your box (%s)' % pg.evaluate("window.__st"))
+    ctx.close()
+    # no touch: the AUTO answer as before
+    ctx, pg = ctx318('en-GB', 390, 844, True)
+    code315(pg, '4000000323097', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300)
+    pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900"); pg.click('#vfShut')
+    pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+    g = pg.evaluate("({ drag: document.getElementById('cropBox').className, hint: document.getElementById('bgHint').hidden })")
+    ok('drag' not in g['drag'] and 'yours' not in g['drag'], 'v3.23: no touch on the box: the AUTO answer as before; the frame marks are gone after the read (%s)' % g)
+    ctx.close()
+    b323.close()
 
 srv.shutdown()
 

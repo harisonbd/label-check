@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.22</span></h1>
+    <h1>Label Check <span class="ver">v3.23</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -188,17 +188,17 @@
         <div id="ocrArea" hidden>
           <p class="minor" id="ocrMark" data-t="ocr.mark">Move the box over the ingredient list.</p>
           <!-- v2.93 (user 5 Dec: "before you start working give the user time … to adjust the edges … or an option AUTO"; mockup "edges A") -->
-          <div class="edgetop" id="edgeTop" hidden><p><b id="edgeTitle"></b> <span class="autotag" id="edgeAuto" data-t="edge.auto">Auto</span></p><p class="minor" data-t="edge.hint">Drag the edges to the list only. Less text = fewer mistakes.</p></div>
+          <div class="edgetop" id="edgeTop" hidden><p><b id="edgeTitle"></b> <span class="autotag" id="edgeAuto" data-t="edge.auto">AUTO box</span></p><p class="minor" data-t="edge.hint">Drag the 4 corners so the box holds only the list. Less text = fewer mistakes.</p></div>
           <div class="cropwrap" id="cropWrap">
             <div class="cropinner" id="cropInner">
               <img id="cropImg" alt="">
-              <div class="cropbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+              <div class="cropbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="draghint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 12V5.2a1.6 1.6 0 0 1 3.2 0V11m0-1.6a1.6 1.6 0 0 1 3.2 0V12m0-1a1.6 1.6 0 0 1 3.2 0v4.2A6.8 6.8 0 0 1 11.8 22h-.7a6.4 6.4 0 0 1-5.3-2.8l-2.3-3.4a1.6 1.6 0 0 1 2.6-1.9L9 16.4"/></svg></span></div>
             </div>
             <p class="ocrchip" id="ocrChip" role="status" hidden></p>
             <!-- v2.85 (mockup "Reading a label" A): the real progress of the read -->
             <div class="rring" id="readRing" role="progressbar" aria-label="Reading the text" hidden><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="rr-bg" cx="56" cy="56" r="50"></circle><circle class="rr-fg" id="readRingFg" cx="56" cy="56" r="50"></circle></svg><b id="readRingPct">0 %</b></div>
           </div>
-          <div class="edgebtns" id="edgeBtns" hidden><div class="edgerow"><button class="btn btn-ghost" id="edgeAutoBtn" type="button" data-t="edge.auto">Auto</button><button class="btn btn-primary" id="edgeNext" type="button"></button></div><button class="linkbtn" id="edgeAll" type="button" data-t="edge.all">Auto for all · read now</button></div>
+          <div class="edgebtns" id="edgeBtns" hidden><div class="edgerow"><button class="btn btn-ghost" id="edgeAutoBtn" type="button" data-t="edge.autoBtn">↺ AUTO box</button><button class="btn btn-primary" id="edgeNext" type="button"></button></div><button class="linkbtn" id="edgeAll" type="button" data-t="edge.all">AUTO for all · read now</button></div>
           <p class="minor" id="oneNote" data-t="ocr.oneNote" hidden>Reads and checks in one step. The text is under "Fix the text" on the result.</p>
           <progress class="readbar" id="readBar" max="100" value="0" hidden></progress>
           <p class="ocrstatus" id="ocrStatus" aria-live="polite" hidden></p>

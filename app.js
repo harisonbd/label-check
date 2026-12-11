@@ -2134,6 +2134,12 @@
         item('favBtn', ICON.heart, t(isFav ? 'btn.unfav' : 'btn.fav'), () => toggleFav(p), { 'aria-pressed': String(isFav), class: 'mitem' + (isFav ? ' on' : '') }),
         item('mShare', ICON.share, t('btn.share'), shareResult),
         state.current && state.current.p === p ? item('mLabel', p.read && p.read.typed ? ICON.pen : ICON.scan, t(againKey(p)), () => (p.read && p.read.typed ? openType(p) : openLabel(p))) : null,   // v3.18: every result
+        // v3.23: "Set the edges and read again" on every result read from a photo (was: only on a weak one), while its photos are on the phone
+        state.current && state.current.p === p && label && p.read && p.read.photo && !p.read.typed ? (() => {
+          const x = item('mEdges', ICON.scan, t('edge.again'), () => edgeAgain(p)); x.hidden = true;
+          readPhotosOf(p).then(l => { if (l.length) x.hidden = false; });
+          return x;
+        })() : null,
         frontOf(p.code) ? item('mFrontRm', ICON.close, t('front.remove'), () => removeFront(p)) : null,
         label && isBarcode(p.code) ? item('mOnline', ICON.globe, t('btn.lookupOnline'), () => lookup(p.code, true)) : null,
         p.ingredientsText ? el('div', { class: 'mkind', role: 'group', 'aria-label': t('label.kind') },
@@ -4533,6 +4539,7 @@
     edgeStop();                                     // v2.93
     labelGen++;                                     // v2.76: a read still running from before is dropped
     againStop();                                    // v3.20
+    yours = null; $('cropBox').classList.remove('drag', 'yours');   // v3.23
     const keep = keepStatus && !$('status').hidden;
     showPanel('labelPanel');
     pickCode = null;
@@ -5051,7 +5058,7 @@
     showReadProgress();
   }
   function showReadProgress() {
-    const busy = ocrBusy || partsBusy, ring = $('readRing');
+    const busy = (ocrBusy || partsBusy) && !yours, ring = $('readRing');   // v3.23: no ring and no % while you set your box
     if (ring) {
       ring.hidden = !busy;
       if (busy) { $('readRingFg').style.strokeDashoffset = String(RING_C * (1 - readPct / 100)); $('readRingPct').textContent = readPct + ' %'; }
@@ -5139,10 +5146,12 @@
     b.left = crop.x * 100 + '%'; b.top = crop.y * 100 + '%';
     b.width = crop.w * 100 + '%'; b.height = crop.h * 100 + '%';
     if (edgeStep) $('edgeAuto').hidden = cropTouched;          // v2.93: "Auto" until you move the box
+    dragHint();
   }
   let partTag = '';     // v2.17: " · photo 2 of 3" while several photos are read
   function ocrStatus(text, cls) {
     const n = $('ocrStatus');
+    if (yours) { n.hidden = true; busyUi(''); return; }        // v3.23: no reading signs while you set your box
     if (text && cls === 'busy') text += partTag;
     n.hidden = !text; n.textContent = text || ''; n.className = 'ocrstatus' + (cls ? ' ' + cls : '');
     busyUi(cls === 'busy' ? text : '');
@@ -5152,6 +5161,12 @@
   // and a chip at the top of the photo says it too. The small status line under the photo then shows only results.
   function busyUi(text) {
     const b = $('ocrRead'), chip = $('ocrChip');
+    if (yours) {                                          // v3.23: "Read my box" instead of the reading signs
+      b.classList.remove('busy'); busyText = ''; b.textContent = t('ocr.readMine'); b.disabled = !!yours.going;
+      if (chip) chip.hidden = true;
+      const h = $('bgHint'); if (h) { h.hidden = false; h.textContent = t('ocr.yoursHint'); }
+      return;
+    }
     b.classList.toggle('busy', !!text);
     busyText = text || '';
     b.textContent = text || t('ocr.read');
@@ -5159,7 +5174,7 @@
     // v2.79 (user 3 Dec): in the Android app the read goes on when you leave (app 1.0.8): say so while it reads
     // v2.85: you can also go back in the app (the read goes on): the line shows everywhere
     const hint = $('bgHint');
-    if (hint) { hint.hidden = !text; hint.textContent = hint.hidden ? '' : t(autoRead === 'auto' ? 'ocr.autoHint' : 'bg.hint2'); }
+    if (hint) { hint.hidden = !text; hint.textContent = hint.hidden ? '' : t(autoHintKey()); }
     if (text && (ocrBusy || partsBusy)) showReadProgress();
   }
 
@@ -5189,7 +5204,7 @@
   let collect = null, partsList = [], camStream = null, camMode = 'photo', sweep = null, camOpen = false, camFromPhoto = false;
   const camUiOn = () => !$('photoCam').hidden;
   const MAX_PARTS = 8;
-  const setProg = f => { const b = $('readBar'); b.hidden = f == null; if (f != null) b.value = Math.round(Math.max(0, Math.min(1, f)) * 100); };
+  const setProg = f => { const b = $('readBar'); b.hidden = f == null || !!yours; if (f != null) b.value = Math.round(Math.max(0, Math.min(1, f)) * 100); };
   let readingIdx = -1;   // v2.18.3: while several photos are read: which one is being read now
 
   function setCamUi(on, keepBar) {
@@ -5863,13 +5878,57 @@
   // let me correct it, OR let me correct it first and then press Check"; mockup line "2=A"): while the photos are read, the box the
   // app found is a fixed green "AUTO" frame (no corners, no drag) with "AUTO: the app finds the list and reads it." A weak read
   // still offers "Set the edges and read again" on the result. Edges you set there: "Reading the list with your edges…".
-  let autoRead = '';
+  // v3.23 (user 11 Dec: "it automatically starts reading auto ... I dont see the option to manually adjust the window myself"; then "I like
+  // the auto function happening on the background while you adjust, just remove the indication that it works while I adjust"; mockup
+  // "drag while AUTO reads quietly", "yes rebuild ... make some view/icon showing you can drag"): one photo read with AUTO: the frame has
+  // corners and a finger sign, "Box wrong? Drag the corners." Your first touch makes it YOUR BOX: every reading sign goes away (ring, %,
+  // chip, bar, status line), AUTO goes on quietly, and "Read my box" reads your box (AUTO stops; its answer is never shown). No touch =
+  // the AUTO answer as before. Several photos: the frame stays fixed (v3.18).
+  let autoRead = '', yours = null, readBase = null;       // yours = { gen, base } after your first touch on the AUTO frame
+  const autoHintKey = () => (yours ? 'ocr.yoursHint' : autoRead === 'auto' ? ($('cropBox').classList.contains('drag') ? 'ocr.autoHint' : 'ocr.autoHint2') : 'bg.hint2');
   function autoMarks(on, mine) {
+    if (!on && yours) return;                             // v3.23: AUTO ended while you set your box: the screen stays yours
     autoRead = on ? (mine ? 'mine' : 'auto') : '';
     const box = $('cropBox'), m = $('ocrMark'), h = $('bgHint');
     box.classList.toggle('auto', !!on); box.dataset.l = t('ocr.autoTag');
+    if (!on || mine) box.classList.remove('drag', 'yours');
     m.dataset.t = on ? (mine ? 'ocr.mine' : 'ocr.autoMark') : 'ocr.mark'; m.textContent = t(m.dataset.t);
-    if (h && !h.hidden) h.textContent = t(autoRead === 'auto' ? 'ocr.autoHint' : 'bg.hint2');
+    if (h && !h.hidden) h.textContent = t(autoHintKey());
+    dragHint();
+  }
+  function dragHint() {                                   // v3.23: the finger sign on a box you may drag, until you touch it
+    const box = $('cropBox');
+    box.classList.toggle('hint', !cropTouched && (!!edgeStep || (autoRead === 'auto' && box.classList.contains('drag') && !yours)));
+  }
+  function enterYours() {                                 // your first touch on the AUTO frame
+    yours = { gen: labelGen, base: readBase };
+    const box = $('cropBox'), m = $('ocrMark');
+    box.classList.add('yours'); box.dataset.l = t('ocr.yoursTag');
+    m.dataset.t = 'ocr.yoursMark'; m.textContent = t('ocr.yoursMark');
+    $('ocrStatus').hidden = true;
+    busyUi('');
+    showReadProgress();
+    setProg(null);
+    dragHint();
+  }
+  async function readYours() {                            // "Read my box": AUTO stops, your box is read (as edges you set)
+    const y = yours, part = partsList[0];
+    if (!y || y.going) return;
+    if (!part) { yours = null; return; }
+    y.going = true;
+    const b = $('ocrRead'); b.disabled = true; b.classList.add('busy'); b.textContent = t('ocr.mine');
+    const k = part.cut, c = Object.assign({}, crop);
+    const edge = k ? { x0: k.x0 + c.x * (k.x1 - k.x0), y0: k.y0 + c.y * (k.y1 - k.y0), x1: k.x0 + (c.x + c.w) * (k.x1 - k.x0), y1: k.y0 + (c.y + c.h) * (k.y1 - k.y0) }
+      : { x0: c.x, y0: c.y, x1: c.x + c.w, y1: c.y + c.h };
+    const busy = partsBusy || ocrBusy;
+    ocrFile = null; findTask = null;                       // the finder of AUTO stops here (it reads only its own photo)
+    labelGen++;                                           // AUTO's answer is dropped
+    if (busy) { ocrHalt = true; stopPaddle(); }           // and its reads stop at once (the v3.20 way; Tesseract: the running read ends first)
+    for (let i = 0; i < 600 && (partsBusy || ocrBusy); i++) await new Promise(r => setTimeout(r, 50));
+    ocrHalt = false; yours = null;
+    try { part.read = await cutTo(part.file, edge); part.cut = edge; part.mine = true; } catch (e) { part.read = null; part.cut = null; }
+    prevPart = y.base;
+    readParts();
   }
   const nameKnown = n => { try { const r = LCDB.checkCosmetic(n, LANG); if (r.length === 1 && r[0].found) return true; return LCDB.checkFood(n, LANG).additives.length > 0 || LCDB.knownFood(n); } catch (e) { return false; } };
   async function readParts() {
@@ -5881,6 +5940,8 @@
     $('photoStart').hidden = true;
     collect = []; partsBusy = true; bgStart(); againStop();
     soloRead = files.length === 1 && !(base && base.text);                // v3.20
+    yours = null; readBase = base;                                        // v3.23
+    $('cropBox').classList.toggle('drag', files.length === 1 && !partsList[0].mine);
     autoMarks(true, partsList.every(x => x.mine));                       // v3.18
     readPct = 0; readPart = { base: 0, span: 1 }; readDone = null; setReadPct(0.01);   // v2.85
     const pc = $('photoCam'), lp = $('labelPanel');
@@ -5903,6 +5964,7 @@
       }
     } finally { partsBusy = false; soloRead = false; autoMarks(false); bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
+    if (yours && yours.gen === gen) { collect = null; return; }          // v3.23: you set your box: AUTO's answer is not shown
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(wholes),
       boxes: (base && rep ? (rep.boxes || rep.photos.map(() => null)) : []).concat(wholes.map((_, i) => (got.find(x => x.idx === i) || {}).words || null)) };   // v2.92
@@ -5962,10 +6024,12 @@
     if (!b) return;
     behind = null;
     againNote();
-    if (b.busy && paddleWorker) {
-      paddleWorker.terminate(); paddleWorker = null;
-      Object.keys(ocrWait).forEach(id => { if (ocrWait[id].kind === 'paddle') { ocrWait[id].reject(new Error('stop')); delete ocrWait[id]; } });
-    }
+    if (b.busy) stopPaddle();
+  }
+  function stopPaddle() {                                // the Paddle reader stops at once (its waiting reads end with 'stop')
+    if (!paddleWorker) return;
+    paddleWorker.terminate(); paddleWorker = null;
+    Object.keys(ocrWait).forEach(id => { if (ocrWait[id].kind === 'paddle') { ocrWait[id].reject(new Error('stop')); delete ocrWait[id]; } });
   }
   function againNote() {                                 // "Checking a 2nd time…" under the product bar of this answer
     const r = $('result'), old = $('againNote');
@@ -6097,6 +6161,7 @@
     if (findTask) findTask.then(() => { if (edgeStep === st && ocrFile === f && !cropTouched) st.auto = Object.assign({}, crop); });
     $('edgeTitle').textContent = n > 1 ? t('edge.title', { i: st.i + 1, n }) : t('edge.title1');
     $('edgeNext').textContent = st.i === n - 1 ? tn('edge.check', n) : t('edge.next');
+    const all = $('edgeAll'); all.dataset.t = n > 1 ? 'edge.all' : 'edge.cancel'; all.textContent = t(all.dataset.t);   // v3.23
     edgeUi(true);
     $('edgeAuto').hidden = false;
     $('ocrArea').scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -6117,12 +6182,12 @@
     const st = edgeStep;
     if (!st) return;
     if (allAuto) partsList.forEach(p => { p.edge = null; }); else edgeKeep();
-    edgeStep = null; edgeUi(false);
+    edgeStep = null; edgeUi(false); dragHint();
     for (const p of partsList) if (p.edge) { try { p.read = await cutTo(p.file, p.edge); p.cut = p.edge; p.mine = true; } catch (e) { p.edge = null; } }
     prevPart = st.base; joinNext = st.join; ocrFile = null; findTask = null;
     readParts();
   }
-  function edgeStop() { if (edgeStep) { edgeStep = null; edgeUi(false); } }
+  function edgeStop() { if (edgeStep) { edgeStep = null; edgeUi(false); dragHint(); } }
   // v3.15 (user 9 Dec, scan flow "edges if weak"): "Check" reads the camera photos at once with the edges the app finds (as "Auto for
   // all · read now"); a weak read offers "Set the edges and read again" on the result (the same photos, the edges screen, a new read)
   function readAuto() {
@@ -6405,7 +6470,10 @@
     const box = $('cropBox'), wrap = $('cropInner');
     let drag = null;
     box.addEventListener('pointerdown', e => {
+      if (autoRead === 'auto' && !box.classList.contains('drag')) return;   // v3.18: several photos: the AUTO frame is fixed
       cropTouched = true;                                  // the app does not move the box after you moved it
+      if (autoRead === 'auto' && !yours) enterYours();     // v3.23: your box from now on
+      dragHint();
       const r = wrap.getBoundingClientRect();
       drag = { h: e.target.dataset.h || 'move', x: e.clientX, y: e.clientY, w: r.width, hh: r.height, c: Object.assign({}, crop) };
       box.setPointerCapture(e.pointerId);
@@ -6702,9 +6770,12 @@
     m.text = fixHeads(fixCases(fm(fixMixed(m.text)))); if (m.tsv) m.tsv = fixHeads(fixCases(fm(fixMixed(m.tsv))));   // v2.79: fixCases
     return m;
   }
+  let ocrHalt = false;                                   // v3.23: "Read my box" stops AUTO: its next reads end at once
   async function ocrRead(image, lang, opts) {
     opts = opts || {};
+    if (ocrHalt) throw new Error('stop');
     if (navigator.webdriver && window.LC_OCR_DELAY) await new Promise(r => setTimeout(r, window.LC_OCR_DELAY));   // v3.19: tests of Back while a label is read
+    if (ocrHalt) throw new Error('stop');
     if (paddleOK()) {
       try {
         const m = await workerRun('paddle', image.slice(), lang, opts);
@@ -7828,8 +7899,7 @@
       if (awayFromLabel()) { readFinished({ code: null }); return; }
       $('labelText').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
-      ocrStatus(t('ocr.fail'), 'warn');
-      setPhotoMode(true, true);
+      if (!readLeft(gen)) { ocrStatus(t('ocr.fail'), 'warn'); setPhotoMode(true, true); }   // v3.23: a read stopped on purpose (Read my box) is no failure
     } finally {
       ocrBusy = false;
       $('ocrRead').disabled = false;
@@ -9379,7 +9449,7 @@
     });
     $('photoInput').addEventListener('change', onPhoto);
     $('photoPick').addEventListener('change', onPhoto);
-    $('ocrRead').addEventListener('click', () => { if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) readAuto(); else onOcrRead(); });   // v2.93: set the edges first (v3.15: read at once; edges after a weak read)
+    $('ocrRead').addEventListener('click', () => { if (yours) { readYours(); return; } if (ocrBusy || partsBusy) return; if (capMode && partsList.length && camUiOn()) { saveCapture(); return; } if (partsList.length && camUiOn()) readAuto(); else onOcrRead(); });   // v2.93: set the edges first (v3.15: read at once; edges after a weak read)
     $('edgeNext').addEventListener('click', () => { if (!edgeStep) return; edgeKeep(); if (edgeStep.i < partsList.length - 1) { edgeStep.i++; edgeShow(); } else edgeFinish(false); });
     $('edgeAll').addEventListener('click', () => edgeFinish(true));
     $('edgeAutoBtn').addEventListener('click', () => { if (!edgeStep) return; Object.assign(crop, edgeStep.auto); cropTouched = false; drawCrop(); });
