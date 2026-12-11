@@ -295,7 +295,8 @@
     // v2.68: our list wins over a database copy (History showed the Spanish Coca-Cola list again); your own read wins over our list
     // v2.82 (user 3 Dec: "Cat's Claw wasn't fixed on the newest run?"): only a read you typed, marked as correct, fixed yourself or
     // that Claude checked wins; a plain photo read gives way to our list (there Claude checked the label)
-    const fixedByYou = q => q.readOk || q.claude || (q.readEdited || []).some(e => !e.by) || (q.read && q.read.typed) || ['readFixed', 'readDropped', 'readAdded', 'readKept'].some(k => (q[k] || []).length);
+    const fixedByYou = q => q.readOk || q.claude || (q.readEdited || []).some(e => !e.by) || (q.read && q.read.typed) || ['readFixed', 'readDropped', 'readAdded'].some(k => (q[k] || []).length) ||
+      (q.readKept || []).some(k => !(q.readKeptYou || []).includes(k));   // v3.25: a name kept from an earlier label is no check of this one
     const mine = p && (p.source === 'label' ? !o || fixedByYou(p) : p.readOk || p.claude);
     return applyName(o && !mine ? o : (p || o || null));
   }
@@ -1099,6 +1100,7 @@
       read: Object.assign({ photo: true, off: pick.slice(12), offImg: String(im[pick].imgid), offSrc: p.source, list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, cross ? { cross: { langs: cross.langs, fixes: cross.fixes } } : {}),
       readLeft: leftOut([{ read: raw }], text) });
     crossMarks(q, cross ? cross.fixes : [], text);
+    yourPicks(q);                                                         // v3.25: your fixes from earlier labels
     autoPicks(q);                                                         // v2.96
     return q;
   }
@@ -1137,6 +1139,49 @@
     const dr = (fixes || []).filter(f => f.drop && !main.includes(f.from)).map(f => cleanSeg(f.from));
     if (ed.length) p.readEdited = ed;
     if (dr.length) p.readDropped = dr;
+  }
+
+  // v3.25 (user 11 Dec, "Fixes teach the app"): a food name you fixed or kept on one label is fixed the same way on every later label
+  // (the same words as read; numbers may differ: "Haselnusskeme 13%" fixed once = "Haselnusskeme 20%" fixed too). Only a name the app does
+  // not know; shown as changed ("your fix from an earlier label"), one tap undoes it on this product; My lists > Taught names forgets it.
+  // "Not an ingredient" is not learned (a word that is junk on one label can be a real name on another).
+  const wordsOf = s => String(s || '').split(/\s+/).filter(w => /\p{L}/u.test(w));
+  const foodKey = seg => { const k = nrm(wordsOf(cleanSeg(seg)).join(' ').replace(/[^\p{L}\s]/gu, ' ')).replace(/\s+/g, ' ').trim(); return k ? 'food:' + k : ''; };
+  function taughtText(seg, tg) {      // the name on this label, changed the way you changed it on the earlier label (its own numbers stay)
+    if (cleanSeg(seg) === tg.from) return tg.to;
+    const a = wordsOf(tg.from), b = wordsOf(tg.to);
+    if (a.length !== b.length) return null;                       // a split or a longer change: only the same text letter for letter
+    let j = 0;
+    const out = String(seg).split(/(\s+)/).map(w => { if (!/\p{L}/u.test(w)) return w; const k = j++; return a[k] !== b[k] ? b[k] : w; });
+    return j === a.length ? out.join('') : null;
+  }
+  function foodTaught(seg) { const k = foodKey(seg); return k && Object.prototype.hasOwnProperty.call(state.taught, k) ? state.taught[k] : null; }
+  function teachFood(seg, v) {      // v = { to } or { keep: true }; saved by the caller (fxAfter)
+    const k = foodKey(seg);
+    if (!k || (!v.keep && !String(v.to || '').replace(/[.\s]+$/, '').trim())) return false;
+    state.taught[k] = Object.assign({ from: cleanSeg(seg), food: true }, v.keep ? { keep: true } : { to: String(v.to).replace(/[.\s]+$/, '').trim() });   // the list end (.) is this label's
+    return true;
+  }
+  function yourPicks(p) {
+    if ((p.kind && p.kind !== 'food') || !Object.keys(state.taught).some(k => k.startsWith('food:'))) return;
+    let a; try { a = analyze(p); } catch (e) { return; }
+    let txt = p.ingredientsText || '';
+    const ed = [], kept = [];
+    for (const it of readItems(p, a)) {
+      if (it.r.kind !== 'food' || (it.state !== 'q' && it.state !== 'none')) continue;   // a name the app knows is never changed
+      const tg = foodTaught(it.r.text);
+      if (!tg) continue;
+      if (tg.keep) { kept.push(keptKey(it.r)); continue; }
+      const i = txt.indexOf(it.r.text);
+      let to = tg.to ? taughtText(it.r.text, tg) : null;
+      if (to && /\.\s*$/.test(it.r.text) && !/[.!?]\s*$/.test(to)) to += '.';   // the end of the list stays
+      if (i < 0 || !to || to === it.r.text) continue;
+      txt = sepBefore(txt, i) + to + txt.slice(i + it.r.text.length);
+      ed.push({ from: cleanSeg(it.r.text), to, by: 'you' });
+    }
+    if (ed.length) { setText(p, txt); p.readEdited = (p.readEdited || []).concat(ed); }
+    if (kept.length) { p.readKept = (p.readKept || []).concat(kept); p.readKeptYou = (p.readKeptYou || []).concat(kept); }
+    if (ed.length || kept.length) verdictCache.delete(p.code);
   }
 
   // v2.96 (user 6 Dec: "if two things are possible it is usually the most likely one ... for safe stuff we can save the extra
@@ -3702,7 +3747,7 @@
       if (mk) label = [...new Map(mk.r.filter(Boolean).map(x => [mkKey(x), cleanSeg(x)])).values()].join(' / ');   // v3.03: "Reismehl / Maismehl"
       const on = picked === it;
       const cls = 'chip' + (q || dq === 'dis' ? ' q' : '') + (dq === 'one' ? ' one' : '') + (it.state === 'kept' ? ' none kept' : '') + (ch ? ' chg' : '') + (on ? ' open' : '');
-      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by === 'auto' ? 'rd.pickAria' : ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
+      return el('button', { class: cls, type: 'button', 'aria-expanded': String(on), 'aria-label': q ? t('ph.checkAria', { name: label }) : ch ? t(ch.by === 'auto' ? 'rd.pickAria' : ch.by === 'you' ? 'rd.youAria' : ch.by ? 'rd.chgAutoAria' : 'rd.chgAria', { name: label }) : t('read.fixAria', { name: label }),
         onclick: () => { if (doubtOf(p, it) && !okedBy(p)) { openFix(p, it); return; } readPick = on ? null : { code: p.code, text: r.text }; readEdit = false; readAll = null; renderResult(p); } },   // v3.06
         label, r.auto ? el('small', { class: 'chip-auto', text: ' ·' + t('read.auto') }) : null,
         dq === 'one' || dq === 'dis' ? el('small', { class: 'chip-mk', text: t(dq === 'one' ? 'rq.mkOne' : 'rq.mkDis') }) : null);
@@ -3768,7 +3813,7 @@
     const r = it.r, name = cleanSeg(r.text);
     if (it.state === 'fixed' && it.fixed) return { from: cleanSeg(it.fixed.from), to: cleanSeg(it.fixed.to), undo: () => readUnfix(p, it) };
     if (it.state === 'fixed' && r.taught) return { from: name, to: r.taught.to, undo: () => readUnfix(p, it) };
-    if (it.state === 'kept') return { from: name, to: t('rd.keptAs'), undo: () => { p.readKept = (p.readKept || []).filter(k => k !== keptKey(r)); if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'keep' && d.from === name)); readChanged(p, t('fx.undone', { name })); } };
+    if (it.state === 'kept') return { from: name, to: t('rd.keptAs'), by: (p.readKeptYou || []).includes(keptKey(r)) ? 'you' : undefined, undo: () => { p.readKept = (p.readKept || []).filter(k => k !== keptKey(r)); if (p.readKeptYou) p.readKeptYou = p.readKeptYou.filter(k => k !== keptKey(r)); if (p.fxLog) p.fxLog = p.fxLog.filter(d => !(d.how === 'keep' && d.from === name)); readChanged(p, t('fx.undone', { name })); } };
     const e = rdOwner && rdOwner.code === p.code ? rdOwner.map.get(it) : (p.readEdited || []).find(x => String(x.to).split(/\s*,\s*/).map(cleanSeg).includes(name));
     if (e) return { from: e.from, to: e.to, by: e.by, undo: () => {
       const txt = p.ingredientsText || '', i = txt.indexOf(e.to);
@@ -3787,7 +3832,7 @@
   function unkOpts(p, it) {
     const opts = [], r = it.r;
     for (const f of smartFixes(r.text)) {   // two names in one ("Rotbusch*. Kamille"): split first
-      if (f.parts) { const parts = f.parts.map(x => x.replace(/[\s.]+$/, '')); opts.push({ label: t('rd.split', { a: parts.map(x => x.replace(/\*+$/, '')).join(' · ') }), go: () => { readPick = null; readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })); } }); }
+      if (f.parts) { const parts = f.parts.map(x => x.replace(/[\s.]+$/, '')); opts.push({ label: t('rd.split', { a: parts.map(x => x.replace(/\*+$/, '')).join(' · ') }), go: () => { readPick = null; if (it.r.kind === 'food' && teachFood(it.r.text, { to: parts.join(', ') })) { store.set('taught', state.taught); renderTaught(); } readReplace(p, it, parts.join(', '), t('fix.splitDone', { n: parts.length })); } }); }   // v3.25: a split is learned too
       else opts.push({ label: t('rd.only', { a: String(f.keep).replace(/[*.]+$/, '') }), go: () => { readPick = null; p.readDropped = (p.readDropped || []).concat(f.rest.replace(/[\s.]+$/, '') + '.'); readReplace(p, it, f.keep, t('fix.kept', { a: f.keep })); } });
     }
     (it.guesses || []).forEach(g => opts.push({ label: fxLabel(it, g), guess: true, go: () => { readPick = null; fxSave(p, it, { to: g }); } }));
@@ -3799,7 +3844,7 @@
     if (ch) {
       if (ch.added) read.replaceChildren(t('rd.addedBy') + ' ', el('b', { text: ch.to }));
       else read.append(' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
-      if (ch.by) read.append(' · ' + (ch.by === 'auto' ? t('rd.byAuto') : t('rd.byList', { lang: langName(ch.by) })));   // v2.94; v2.96: auto
+      if (ch.by) read.append(' · ' + (ch.by === 'auto' ? t('rd.byAuto') : ch.by === 'you' ? t('rd.byYou') : t('rd.byList', { lang: langName(ch.by) })));   // v2.94; v2.96: auto; v3.25: you
       return el('div', { class: 'rx', id: 'rdX' }, read, el('div', { class: 'rx-row' },
         el('button', { type: 'button', class: 'fx-opt', id: 'rdUndo', text: '↶ ' + t('fx.undo'), onclick: () => { readPick = null; ch.undo(); } }),
         el('button', { type: 'button', class: 'rx-lnk mut', id: 'rdClose', text: t('rd.close'), onclick: close })));
@@ -3867,6 +3912,7 @@
     else if (v.typed) readReplace(p, it, v.to, null, true);        // your own text: a comma makes several names
     else readFix(p, it, v.to, true);
     const row = { from, how: v.drop ? 'drop' : v.keep ? 'keep' : 'fix', to: v.drop || v.keep ? '' : v.typed ? String(v.to).trim() : fxLabel(it, v.to) };
+    if (it.r.kind === 'food' && !v.drop) row.taught = teachFood(it.r.text, v.keep ? { keep: true } : { to: v.typed ? String(v.to).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim() : v.to });   // v3.25
     p.fxLog = (p.fxLog || []).concat(row).slice(-60);
     return row;
   }
@@ -3877,7 +3923,7 @@
   }
   function fxSave(p, it, v) {
     const row = fxDo(p, it, v);
-    fxAfter(p, !v.drop && !v.keep && !v.typed && it.r.kind !== 'food',
+    fxAfter(p, (!v.drop && !v.keep && !v.typed && it.r.kind !== 'food') || !!row.taught,
       t(row.how === 'drop' ? 'fx.savedDrop' : row.how === 'keep' ? 'fx.savedKeep' : 'fx.saved', { from: row.from, to: row.to }));
   }
 
@@ -4380,6 +4426,15 @@
     settingsChanged();
     toast(t('toast.untaught', { from: item.from }));
   }
+  function untaughtKey(k) {            // v3.25: a food name (its key is the whole name)
+    const item = state.taught[k];
+    if (!item) return;
+    delete state.taught[k];
+    store.set('taught', state.taught);
+    renderTaught();
+    settingsChanged();
+    toast(t('toast.untaught', { from: item.from }));
+  }
   // My list: "Taught names" fold
   function renderTaught() {
     const box = $('taughtList');
@@ -4388,8 +4443,8 @@
     $('taughtCount').textContent = '(' + items.length + ')';
     renderListCards();
     box.replaceChildren(...(items.length ? items.map(([k, v]) => el('div', { class: 'taughtrow' },
-      el('div', { class: 'tr-main' }, el('s', { text: v.from }), el('b', { text: v.to ? niceName(v.to) : t('taught.noAuto') })),
-      el('button', { class: 'x', type: 'button', 'aria-label': t('taught.del', { from: v.from }), title: t('taught.del', { from: v.from }), text: '✕', onclick: () => untaught(v.from) })))
+      el('div', { class: 'tr-main' }, el('s', { text: v.from }), el('b', { text: v.food ? (v.keep ? t('rd.keptAs') : v.to) : v.to ? niceName(v.to) : t('taught.noAuto') })),
+      el('button', { class: 'x', type: 'button', 'aria-label': t('taught.del', { from: v.from }), title: t('taught.del', { from: v.from }), text: '✕', onclick: () => (v.food ? untaughtKey(k) : untaught(v.from)) })))
       : [el('p', { class: 'empty', text: t('taught.empty') })]));
   }
   // "Another ingredient…": the Find screen chooses the ingredient for this label name
@@ -6268,10 +6323,13 @@
     return l ? langRank(l) : 3;
   };
   function listFrom(pieces, start) {
-    const out = [];
+    const out = [], lang = pieceLang(pieces[start]);
     for (let i = start, done = false; i < pieces.length; i++) {
       const tx = pieces[i].text.trim();
       if (!/\p{L}{3}/u.test(tx)) continue;                 // lines, icons, noise
+      // v3.25 (user photo 09, pretzels: BIH + BG lists): a later piece with its own heading in another language is the next list, not
+      // more of this one (the BIH list took in the Bulgarian list and won "most known names" with the Bulgarian names)
+      if (i > start && pieces[i].head) { const l = pieceLang(pieces[i]); if (lang && l && l !== lang) break; }
       if (done) { if (LCDB.labelSegments(tx).traceFrom === 1) out.push(pieces[i]); break; }
       out.push(pieces[i]);
       if (/[.!]["'”)]*\s*$/.test(tx) && tx.replace(/[^\p{L}]/gu, '').length > 25) done = true;   // v2.16: a heading alone ("Bestandteile.") does not end the list
@@ -6418,6 +6476,25 @@
     }
     return out;
   }
+  // v3.25 (user 11 Dec, "2 labels v3.24 made worse": the Vitaminwell bottle): the list's first piece can start far above its heading (the
+  // brand, the nutrition table: "Zutaten" in the middle of a block). The AUTO box then starts at the heading line, but only when that makes
+  // the box clearly smaller (30 % or more): one line less changes nothing but how the reader sees the photo (28 photos: same names right,
+  // the main read 8 % faster, the bottle's list in the right order).
+  const boxArea = ps => { if (!ps.length) return 0; const b = [Math.min(...ps.map(p => p.box[0])), Math.min(...ps.map(p => p.box[1])), Math.max(...ps.map(p => p.box[2])), Math.max(...ps.map(p => p.box[3]))]; return (b[2] - b[0]) * (b[3] - b[1]); };
+  function headBox(list) {
+    const box = listOnly(list), p = list && list[0];
+    if (!p || !p.lines) return box;
+    const re = new RegExp(HEAD_RE.source, 'iu');
+    const headLine = ws => re.test(ws.map(w => w.t).join(' ')) || ws.some((w, i) => isListHead(w.t) && (i <= 1 || /[:：]/.test(w.t) || (ws[i + 1] && /^[:：]/.test(ws[i + 1].t)) || (w.t === w.t.toUpperCase() && /\p{L}{4}/u.test(w.t))));
+    const k = p.lines.findIndex(headLine);
+    if (k <= 0) return box;
+    const keep = p.lines.slice(k), wd = keep.flat();
+    if (!wd.length || !wd.every(w => isFinite(w.x))) return box;
+    const first = Object.assign({}, p, { lines: keep, words: wd, text: keep.map(ws => ws.map(w => w.t).join(' ')).join('\n'),
+      box: [Math.min(...wd.map(w => w.x)), Math.min(...wd.map(w => w.y)), Math.max(...wd.map(w => w.x + w.w)), Math.max(...wd.map(w => w.y + w.h))] });
+    const cut = listOnly([first].concat(list.slice(1)));
+    return boxArea(cut) <= 0.7 * boxArea(box) ? cut : box;
+  }
   async function findList(file) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     let { png, W, H } = await photoPng(bmp, 1200, false);
@@ -6454,7 +6531,7 @@
     if (!list) { ocrStatus(t('ocr.notFound'), ''); return null; }
     if (!cropTouched) {
       // all pieces of the list (a short line can end a piece early): one box around them (v3.20: only the list itself, listOnly)
-      const box = listOnly(list);
+      const box = headBox(list);
       const pad = 0.025, x0 = Math.min(...box.map(p => p.box[0])), y0 = Math.min(...box.map(p => p.box[1])),
         x1 = Math.max(...box.map(p => p.box[2])), y1 = Math.max(...box.map(p => p.box[3]));
       const x = Math.max(0, x0 / W - pad), y = Math.max(0, y0 / H - pad);
@@ -6558,7 +6635,7 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-12.js' : 'ocr/ocr-worker-2.js';   // v3.24: 12 = blocks kept to one column / section; v3.22: 11 = a short alphabet check; v3.21: 10 = columns side by side kept apart; v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word; v3.05: 9 = word beam search
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-13.js' : 'ocr/ocr-worker-2.js';   // v3.25: 13 = a Cyrillic list on a Latin label is read with the Cyrillic reader; v3.24: 12 = blocks kept to one column / section; v3.22: 11 = a short alphabet check; v3.21: 10 = columns side by side kept apart; v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word; v3.05: 9 = word beam search
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
@@ -6796,7 +6873,7 @@
   // Ingredient headings in the languages seen on EU labels, by language. Two headings with the same language
   // ("Zutaten Teig / Zutaten Füllung") stay together; a heading in another language starts a new block.
   const HEADS = { en: 'ingredients|excipients', fr: 'ingrédients', it: 'ingredienti', es: 'ingredientes', nl: 'ingrediënten', ro: 'ingrediente',
-    sv: 'ingredienser', de: 'zutaten|inhaltsstoffe|bestandteile|hilfsstoffe', bg: 'съставки|състав|помощни вещества|други вещества|сьставки|ъставки|ьставки', hr: 'sastojci', sl: 'sestavine', cs: 'složení',
+    sv: 'ingredienser', de: 'zutaten|inhaltsstoffe|bestandteile|hilfsstoffe', bg: 'съставки|състав|помощни вещества|други вещества|сьставки|ъставки|ьставки', hr: 'sastojci|sastav', sl: 'sestavine', cs: 'složení',
     sk: 'zloženie', hu: 'összetevők', pl: 'składniki', fi: 'ainesosat', ru: 'состав' };
   // A heading can be several words joined by "/" ("INGREDIENTS/SASTOJCI/СЪСТАВКИ:"); group 1 is the first word.
   const HEAD_RE = new RegExp('(?<!\\p{L})(' + Object.values(HEADS).join('|') + ')(?:\\s*\\/\\s*[\\p{L}]+)*\\s*[:：]', 'giu');
@@ -7990,6 +8067,7 @@
     };
     // v2.94: the changes the other languages of the label made: shown as changed (with Undo and "from the list in …")
     crossMarks(p, ocrFile && lastRead && lastRead.cross ? lastRead.cross.fixes : [], main);
+    if (ocrFile) yourPicks(p);                                              // v3.25: your fixes from earlier labels
     if (ocrFile) autoPicks(p);                                              // v2.96: plain names take their first guess
     saveProduct(p);
     if (ocrFile && rep && rep.photos && rep.photos.length) { savePhotos(code, rep.photos, rep.boxes); rep.code = code; }   // v2.40: for the "To check" file (v2.92: + word boxes; v3.15: + whose photos)
@@ -10244,7 +10322,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-12.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-13.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {
@@ -10313,7 +10391,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();

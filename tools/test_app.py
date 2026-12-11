@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.24' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.25' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v142')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v143')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1537,7 +1537,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-12.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-13.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1586,7 +1586,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-12.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-13.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1608,7 +1608,7 @@ with sync_playwright() as p:
     print('v2.95: reader 7 reads misread words against the known words')
     ctx, pg = new_page(bp, base, 'en-GB')
     lexreq = []; ctx.on('request', lambda rq: lexreq.append(rq.url) if rq.url.endswith('/data/lexicon.txt') else None)
-    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-12.js'), out = [];
+    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-13.js'), out = [];
       for (const lex of [false, true]) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         out.push(await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: out.length + 1, image: bin, lang: 'eng', lexicon: lex, helpers: 0 }, [bin.buffer]); })); }
       w.terminate(); return out.map(m => ({ text: m.text, lexFixed: m.lexFixed, error: m.error || null })); }"""
@@ -1618,7 +1618,7 @@ with sync_playwright() as p:
     ok(r95[1]['text'] == r95[0]['text'], 'v2.95: clear letters are never changed: a sharp label reads the same with and without the known words')
     ctx.close()
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-12.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-13.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1700,7 +1700,7 @@ with sync_playwright() as p:
     lf24 = {}
     for tag24, w24 in (('11', 'paddle-worker-11.js'), ('12', None)):
         ctx, pg = new_page(bp, base, 'en-GB')
-        if w24: ctx.route('**/ocr-paddle/paddle-worker-12.js', (lambda f: lambda r: r.fulfill(path=os.path.join(ROOT, 'ocr-paddle', f), content_type='text/javascript'))(w24))
+        if w24: ctx.route('**/ocr-paddle/paddle-worker-13.js', (lambda f: lambda r: r.fulfill(path=os.path.join(ROOT, 'ocr-paddle', f), content_type='text/javascript'))(w24))
         pg.click('#cardLabel')
         pg.set_input_files('#photoPick', two)
         pg.wait_for_function("() => !!LC.lastFind()", timeout=120000)
@@ -1880,16 +1880,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v142'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v143'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v142' not in keys: break
+        if 'label-check-v143' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v142' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v143' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -6603,6 +6603,134 @@ with sync_playwright() as p:
     ok('drag' not in g['drag'] and 'yours' not in g['drag'], 'v3.23: no touch on the box: the AUTO answer as before; the frame marks are gone after the read (%s)' % g)
     ctx.close()
     b323.close()
+
+    # ---- v3.25 (user 11 Dec, "ok go" after the v3.25 study: "Fixes teach the app", "Mixed-alphabet labels", "2 labels v3.24 made worse") ----
+    print('v3.25: a food fix teaches the app; a Cyrillic list on a Latin label is read; a list stops at the next language; the AUTO box starts at the heading')
+    # 1. unit checks: the learned name (other numbers), the list stops at a heading in another language, the AUTO box from the heading line
+    ctx, pg = new_page(p.chromium.launch(), base, 'en-GB')
+    g = pg.evaluate("""() => { const tg = { from: 'Konservierungsstoff: Natriumnitrlt', to: 'Konservierungsstoff: Natriumnitrit', food: true };
+        return [LC.foodKey('Konservierungsstoff: Natriumnitrlt 0,5%'), LC.foodKey('konservierungsstoff: natriumnitrlt'), LC.taughtText('Konservierungsstoff: Natriumnitrlt', tg),
+          LC.taughtText('Konservierungsstoff: Natriumnitrlt 0,5%', tg), LC.taughtText('Rotbusch*. Kamille', { from: 'Rotbusch*. Kamille', to: 'Rotbusch, Kamille' }),
+          LC.taughtText('Rotbusch*. Kamille 3%', { from: 'Rotbusch*. Kamille', to: 'Rotbusch, Kamille' }),
+          LC.taughtText('Rotbuschkamille', { from: 'Rotbuschkamille', to: 'Rotbusch, Kamille' }), LC.taughtText('Rotbuschkamille 3%', { from: 'Rotbuschkamille', to: 'Rotbusch, Kamille' })]; }""")
+    ok(g[0] == g[1] == 'food:konservierungsstoff natriumnitrlt' and g[2] == 'Konservierungsstoff: Natriumnitrit' and g[3] == 'Konservierungsstoff: Natriumnitrit 0,5%'
+       and g[4] == 'Rotbusch, Kamille' and g[5] == 'Rotbusch, Kamille 3%' and g[6] == 'Rotbusch, Kamille' and g[7] is None,
+       'v3.25: a learned name: the key is its words (numbers and case do not count), the label keeps its own numbers; a change into more words works only letter for letter (%s)' % g)
+    g = pg.evaluate("""() => { const P = (text, head) => ({ text, head, lines: text.split('\\n').map(l => l.split(' ').map(t => ({ t }))), box: [10, 0, 500, 50] });
+        const bih = P('Sastav: pšenično brašno, ulje, sol, med\\nUvoznik: Primjer d.o.o.', true), bih2 = P('Sastav: pšenično brašno, ulje, sol, med', true), bg = P('Съставки: пшенично брашно, олио, сол, мед', true),
+          de = P('Zutaten Teig: Weizenmehl, Wasser, Salz', true), de2 = P('Zutaten Füllung: Zucker, Kakaobutter, Vollmilchpulver', true), cont = P('Salz, Hefe, Emulgator', false);
+        const T = l => l.map(p => p.text.slice(0, 9));
+        return [T(LC.listFrom([bih, bg], 0)), T(LC.listFrom([de, de2, cont], 0)), T(LC.listFrom([bih2, cont, bg], 0))]; }""")
+    ok(g == [['Sastav: p'], ['Zutaten T', 'Zutaten F', 'Salz, Hef'], ['Sastav: p', 'Salz, Hef']],
+       'v3.25: a list stops at a piece with its own heading in another language ("Sastav:" = Croatian/Bosnian, "Съставки:" = Bulgarian); 2 German headings stay 1 list (%s)' % g)
+    g = pg.evaluate("""() => { const W = (t, x, y) => ({ t, x, y, w: 12 * t.length, h: 20 });
+        const L = (y, ...ws) => { let x = 10; return ws.map(t => { const w = W(t, x, y); x += w.w + 10; return w; }); };
+        const mk = lines => { const wd = lines.flat(); return { head: true, text: lines.map(l => l.map(w => w.t).join(' ')).join('\\n'), lines,
+          box: [Math.min(...wd.map(w => w.x)), Math.min(...wd.map(w => w.y)), Math.max(...wd.map(w => w.x + w.w)), Math.max(...wd.map(w => w.y + w.h))] }; };
+        const bottle = mk([L(0, 'VITAMIN', 'WELL'), L(40, 'Nährwertangaben', 'pro', '100', 'ml'), L(80, 'Energie', '71', 'kJ'), L(120, 'Fett', '0', 'g'), L(160, 'Zucker', '4,2', 'g'),
+          L(200, 'Zutaten:', 'Wasser,', 'Fruktose,', 'Säureregulator'), L(230, 'Aromen,', 'Vitamin', 'D.')]);
+        const near = mk([L(0, 'Haferflocken', 'Classic'), L(30, 'Zutaten:', 'Haferflocken,', 'Zucker,'), L(60, 'Salz,', 'Honig,', 'Aroma'), L(90, 'Weizenmehl,', 'Hefe.')]);
+        const glued = mk([L(0, 'Tomatenketchup', 'mit', 'Süßungsmittel-Zutaten:Tomate'), L(30, 'Ingredienti:', 'pomodoro,', 'aceto'), L(60, 'sale,', 'spezie.')]);
+        const b = LC.headBox([bottle]), n = LC.headBox([near]), gl = LC.headBox([glued]);
+        return [b[0].box, b[0].text.split('\\n')[0], n[0].box, gl[0].box]; }""")
+    ok(g[0][1] == 200 and g[1].startswith('Zutaten:') and g[2][1] == 0 and g[3][1] == 0,
+       'v3.25: the AUTO box starts at the heading line when the box gets 30 %% smaller or more (bottle: from y 200); one line less: no change; "…-Zutaten:" glued in the 1st line: no cut (%s)' % g)
+    ctx.close()
+    # 2. a food fix on label A fixes the same misread on label B (Tesseract on rendered labels); Undo on B; Taught names lists and forgets it
+    b325 = force_tess(p.chromium.launch())
+    def label325(path, lines):
+        img = Image.new('RGB', (1200, 1600), (250, 248, 240)); dr = ImageDraw.Draw(img)
+        for i, line in enumerate(lines): dr.text((70, 740 + i * 62), line, fill=(25, 25, 25), font=font(46))
+        img.save(path, quality=92)
+    def read325(pg, f):
+        if pg.is_hidden('#labelPanel'):
+            pg.click('.tabbar button[data-go=scan]')
+            if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
+            pg.click('#cardLabel')
+        pg.set_input_files('#photoPick', f); pg.wait_for_selector('#ocrArea:not([hidden])')
+        pg.select_option('#ocrLang', 'deu')
+        pg.evaluate("document.getElementById('cropWrap').scrollIntoView({block: 'center'})")
+        r = pg.locator('#cropInner').bounding_box()
+        drag(pg, '#cropBox i[data-h="nw"]', r['x'] + 0.03 * r['width'], r['y'] + 0.44 * r['height'])
+        drag(pg, '#cropBox i[data-h="se"]', r['x'] + 0.97 * r['width'], r['y'] + 0.58 * r['height'])
+        check_parts(pg)
+        pg.wait_for_selector('#result:not([hidden]) #answer, #fixScreen', timeout=90000); pg.wait_for_timeout(600)
+    lA, lB, lC, lD = (os.path.join(SHOTS, 'v325-label-%s.jpg' % x) for x in 'abcd')
+    label325(lA, ['Zutaten: Schweinefleisch 90%, Salz, Gewürze,', 'Dextrose, Konservierungsstoff: Natriumnitrlt.'])
+    label325(lB, ['Zutaten: Putenfleisch 92%, Wasser, Salz,', 'Konservierungsstoff: Natriumnitrlt, Pfeffer.'])
+    label325(lC, ['Zutaten: Zucker, Blorpelmus, Salz.'])
+    label325(lD, ['Zutaten: Weizenmehl, Blorpelmus, Wasser.'])
+    ctx, pg = new_page(b325, base, 'en-GB')
+    pg.click('#cardLabel')
+    read325(pg, lA)
+    if not pg.locator('#fixScreen').count() and pg.locator('#fixBtn').count(): pg.click('#fixBtn'); pg.wait_for_selector('#fixScreen')
+    ok(pg.locator('#fixScreen').count() and 'Natriumnitrit' in fx_opt(pg, 0), 'v3.25: label A: "Natriumnitrlt" is a name to fix, 1st choice "…Natriumnitrit" (%r)' % fx_opt(pg, 0))
+    pg.click('#rdOpt0'); pg.wait_for_timeout(700)
+    tg = pg.evaluate("JSON.stringify(LC.state.taught)")
+    ok('"food:konservierungsstoff natriumnitrlt":{"from":"Konservierungsstoff: Natriumnitrlt","food":true,"to":"Konservierungsstoff: Natriumnitrit"}' in tg and pg.evaluate("localStorage.getItem('lc.taught')").count('food:') == 1,
+       'v3.25: the fix on label A is saved as a taught food name, without the list-end dot (%s)' % tg)
+    fx_back(pg)
+    read325(pg, lB)
+    pb = pg.evaluate("LC.state.current.p")
+    ok('Konservierungsstoff: Natriumnitrit, Pfeffer.' in pb['ingredientsText'] and {'from': 'Konservierungsstoff: Natriumnitrlt', 'to': 'Konservierungsstoff: Natriumnitrit', 'by': 'you'} in (pb.get('readEdited') or []),
+       'v3.25: label B (another product, same misread): the name is fixed at once, marked "by you" (%r / %s)' % (pb['ingredientsText'], pb.get('readEdited')))
+    if pg.locator('#fixScreen').count(): fx_back(pg)
+    ok('E250' in pg.text_content('#result') or 'nitrite' in pg.text_content('#result').lower(), 'v3.25: label B: the answer shows sodium nitrite (E250); before it was a name to fix')
+    read_open(pg)
+    chip = pg.locator('#readChips .chip', has_text='Natriumnitrit')
+    ok(chip.count() == 1 and pg.evaluate("[...document.querySelectorAll('#readChips .chip')].some(c => /Natriumnitrit/.test(c.textContent) && /your fix from an earlier label/.test(c.getAttribute('aria-label') || ''))"),
+       'v3.25: the chip says "your fix from an earlier label" (screen readers)')
+    chip.first.click(); pg.wait_for_timeout(300)
+    ok('your fix from an earlier label' in pg.inner_text('#readCard') and pg.locator('#rdUndo').count() == 1, 'v3.25: tap: "Read: … · your fix from an earlier label" and Undo')
+    pg.screenshot(path=os.path.join(SHOTS, 'v325-your-fix.png'))
+    pg.click('#rdUndo'); pg.wait_for_timeout(500)
+    pb = pg.evaluate("LC.state.current.p")
+    ok('Natriumnitrlt' in pb['ingredientsText'] and not [e for e in (pb.get('readEdited') or []) if e.get('by') == 'you'] and 'food:konservierungsstoff natriumnitrlt' in pg.evaluate("LC.state.taught"),
+       'v3.25: Undo puts the name as read back on this product only; the taught name stays')
+    # 3. "Keep as read" is learned too
+    read325(pg, lC)
+    if not pg.locator('#fixScreen').count() and pg.locator('#fixBtn').count(): pg.click('#fixBtn'); pg.wait_for_selector('#fixScreen')
+    fx_more(pg)
+    ok(pg.locator('#rdKeep').count() == 1, 'v3.25: label C: "Blorpelmus" is a name to fix with "Keep as read"')
+    pg.click('#rdKeep'); pg.wait_for_timeout(700)
+    if pg.locator('#fixScreen').count(): fx_back(pg)
+    read325(pg, lD)
+    pd = pg.evaluate("LC.state.current.p")
+    ok('blorpelmus' in (pd.get('readKept') or []) and 'blorpelmus' in (pd.get('readKeptYou') or []),
+       'v3.25: label D: "Blorpelmus" is kept at once, marked as kept on an earlier label (%s / %s)' % (pd.get('readKept'), pd.get('readKeptYou')))
+    # 4. My lists > Taught names: the food names are listed with "kept as read"; ✕ forgets one
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(400)
+    pg.evaluate("document.getElementById('taughtList').closest('details') && (document.getElementById('taughtList').closest('details').open = true)"); pg.wait_for_timeout(200)
+    tl = pg.inner_text('#taughtList')
+    ok('Konservierungsstoff: Natriumnitrlt' in tl and 'Konservierungsstoff: Natriumnitrit' in tl and 'Blorpelmus' in tl and 'kept as read' in tl.lower(),
+       'v3.25: Taught names lists the food names (%r)' % tl[:200])
+    pg.locator('#taughtList button.x').first.click(); pg.wait_for_timeout(400)
+    ok(len([k for k in pg.evaluate("Object.keys(LC.state.taught)") if k.startswith('food:')]) == 1 and pg.evaluate("localStorage.getItem('lc.taught')").count('food:') == 1,
+       'v3.25: ✕ forgets one taught food name (saved)')
+    ctx.close()
+    b325.close()
+    # 5. reader 13: a Latin label with a Cyrillic list on it reads the Cyrillic list; one-alphabet labels read as in reader 12
+    img = Image.new('RGB', (1300, 1500), (250, 248, 240)); dr = ImageDraw.Draw(img)
+    lat = ['Sastav: pšenično brašno, biljno ulje (repičino,', 'suncokretovo), med 7%, senf 6%, luk 21%,', 'maltodekstrin, šećer, prirodne arome, sol,',
+           'sjemenke gorušice 3,8%, umak od soje, voda,', 'regulator kiselosti: limunska kiselina,', 'ekstrakt kvasca, ekstrakt ružmarina.', 'Uvoznik: Primjer d.o.o., Sarajevo']
+    cyr = ['Съставки: бяло пшенично брашно, растително', 'масло, мед, горчица, лук, малтодекстрин,', 'захар, естествен ароматизант, сол.']
+    for i, line in enumerate(lat): dr.text((60, 120 + i * 60), line, fill=(25, 25, 25), font=font(44))
+    for i, line in enumerate(cyr): dr.text((60, 620 + i * 60), line, fill=(25, 25, 25), font=font(44))
+    mixed = os.path.join(SHOTS, 'v325-mixed.jpg'); img.save(mixed, quality=90)
+    one = []
+    for nm, lines in (('lat', lat), ('cyr', cyr)):
+        img = Image.new('RGB', (1300, 900), (250, 248, 240)); dr = ImageDraw.Draw(img)
+        for i, line in enumerate(lines): dr.text((60, 120 + i * 60), line, fill=(25, 25, 25), font=font(44))
+        f = os.path.join(SHOTS, 'v325-%s.jpg' % nm); img.save(f, quality=90); one.append(base64.b64encode(open(f, 'rb').read()).decode())
+    CMP25 = CMP.replace("'ocr-paddle/paddle-worker-10.js', 'ocr-paddle/paddle-worker-11.js'", "'ocr-paddle/paddle-worker-12.js', 'ocr-paddle/paddle-worker-13.js'")
+    ctx, pg = new_page(p.chromium.launch(), base, 'en-GB')
+    r25 = pg.evaluate(CMP25, [[base64.b64encode(open(mixed, 'rb').read()).decode()], [{'layout': True}]])
+    ok(all(x['error'] is None for x in r25) and r25[0]['script'] == 'lat' and 'Съставки' not in r25[0]['text'] and 'Съставки' in r25[1]['text'] and 'захар' in r25[1]['text'] and 'Sastav' in r25[1]['text'],
+       'v3.25: a mostly Latin label: reader 12 reads the Bulgarian lines with the Latin reader (%r); reader 13 reads them in Cyrillic (%r)' % (r25[0]['text'][-90:], r25[1]['text'][-120:]))
+    r25 = pg.evaluate(CMP25, [one, [{}, {'layout': True}]])
+    ok(all(x['error'] is None for x in r25) and all(a['text'] == b['text'] and a['tsv'] == b['tsv'] and a['script'] == b['script'] for a, b in zip(r25[:4], r25[4:])),
+       'v3.25: one-alphabet labels (Latin, Cyrillic; read, find-box): reader 13 reads the same text, word boxes and alphabet as reader 12')
+    ctx.close()
 
 srv.shutdown()
 
