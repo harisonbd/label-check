@@ -244,6 +244,8 @@ window.LC_TEXT = {
     'ocr.reading': 'Reading the text…',
     'ocr.turning': 'Reading the photo turned…',   // v3.16
     'ocr.again': 'Reading again…',   // v3.19
+    'again.note': 'Checking a 2nd time…', 'again.more.one': 'Read again: 1 more name', 'again.more.other': 'Read again: {n} more names',   // v3.20
+    'again.known.one': 'Read again: 1 more name known', 'again.known.other': 'Read again: {n} more names known', 'again.avoid.one': 'Read again: 1 name to avoid', 'again.avoid.other': 'Read again: {n} names to avoid',
     'ocr.done': 'Done in {s} s. Check the text below and fix wrong words.',
     'ocr.switched': 'Read with {lang}: the text was not in the chosen language.',
     'ocr.little': 'Little text found. Take the photo again: flat, sharp, good light. Or ask Claude below.',
@@ -665,6 +667,8 @@ window.LC_TEXT = {
     'ocr.reading': 'Der Text wird gelesen …',
     'ocr.turning': 'Das Foto wird gedreht gelesen …',   // v3.16
     'ocr.again': 'Wird noch einmal gelesen …',   // v3.19
+    'again.note': 'Wird ein 2. Mal geprüft …', 'again.more.one': 'Noch einmal gelesen: 1 Name mehr', 'again.more.other': 'Noch einmal gelesen: {n} Namen mehr',   // v3.20
+    'again.known.one': 'Noch einmal gelesen: 1 Name mehr erkannt', 'again.known.other': 'Noch einmal gelesen: {n} Namen mehr erkannt', 'again.avoid.one': 'Noch einmal gelesen: 1 Name zu meiden', 'again.avoid.other': 'Noch einmal gelesen: {n} Namen zu meiden',
     'ocr.done': 'Fertig in {s} s. Prüf den Text unten und korrigier falsche Wörter.',
     'ocr.switched': 'Mit {lang} gelesen: Der Text war nicht in der gewählten Sprache.',
     'ocr.little': 'Wenig Text gefunden. Mach das Foto noch einmal: flach, scharf, gutes Licht. Oder frag unten Claude.',
@@ -1086,6 +1090,8 @@ window.LC_TEXT = {
     'ocr.reading': 'Текстът се чете…',
     'ocr.turning': 'Снимката се чете завъртяна…',   // v3.16
     'ocr.again': 'Чете се отново…',   // v3.19
+    'again.note': 'Проверява се втори път…', 'again.more.one': 'Прочетено отново: още 1 име', 'again.more.other': 'Прочетено отново: още {n} имена',   // v3.20
+    'again.known.one': 'Прочетено отново: още 1 познато име', 'again.known.other': 'Прочетено отново: още {n} познати имена', 'again.avoid.one': 'Прочетено отново: 1 име за избягване', 'again.avoid.other': 'Прочетено отново: {n} имена за избягване',
     'ocr.done': 'Готово за {s} с. Провери текста долу и поправи грешните думи.',
     'ocr.switched': 'Прочетено с {lang}: текстът не беше на избрания език.',
     'ocr.little': 'Намерен е малко текст. Снимай отново: равно, ясно, добра светлина. Или питай Claude долу.',

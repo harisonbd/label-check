@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.19' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.21' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v138')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v139')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1537,7 +1537,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-9.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-10.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1586,7 +1586,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-9.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1608,7 +1608,7 @@ with sync_playwright() as p:
     print('v2.95: reader 7 reads misread words against the known words')
     ctx, pg = new_page(bp, base, 'en-GB')
     lexreq = []; ctx.on('request', lambda rq: lexreq.append(rq.url) if rq.url.endswith('/data/lexicon.txt') else None)
-    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-9.js'), out = [];
+    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = [];
       for (const lex of [false, true]) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         out.push(await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: out.length + 1, image: bin, lang: 'eng', lexicon: lex, helpers: 0 }, [bin.buffer]); })); }
       w.terminate(); return out.map(m => ({ text: m.text, lexFixed: m.lexFixed, error: m.error || null })); }"""
@@ -1618,7 +1618,7 @@ with sync_playwright() as p:
     ok(r95[1]['text'] == r95[0]['text'], 'v2.95: clear letters are never changed: a sharp label reads the same with and without the known words')
     ctx.close()
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-9.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1817,16 +1817,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v138'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v139'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v138' not in keys: break
+        if 'label-check-v139' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v138' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v139' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -6272,6 +6272,171 @@ with sync_playwright() as p:
     ok(pg.is_visible('#answer') and fr.get('engine') in ('paddle', 'tess') and fr.get('cleaned') in (None, True), 'v3.19: a label photo is read and checked as before (frame: %s)' % {k2: fr.get(k2) for k2 in ('engine', 'lang', 'conf', 'cleaned', 'turned')})
     ctx.close()
     b319.close()
+
+    # ---- v3.20 (user 10 Dec, mockup line "A1 · note "Checking a 2nd time…" · banner 4 s · tick off · flash on"; and "why does AUTO select the
+    # whole page … isn't it better/faster if we just read a section"): the answer after the 1st read, the 2nd read behind it; the box = the list ----
+    print('v3.20: the answer comes after the 1st read; the 2nd read runs behind it and updates the answer; the AUTO box holds only the list')
+    b320 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    T320 = {'en-GB': ('Checking a 2nd time…', 'Read again: 3 more names', 'Read again: 1 name to avoid'),
+            'de-AT': ('Wird ein 2. Mal geprüft …', 'Noch einmal gelesen: 3 Namen mehr', 'Noch einmal gelesen: 1 Name zu meiden'),
+            'bg-BG': ('Проверява се втори път…', 'Прочетено отново: още 3 имена', 'Прочетено отново: 1 име за избягване')}
+    LBL320 = os.path.join(ROOT, 'tools', 'shots', 'v25-test-label.jpg')
+    MORE = 'Ingredients: Sugar, wheat flour, palm oil, glucose syrup, emulsifier: soya lecithin, colour: tartrazine, salt, flavouring, cocoa butter, vanillin, skimmed milk powder. May contain traces of milk and hazelnuts.'
+    # the 2nd read: a test stand-in, slow enough to see the note (r2 = what the 2nd read gives)
+    AGAIN = "([txt, ms]) => { window.LC_AGAIN = r => new Promise(ok => setTimeout(() => ok(txt === null ? r : { text: txt, tsv: '', conf: 90, engine: r ? r.engine : 'tess', script: r && r.script }), ms)); }"
+    NOTE = """() => { const n = document.getElementById('againNote'), r = document.getElementById('result'), bar = r.querySelector(':scope > .g2bar'), b = document.getElementById('againBan');
+        return { note: n && getComputedStyle(n).display !== 'none' ? n.innerText : null, after: !!n && n.previousElementSibling === bar, ban: b ? b.innerText : null, bad: !!b && b.classList.contains('bad'),
+          flash: document.getElementById('answer') && document.getElementById('answer').classList.contains('flash2'), ring: (document.querySelector('#qCount b') || {}).textContent || '',
+          red: +((document.querySelector('#tile-red .num') || {}).textContent || 0), busy: !!LC.behind(), done: window.LC_AGAIN_DONE || null, side: document.documentElement.scrollWidth > innerWidth + 1 }; }"""
+    def read320(pg, n=1):
+        pg.click('#cardLabel'); pg.set_input_files('#photoPick', [LBL320] * n); pg.wait_for_timeout(500)
+        check_parts(pg); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(200)
+    for loc, w, dark in (('en-GB', 390, True), ('de-AT', 360, False), ('bg-BG', 320, True)):
+        tag = 'v3.20 %s %d %s' % (loc[:2], w, 'dark' if dark else 'light'); T = T320[loc]
+        ctx, pg = new_page(b320, base, loc, dark, w)
+        # 1. a poor 1st read: the answer at once, "Checking a 2nd time…" under the product bar; the 2nd read knows 3 more names: it updates
+        pg.evaluate("window.LC_POOR = true"); pg.evaluate(AGAIN, [MORE, 6000])
+        read320(pg)
+        g = pg.evaluate(NOTE); h0 = pg.evaluate("JSON.parse(localStorage.getItem('lc.history') || '[]').length")
+        ok(g['note'] == T[0] and g['after'] and g['busy'] and not g['ban'] and g['done'] is None and not g['side'], '%s: a poor 1st read shows the answer at once with "%s" under the product bar (%s)' % (tag, T[0], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v320-note.png'))
+        ring1 = g['ring']
+        pg.wait_for_function("() => !!window.LC_AGAIN_DONE", timeout=45000); pg.wait_for_timeout(200)
+        g = pg.evaluate(NOTE); code = g['done']['code']
+        n1, n2 = [int(x.split('/')[1]) for x in (ring1, g['ring'])]
+        prod = pg.evaluate("c => LC.productBy(c).ingredientsText", code)
+        hist = pg.evaluate("c => { const h = JSON.parse(localStorage.getItem('lc.history') || '[]'); return { n: h.length, top: h[0] && h[0].code === c }; }", code)
+        ok(g['note'] is None and g['ban'] == T[1] and not g['bad'] and g['flash'] and n2 == n1 + 3 and 'vanillin' in prod.lower() and hist == {'n': h0, 'top': True} and not g['side'],
+           '%s: the 2nd read knows more: the note goes, the ring %s -> %s flashes, "%s", the product is saved with the new list, History keeps 1 row (%s)' % (tag, ring1, g['ring'], T[1], g))
+        if loc == 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v320-banner.png'))
+        pg.wait_for_timeout(4300)
+        g = pg.evaluate(NOTE)
+        ok(g['ban'] is None and not g['flash'], '%s: the banner goes after 4 s, the flash ends (%s)' % (tag, g))
+        # 2. the 2nd read finds nothing new: the note goes, nothing changes
+        pg.evaluate("window.LC_AGAIN_DONE = null"); pg.evaluate(AGAIN, [None, 5000])
+        pg.click('#homeBtn'); pg.wait_for_timeout(600); read320(pg)
+        g = pg.evaluate(NOTE); ringA = g["ring"]
+        ok(g['note'] == T[0], '%s: 2nd case: the note shows (%s)' % (tag, g))
+        pg.wait_for_function("() => !LC.behind()", timeout=45000); pg.wait_for_timeout(300)
+        g = pg.evaluate(NOTE)
+        ok(g['note'] is None and g['ban'] is None and g['done'] is None and g['ring'] == ringA, '%s: the 2nd read knows nothing more: the note goes, no banner, the answer stays (%s)' % (tag, g))
+        # 3. a name to avoid comes with the 2nd read: a red banner (titanium dioxide, banned in EU food)
+        pg.evaluate("window.LC_AGAIN_DONE = null"); pg.evaluate(AGAIN, [MORE.replace('vanillin', 'titanium dioxide'), 1500])
+        pg.click('#homeBtn'); pg.wait_for_timeout(600); read320(pg)
+        red1 = pg.evaluate(NOTE)['red']
+        pg.wait_for_function("() => !!window.LC_AGAIN_DONE", timeout=45000); pg.wait_for_timeout(200)
+        g = pg.evaluate(NOTE)
+        ok(g['ban'] == T[2] and g['bad'] and g['red'] == red1 + 1, '%s: a name to avoid in the 2nd read: a red "%s" (%s)' % (tag, T[2], g))
+        ctx.close()
+    # 4. you changed the product while the 2nd read ran (Fix names): the 2nd read does not overwrite it
+    ctx, pg = new_page(b320, base, 'en-GB')
+    pg.evaluate("window.LC_POOR = true"); pg.evaluate(AGAIN, [MORE, 6000])
+    read320(pg)
+    code = pg.evaluate("LC.behind() && LC.behind().code")
+    pg.evaluate("c => { const p = LC.productBy(c); p.ingredientsText += ', water'; }", code)   # a change made meanwhile (as a fix does)
+    pg.wait_for_function("() => !LC.behind()", timeout=45000); pg.wait_for_timeout(300)
+    t = pg.evaluate("c => LC.productBy(c).ingredientsText", code); g = pg.evaluate(NOTE)
+    ok(t.endswith(', water') and 'vanillin' not in t.lower() and g['done'] is None and g['note'] is None, 'v3.20: the product changed while the 2nd read ran: it stays as you left it (%s / %s)' % (t[-40:], g))
+    # 5. a new label read stops the 2nd read at once; 2 photos read as before (no 2nd read behind the answer)
+    pg.evaluate(AGAIN, [MORE, 8000]); pg.click('#homeBtn'); pg.wait_for_timeout(600); read320(pg)
+    ok(pg.evaluate("!!LC.behind()"), 'v3.20: the 2nd read runs (before the new read)')
+    pg.evaluate("window.LC_AGAIN_DONE = null"); pg.click('#homeBtn'); pg.wait_for_timeout(600); pg.click('#cardLabel'); pg.wait_for_timeout(300)
+    g = pg.evaluate("({ b: !!LC.behind(), note: !!document.getElementById('againNote') })")
+    ok(not g['b'] and not g['note'], 'v3.20: "Read a label" again stops the 2nd read of the last answer (%s)' % g)
+    pg.wait_for_timeout(8500)
+    ok(pg.evaluate("window.LC_AGAIN_DONE") is None, 'v3.20: the stopped 2nd read changes nothing later')
+    pg.evaluate("window.LC_AGAIN_DONE = null"); pg.evaluate(AGAIN, [MORE, 300]); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(800)
+    read320(pg, 2); pg.wait_for_timeout(1200)
+    ok(not pg.evaluate("!!LC.behind()") and pg.evaluate("window.LC_AGAIN_DONE") is None and not pg.evaluate("!!document.getElementById('againNote')"),
+       'v3.20: 2 photos of a list: read as before (the 2nd read inside the read, no note)')
+    ctx.close()
+    # 6. the sheet over the camera shows the note too (the not-found camera, one photo)
+    b318 = b320   # ctx318 (v3.18) opens its pages in b318, closed after the v3.18 block; b320 has the same fake camera
+    ctx, pg = ctx318('en-GB', 390, 844, True)
+    pg.evaluate("window.LC_POOR = true"); pg.evaluate(AGAIN, [MORE, 6000]); pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900")
+    code315(pg, '4000000320095', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300); pg.click('#vfShut')
+    pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+    g = pg.evaluate(NOTE)
+    ok(g['note'] == T320['en-GB'][0] and g['after'], 'v3.20: the answer sheet over the camera shows "%s" (%s)' % (T320['en-GB'][0], g))
+    pg.screenshot(path=os.path.join(SHOTS, 'v320-sheet.png'))
+    pg.wait_for_function("() => !!window.LC_AGAIN_DONE", timeout=45000); pg.wait_for_timeout(200)
+    g = pg.evaluate(NOTE)
+    ok(g['ban'] == T320['en-GB'][1] and pg.evaluate("document.getElementById('result').classList.contains('rsheet') && history.state && history.state.sheet === 1"),
+       'v3.20: on the sheet the answer updates in place (still the sheet) with "%s" (%s)' % (T320['en-GB'][1], g))
+    ctx.close()
+    # 7. the AUTO box: only the list (not the other languages, the nutrition table, "best before" or the address)
+    ctx, pg = new_page(b320, base, 'en-GB')
+    g = pg.evaluate("""() => { const P = (text, head, y) => ({ text, head, lines: text.split('\\n').map(l => l.split(' ').map(t => ({ t }))), box: [10, y, 500, y + 50] });
+        const de = P('Zutaten: Haferflocken, Weizenflocken, Zucker\\nHerkunft: EU', true, 0), en = P('Ingredients: oat flakes, wheat flakes, sugar', true, 60),
+          de2 = P('Zutaten Füllung: Zucker, Kakaobutter, Vollmilchpulver', true, 60), cont = P('Kakaobutter, Salz, Emulgator Lecithine', false, 60),
+          nut = P('Nährwerte pro 100 g Energie 1600 kJ', false, 120), mark = P('1,9 g', false, 90), best = P('Mindestens haltbar bis: siehe Boden', false, 120), addr = P('Made by: Example GmbH www.example.at', false, 120);
+        const T = l => LC.listOnly(l).map(p => p.text.slice(0, 12));
+        const W = (t, x, y) => ({ t, x, y, w: 10 * t.length, h: 20 });
+        const end = { text: 'Hagebutte, Rotbusch, Kamille,\\nAnis. Nährwerte 100 ml: 1 kcal\\nFett 0 g', head: false, box: [10, 60, 500, 140],
+          lines: [[W('Hagebutte,', 10, 60), W('Rotbusch,', 120, 60), W('Kamille,', 230, 60)], [W('Anis.', 10, 90), W('Nährwerte', 70, 90), W('100', 170, 90), W('ml:', 210, 90), W('1', 250, 90), W('kcal', 270, 90)], [W('Fett', 10, 120), W('0', 60, 120), W('g', 80, 120)]] };
+        const e = LC.listOnly([de, end]);
+        return [T([de, en, nut]), T([de, cont, mark, nut]), T([de, de2, best]), T([de, mark, addr]), T([de]), e.map(p => p.text), e[1] && e[1].box]; }""")
+    ok(g[:5] == [['Zutaten: Haf'], ['Zutaten: Haf', 'Kakaobutter,'], ['Zutaten: Haf', 'Zutaten Füll'], ['Zutaten: Haf'], ['Zutaten: Haf']],
+       'v3.20: the box stops at another language, the nutrition table, "best before" or the maker; a list part and a same-language part stay; small marks are skipped (%s)' % g[:5])
+    ok(g[5] == ['Zutaten: Haferflocken, Weizenflocken, Zucker\nHerkunft: EU', 'Hagebutte, Rotbusch, Kamille,\nAnis. Nährwerte 100 ml: 1 kcal'] and g[6] == [10, 60, 310, 110],
+       'v3.20: a piece with the end of the list and then the nutrition table keeps the list lines ("Anis. Nährwerte …"), not the lines after (%s)' % g[5:])
+    read320(pg)
+    lf = pg.evaluate("LC.lastFind()")
+    ok(lf and lf['box'] >= 1 and lf['box'] <= len(lf['list']), 'v3.20: the finder still finds the list on a photo; the box uses %s of %s pieces (%s)' % (lf and lf['box'], lf and len(lf['list']), lf))
+    ctx.close()
+    # 8. the Paddle reader: stopping the 2nd read (a new label read) keeps Paddle (it does not fall back to Tesseract)
+    bp320 = p.chromium.launch()
+    _np320 = bp320.new_context
+    def _nc320(*a, **k):
+        c = _np320(*a, **k); c.add_init_script("try { localStorage.setItem('lc.setupDone', 'true'); } catch (e) {}"); return c
+    bp320.new_context = _nc320
+    ctx, pg = new_page(bp320, base, 'en-GB')
+    pg.evaluate("window.LC_POOR = true")
+    read320(pg)
+    g1 = pg.evaluate("({ b: !!LC.behind() && LC.behind().busy, e: ((LC.getRep().frames || [])[0] || {}).engine })")
+    pg.click('#homeBtn'); pg.wait_for_timeout(300); pg.click('#cardLabel'); pg.wait_for_timeout(300)
+    g2 = pg.evaluate("({ b: !!LC.behind() })")
+    pg.evaluate("window.LC_POOR = false"); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(600)
+    read320(pg)
+    g3 = pg.evaluate("({ e: ((LC.getRep().frames || [])[0] || {}).engine })")
+    ok(g1['b'] and g1['e'] == 'paddle' and not g2['b'] and g3['e'] == 'paddle', 'v3.20: Paddle: the 2nd read runs behind the answer; a new label read stops it; the next read is Paddle again (%s %s %s)' % (g1, g2, g3))
+    ctx.close()
+    bp320.close()
+    b320.close()
+
+    # ---- v3.21: 3 small bugs seen 10 Dec (Fix names counter after "Later"; no photo strip for "… freeze-dried"; a misread hidden in a bracket) ----
+    print('v3.21: Fix names counts the names you put off; a name with a hyphen word finds its photo strip; a lost comma in a bracket is marked to fix')
+    b321 = force_tess(p.chromium.launch())
+    for loc, w, dark, T in (('en-GB', 390, True, ('name 1 of 2', 'name 2 of 2', '1 name to fix')), ('de-AT', 360, False, ('Name 1 von 2', 'Name 2 von 2', '1 Name zu klären')),
+                            ('bg-BG', 320, True, ('име 1 от 2', 'име 2 от 2', '1 име за поправка'))):
+        tag = 'v3.21 %s %d %s' % (loc[:2], w, 'dark' if dark else 'light')
+        ctx, pg = new_page(b321, base, loc, dark, w)
+        MU321 = 'Ingredients: 46 % oat flakes, wheat flakes, 7 % chocolate pieces dark (cocoa mass, cane sugar, cocoa butter, emulsifier: lecithins), dried ground dates, 3.5 % sour cherries freeze-dried, cocoa powder partially de-oiled.'
+        # the photo of the list with the reader's words (as a read saves them): "freeze-dried," and "de-oiled." are one word each
+        pg.evaluate("""async t => { const c = document.createElement('canvas'); c.width = 600; c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#eee'; x.fillRect(0, 0, 600, 300);
+            const f = new File([await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8))], 'p.jpg', { type: 'image/jpeg' });
+            const ws = t.split(' '), words = ws.map((w, i) => [w, 0.02 + (i % 8) * 0.12, 0.1 + Math.floor(i / 8) * 0.12, 0.1, 0.06]);
+            LC.savePhotos('label-321mu', [f], [words]); }""", MU321)
+        pg.wait_for_timeout(800)
+        pg.evaluate("t => LC.showProduct({ code: 'label-321mu', kind: 'food', source: 'label', name: '', ingredientsText: t, texts: [t], read: { photo: true, list: true }, tags: [], allergens: [], analysis: [] })", MU321)
+        pg.wait_for_selector('#result:not([hidden]) #fixTile'); pg.wait_for_timeout(300)
+        pg.click('#fixTile'); pg.wait_for_selector('#fixScreen'); pg.wait_for_timeout(900)
+        FX = "() => { const b = document.getElementById('fxsStrips'); return { read: document.getElementById('fxsRead').innerText, strip: !!b && !b.hidden && b.children.length > 0, on: [...document.querySelectorAll('#fxsDots i')].map(i => i.className || '-') }; }"
+        g1 = pg.evaluate(FX); pg.click('#fxsLater'); pg.wait_for_timeout(900); g2 = pg.evaluate(FX)
+        ok(g1['read'].endswith(T[0]) and 'freeze-dried' in g1['read'] and g1['on'] == ['on', '-'] and g2['read'].endswith(T[1]) and 'de-oiled' in g2['read'] and g2['on'] == ['-', 'on'],
+           '%s: "Later" moves the counter on: "%s" -> "%s" and the 2nd dot (%s / %s)' % (tag, T[0], T[1], g1, g2))
+        ok(g1['strip'] and g2['strip'], '%s: both names show where they are on the photo ("… freeze-dried" too: the photo has it as one word) (%s / %s)' % (tag, g1['strip'], g2['strip']))
+        # a lost comma inside a bracket of a known name: the misread gets its own row, marked to fix
+        pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(600)
+        t3 = 'Ingredients: 46 % oat flakes, wheat flakes, 7 % chocolate pieces dark (cocoa mass, cane sugo cocoa butter, emulsifier. lecithins), dried ground dates, salt.'
+        pg.evaluate("t => LC.showProduct({ code: 'label-321br', kind: 'food', source: 'label', name: '', ingredientsText: t, texts: [t], read: { photo: true, list: true }, tags: [], allergens: [], analysis: [] })", t3)
+        pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+        g = pg.evaluate("[(document.querySelector('#qCount b') || {}).textContent, (document.getElementById('fixBtn') || {}).innerText || '']")
+        pg.click('#fixTile'); pg.wait_for_selector('#fixScreen'); pg.wait_for_timeout(400)
+        r3 = pg.inner_text('#fxsRead'); o3 = pg.evaluate("[...document.querySelectorAll('#fixScreen .fxs-best')].map(b => b.innerText.split('\\n')[0])")
+        ok(g == ['6/7', T[2]] and 'cane sugo cocoa butter' in r3 and any('ocoa butter' in x for x in o3), '%s: "(cocoa mass, cane sugo cocoa butter, …)": the misread is its own row, to fix, with the split to pick (%s %s %s)' % (tag, g, r3, o3))
+        ctx.close()
+    b321.close()
 
 srv.shutdown()
 

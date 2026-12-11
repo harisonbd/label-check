@@ -507,6 +507,13 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(heads.length === 2 && LCDB.headCount(heads[0]) === 5 && LCDB.unHead(heads[0]) === '80% Mozzarella Cheese Sticks in Breadcrumbs' && LCDB.headCount(heads[1]) === 5,
       'two parts in brackets: 2 heads with 5 names each: ' + g.map(x => LCDB.isHead(x) ? '[' + LCDB.unHead(x) + ' ' + LCDB.headCount(x) + ']' : x).join(' | '));
     ok(LCDB.splitIngredients('Mehl (Weizen, Roggen, Reis), Wasser').join('|') === 'Mehl (Weizen, Roggen, Reis)|Wasser', 'without "parts" the old split stays: ' + LCDB.splitIngredients('Mehl (Weizen, Roggen, Reis), Wasser').join('|'));
+    // v3.21 (user's muesli, 10 Dec): a lost comma inside a bracket ("cane sugo cocoa butter" = cane sugar + cocoa butter): 3 names that are
+    // really 4 are a group, so the misread gets its own row (to fix); a 3-name bracket of plain names or "in variable proportions" stays one
+    const mu = LCDB.labelSegments('Ingredients: 46 % oat flakes, 7 % chocolate pieces dark (cocoa mass, cane sugo cocoa butter, emulsifier. lecithins), salt.').segs.map(x => LCDB.unHead(x));
+    ok(mu.includes('cane sugo cocoa butter') && mu.includes('cocoa mass') && mu.includes('7 % chocolate pieces dark'), 'v3.21: a lost comma in a bracket: each name its own row: ' + mu.join(' | '));
+    const vo = LCDB.labelSegments('Ingredients: vegetable oils (rapeseed, sunflower, linseed in variable proportions), water, salt.').segs;
+    const ml = LCDB.labelSegments('Ingredients: Mehl (Weizen, Roggen, Reis), Wasser, Salz.').segs;
+    ok(vo.length === 3 && /^vegetable oils \(/.test(vo[0]) && ml.length === 3 && /^Mehl \(/.test(ml[0]), 'v3.21: "(rapeseed, sunflower, linseed in variable proportions)" and "Mehl (Weizen, Roggen, Reis)" stay one row: ' + JSON.stringify([vo, ml]));
     const tr = LCDB.labelSegments('sugar, salt. May also contain egg');
     ok(tr.traceFrom === 3 && tr.segs[2] === 'May also contain egg', '"May also contain Egg" = traces: ' + JSON.stringify(tr));
     ok(LCDB.checkFood('flour, egg yolk', 'en').allergens.some(a => (a.id || a) === 'eggs'), 'egg yolk = eggs');

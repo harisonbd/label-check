@@ -551,7 +551,20 @@
       if (dd === 0 && /[,;]/.test(ch)) { items.push(cur); cur = ''; } else cur += ch;
     }
     items.push(cur);
-    return items.length >= 4 && items.every(x => /\p{L}{3}/u.test(x.replace(/\([^()]*\)/g, ''))) ? j : -1;
+    // v3.21 (user's muesli, 10 Dec: "chocolate pieces dark (cocoa mass, cane sugo cocoa butter, emulsifier. lecithins)": the reader lost a
+    // comma, 4 names looked like 3, the bracket stayed one row behind its known name and the misread was not marked to fix): 3 names where
+    // one is 3+ words the data does not know, made of 2 names: the start known or a look-alike of a known name ("cane sugo" ~ cane
+    // sugar), the end known ("cocoa butter") = a lost comma: a group too. Not "linseed in variable proportions" (gold 750: these stay)
+    const glued = x => {
+      const y = x.replace(/\([^()]*\)/g, '').trim(), w = y.split(/\s+/).filter(Boolean);
+      if (w.filter(v => /\p{L}{2}/u.test(v)).length < 3 || knownFood(y)) return false;
+      for (let k = 1; k < w.length; k++) {
+        const head = w.slice(0, k).join(' '), tail = w.slice(k).join(' ');
+        if (head.replace(/[^\p{L}]/gu, '').length >= 4 && tail.replace(/[^\p{L}]/gu, '').length >= 5 && knownFood(tail) && (knownFood(head) || closestFood(head).length)) return true;
+      }
+      return false;
+    };
+    return (items.length >= 4 || (items.length === 3 && items.some(glued))) && items.every(x => /\p{L}{3}/u.test(x.replace(/\([^()]*\)/g, ''))) ? j : -1;
   }
   // v3.08 (Felix ketchup, user 8 Dec): a German short form with a hyphen holds two names: "Säuerungsmittel Milch- und
   // Citronensäure" = Milchsäure + Citronensäure ("Milch-" alone was found as the allergen milk; lactic acid is no milk),

@@ -2114,7 +2114,7 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 #result.rsheet { position: fixed; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--sab)); z-index: 9; margin: 0 auto; max-width: 640px;
   max-height: calc(100dvh - var(--nav-h) - var(--sab) - 72px); overflow-y: auto; overscroll-behavior: contain;
   padding: 8px 16px 14px; background: var(--card); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 28px rgba(0, 0, 0, .45); transition: transform .15s ease-out; }
-#result.rsheet > :not(.g2bar):not(#answer):not(.rsgrab):not(.rsbar):not(.rshint) { display: none !important; }
+#result.rsheet > :not(.g2bar):not(#answer):not(.rsgrab):not(.rsbar):not(.rshint):not(.again2) { display: none !important; }
 #result.rsheet .g2bar { position: static; background: transparent; margin: 0 -16px 2px; padding-top: 0; }
 #result.rsheet #resBack { display: none; }
 #result.rsheet #answer { margin-top: 0; }
@@ -2181,3 +2181,18 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .qagainbtn { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 650; }
 .qagainbtn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 380px) { .qbar.qhome .btn svg, .rsbar .btn svg { display: none; } .qbar.qhome .btn, .rsbar .btn { padding-left: 8px; padding-right: 8px; } }
+
+/* v3.20: the 2nd read behind the answer: the note while it runs, the banner and the flash when it changed the answer */
+.again2 { display: flex; align-items: center; gap: 9px; margin: 2px 0 10px; padding: 9px 12px; border-radius: 12px; font-weight: 650; font-size: .95rem; line-height: 1.3; }
+.againnote { position: relative; overflow: hidden; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); }
+.againnote .sp { flex: none; width: 16px; height: 16px; border: 2.5px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: again-spin .8s linear infinite; }
+.againnote .pb { position: absolute; left: 0; bottom: 0; height: 3px; width: 35%; background: var(--accent); border-radius: 3px; animation: again-run 1.6s ease-in-out infinite; }
+@keyframes again-spin { to { transform: rotate(360deg); } }
+@keyframes again-run { 0% { left: -35%; } 100% { left: 100%; } }
+.againban { background: #5FD39A; color: #08140E; font-weight: 780; font-size: 1rem; animation: again-in .25s ease; }
+.againban.bad { background: #D93B30; color: #fff; }
+.againban svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes again-in { from { transform: translateY(-6px); opacity: 0; } }
+#answer.flash2 .g2ring, #answer.flash2 .g2t:not(.zero) { animation: again-flash .7s ease 3; }
+@keyframes again-flash { 50% { filter: drop-shadow(0 0 7px #5FD39A) brightness(1.2); transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .againnote .sp, .againnote .pb, .againban, #answer.flash2 .g2ring, #answer.flash2 .g2t { animation: none; } .againnote .pb { left: 0; width: 100%; opacity: .5; } }

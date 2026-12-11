@@ -1489,6 +1489,7 @@
     renderGroups();
     r.hidden = false;
     if (history.state && history.state.sheet && history.state.code === p.code) sheetDress(r);   // v3.15
+    againNote();                                                       // v3.20
     return a;
   }
 
@@ -3450,6 +3451,10 @@
         if (!idx && (tokens.length >= 2 || tokens[0].length >= 5)) idx = matchName(tokens, W, 0);
         // v3.06: the list can start after 60 words (a label in 3 languages, BiH / BG / GR): until the first name is found, look further on
         if (!idx && !frames.length && (tokens.length >= 2 || tokens[0].length >= 4)) for (let st = 55; st < W.length && !idx; st += 55) idx = matchName(tokens, W, st);
+        // v3.21 (user 10 Dec, muesli: "3.5 % sour cherries freeze-dried" had no photo strip on Fix names): the photo has "freeze-dried" as one
+        // word, the name was cut into "freeze" + "dried" (2 of 4 words found). Not found: the name's words with the hyphen kept
+        const whole = String(readText(p, it)).split(/[^\p{L}\p{N}-]+/u).map(fwN).filter(x => x.length >= 2).slice(0, 8);
+        if (!idx && whole.join() !== tokens.join() && whole.length) { idx = matchName(whole, W, from); if (!idx && (whole.length >= 2 || whole[0].length >= 5)) idx = matchName(whole, W, 0); }
         if (!idx || idx.some(j => used.has(j))) return;
         const nx = Math.max(...idx) + 1;   // "(37" + "%)," : the bit with no letters right after the name goes in its frame
         if (nx < W.length && !W[nx] && !used.has(nx) && /[%)\]]/.test(words[nx][0]) && /[%(\[]/.test(readText(p, it))) idx.push(nx);
@@ -3911,13 +3916,15 @@
     if (!it) { fixOn.cur = null; return [bar, fixEnd(p, items)]; }
     fixOn.cur = fxKey(p, it);
     const nd = fixOn.done.length, n = nd + q.length, kind = doubtOf(p, it), mk = photoMark(p, it), M = p.read && p.read.marks;
-    const dots = el('div', { class: 'fxs-dots', id: 'fxsDots', 'aria-hidden': 'true' }, ...Array.from({ length: n }, (_, j) => el('i', { class: j < nd ? 'ok' : j === nd ? 'on' : null })));
+    // v3.21 (user 10 Dec: the counter stayed "name 1 of 2" after "Later"): the names you put off count as seen: "name 2 of 2"
+    const seen = q.filter(x => x !== it && fixOn.later.includes(fxKey(p, x))).length, at = Math.min(n - 1, nd + seen);
+    const dots = el('div', { class: 'fxs-dots', id: 'fxsDots', 'aria-hidden': 'true' }, ...Array.from({ length: n }, (_, j) => el('i', { class: j < nd ? 'ok' : j === at ? 'on' : null })));
     const ch = rdChange(p, it), raw = rawSeg(it.r.text).replace(/\.$/, '');
     const read = el('p', { class: 'fxs-read', id: 'fxsRead' });
     if ((kind === 'dis' || kind === 'one') && mk) read.append(kind === 'dis' ? t('rq.whyDis') : t('rq.whyOne', { i: photoNo(M, Math.max(0, mk.r.findIndex(Boolean))) }));
     else if (ch && !ch.added) read.append(t('rd.read') + ' ', el('b', { text: '“' + ch.from + '”' }), ' → ' + t('rd.now') + ' ', el('b', { text: String(ch.to).split(/\s*,\s*/).map(cleanSeg).join(', ') }));
     else read.append(t('rd.read') + ' ', el('b', { text: '“' + raw + '”' }));
-    read.append(' · ' + t('fxs.of', { i: nd + 1, n }));
+    read.append(' · ' + t('fxs.of', { i: at + 1, n }));
     const head = el('div', { class: 'fxs-head' }, el('p', { class: 'fxs-q', id: 'fxsQ', text: t(kind === 'dis' ? 'rq.qDis' : kind === 'one' ? 'rq.qOne' : 'rq.qUnk') }), read);
     return [bar, el('div', { class: 'fxs', id: 'fixScreen' }, dots, fixStrips(p, items, it, mk), head,
       ...(fixOn.typing ? fixType(p, it) : fixChoices(p, it, kind, mk)),
@@ -4525,6 +4532,7 @@
     capMode = false;                                // v2.91
     edgeStop();                                     // v2.93
     labelGen++;                                     // v2.76: a read still running from before is dropped
+    againStop();                                    // v3.20
     const keep = keepStatus && !$('status').hidden;
     showPanel('labelPanel');
     pickCode = null;
@@ -5010,7 +5018,7 @@
   // v2.76 (user 2 Dec: "when the app analyses the label I cannot close it or go back, no button"): the Back bar now stays
   // on the photo screen. A read that is still running when you leave (Back) or open the label screen again is dropped,
   // so no result opens later by itself.
-  let labelGen = 0, partsBusy = false;
+  let labelGen = 0, partsBusy = false, soloRead = false;   // v3.20: soloRead = one photo of a list is read (the 2nd read can wait)
   // v2.77 (user 3 Dec: "make it work also if I close the phone screen; it stopped the process"; app 1.0.8): while a label
   // is read, the Android app keeps the screen on and, if you turn it off, goes on reading (a notice "Reading the label…";
   // when it ends and the app is not on the screen: "The label is read"). In a browser the screen only stays on (wake lock).
@@ -5871,7 +5879,8 @@
     camOpen = false; stopPhotoCam();
     setCamUi(false, true);
     $('photoStart').hidden = true;
-    collect = []; partsBusy = true; bgStart();
+    collect = []; partsBusy = true; bgStart(); againStop();
+    soloRead = files.length === 1 && !(base && base.text);                // v3.20
     autoMarks(true, partsList.every(x => x.mine));                       // v3.18
     readPct = 0; readPart = { base: 0, span: 1 }; readDone = null; setReadPct(0.01);   // v2.85
     const pc = $('photoCam'), lp = $('labelPanel');
@@ -5892,11 +5901,100 @@
         await onOcrRead();
         if (files.length > 1) setProg((i + 1) / files.length);
       }
-    } finally { partsBusy = false; autoMarks(false); bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
+    } finally { partsBusy = false; soloRead = false; autoMarks(false); bgStop(!readLeft(gen)); partTag = ''; readingIdx = -1; setProg(null); pc.hidden = true; pc.classList.remove('reading'); lp.classList.remove('reading'); readPart = { base: 0, span: 1 }; showReadProgress(); }
     if (readLeft(gen)) { if (gen === labelGen) collect = null; return; }
     const got = collect; collect = null;
     rep = { frames: (base && rep ? rep.frames : []).concat(got.map(x => x.fr)), photos: (base && rep ? rep.photos : []).concat(wholes),
       boxes: (base && rep ? (rep.boxes || rep.photos.map(() => null)) : []).concat(wholes.map((_, i) => (got.find(x => x.idx === i) || {}).words || null)) };   // v2.92
+    const J = await joinReads(got, base, files.length, wholes.length);
+    let text = J.text; lastRead = J.lr;
+    clearParts();
+    setPhotoMode(true);
+    $('labelText').value = text;
+    updateKindGuess();
+    renderFixes();
+    if (text.replace(/[^\p{L}]/gu, '').length < 12) { ocrStatus(t('ocr.little'), 'warn'); setPhotoMode(true, true); if (awayFromLabel()) readFinished({ code: null }); return; }
+    ocrStatus('');
+    const later = got.length === 1 && got[0].later ? got[0].later : null;   // v3.20
+    if (awayFromLabel()) { const d = onCheckLabel(true); readFinished(d); if (later && d && d.code) againBehind(later, d.code); return; }   // v2.85
+    buzzNext = true;
+    const code = onCheckLabel();
+    if (later && code) againBehind(later, code);
+  }
+  // ---------- v3.20 (user 10 Dec, market test "make it work first and then check the optimization"; picked "A1 · note "Checking a 2nd
+  // time…" · banner 4 s · tick off · flash on"): a poor 1st read of one photo shows its answer at once. The 2nd read (the cleaned-up copy,
+  // v3.19) runs behind it with the note "Checking a 2nd time…". When it knows 1+ more names, the answer is checked again with it: the
+  // numbers flash and a banner says what changed (red when there are more names to avoid). Not when you changed the product meanwhile,
+  // or a new label read started (that stops the 2nd read at once). The user's 12 photos: 6 got a 2nd read, 1 kept it; muesli 25.3 -> 15.5 s.
+  let behind = null;                                     // { code, gen, snap, busy } while the 2nd read runs
+  async function againBehind(L, code) {
+    const p0 = productBy(code);
+    if (!p0 || readLeft(L.gen)) return;
+    const me = behind = { code, gen: L.gen, snap: JSON.stringify(p0), busy: true };
+    againNote();
+    let r2 = null;
+    try { r2 = await ocrRun(await cleanCopy(L.image), L.used, Object.assign({ quiet: true }, L.script ? { script: L.script } : {})); } catch (e) { r2 = null; }
+    if (navigator.webdriver && typeof window.LC_AGAIN === 'function') r2 = await window.LC_AGAIN(r2);   // tests: the 2nd read
+    me.busy = false;
+    const same = () => behind === me && !readLeft(L.gen) && L.file === ocrFile && JSON.stringify(productBy(code) || null) === me.snap && !(fixOn && fixOn.code === code);
+    const end = () => { if (behind === me) behind = null; againNote(); };
+    if (!r2 || !same() || listKnown(r2).known < L.k1.known + 1) { end(); return; }
+    const R = await readOut(r2, r_lang(r2, L.used), { switched: L.switched, cleaned: true });
+    const words = boxWords(r2.tsv);
+    const item = { text: R.text, conf: r2.conf, list: R.lr.list, single: R.single, fr: R.frame, words, idx: L.idx, blocks: R.blocks, cross: R.cross };
+    const J = L.direct ? { text: R.text, lr: R.lr } : await joinReads([item], null, 1, 1);   // one photo read alone, or from the camera (readParts)
+    if (!same() || J.text.replace(/[^\p{L}]/gu, '').length < 12) { end(); return; }
+    behind = null;
+    const p1 = productBy(code), a1 = analyze(p1);
+    if (rep && rep.frames && rep.frames.length) { rep.frames[rep.frames.length - 1] = R.frame; if (rep.boxes) rep.boxes[rep.boxes.length - 1] = words; }
+    lastRead = J.lr;
+    $('labelText').value = J.text;
+    const p2 = onCheckLabel({ update: code }), a2 = analyze(p2);
+    const h = state.history.find(x => x.code === code);
+    if (h) { h.verdict = a2.verdict; store.set('history', state.history); renderHistory(); }   // the History row keeps its place
+    if (readDone && readDone.code === code) { readDone.v = shownV(a2); renderReadRow(); }
+    if (state.current && state.current.p.code === code && !$('result').hidden && !fixOn) { renderResult(p2); againBanner(p1, a1, p2, a2); }
+    else againNote();
+    if (navigator.webdriver) window.LC_AGAIN_DONE = { code, text: J.text };   // tests
+  }
+  function againStop() {                                 // a new label read: the 2nd read stops, the reader is free at once
+    const b = behind;
+    if (!b) return;
+    behind = null;
+    againNote();
+    if (b.busy && paddleWorker) {
+      paddleWorker.terminate(); paddleWorker = null;
+      Object.keys(ocrWait).forEach(id => { if (ocrWait[id].kind === 'paddle') { ocrWait[id].reject(new Error('stop')); delete ocrWait[id]; } });
+    }
+  }
+  function againNote() {                                 // "Checking a 2nd time…" under the product bar of this answer
+    const r = $('result'), old = $('againNote');
+    const on = !!(behind && r && !r.hidden && state.current && state.current.p.code === behind.code && !(fixOn && fixOn.code === behind.code));
+    if (!on) { if (old) old.remove(); return; }
+    const bar = r.querySelector(':scope > .g2bar');
+    if (old || !bar) return;
+    bar.after(el('div', { class: 'again2 againnote', id: 'againNote', role: 'status' },
+      el('i', { class: 'sp', 'aria-hidden': 'true' }), el('span', { text: t('again.note') }), el('i', { class: 'pb', 'aria-hidden': 'true' })));
+  }
+  function ringNums(p, a) {                              // the numbers of the ring: names, names checked, names to avoid
+    const items = readItems(p, a), fx = fixOf(p, items), seg = ringOf(items, fx);
+    return { n: seg.length, ok: seg.length - fx.length, red: a.rows.filter(r => r.group === 'red').length };
+  }
+  function againBanner(p1, a1, p2, a2) {
+    const r = $('result'), bar = r && r.querySelector(':scope > .g2bar');
+    if (!bar) return;
+    const x = ringNums(p1, a1), y = ringNums(p2, a2), bad = y.red > x.red;
+    const txt = bad ? tn('again.avoid', y.red - x.red) : y.n > x.n ? tn('again.more', y.n - x.n) : tn('again.known', Math.max(1, y.ok - x.ok));
+    const old = $('againBan'); if (old) old.remove();
+    const ban = el('div', { class: 'again2 againban' + (bad ? ' bad' : ''), id: 'againBan', role: 'status' }, icon(bad ? ICON.warn : ICON.ok), el('span', { text: txt }));
+    bar.after(ban);
+    setTimeout(() => ban.remove(), 4000);
+    const ans = $('answer');
+    if (ans) { ans.classList.add('flash2'); setTimeout(() => ans.classList.remove('flash2'), 2200); }
+    if (bad) buzz(a2.verdict);
+  }
+  // v3.20: the reads of one label -> one list and how it was read (readParts, and the 2nd read behind the answer)
+  async function joinReads(got, base, nFiles, nw) {
     // frames that are too blurry (a sweep) add only junk: keep reads with confidence 50+ and some text
     const keep = got.filter(x => x.conf >= 50 && x.text.replace(/[^\p{L}]/gu, '').length >= 15);
     const use = oneListLang(keep.length ? keep : got);
@@ -5905,7 +6003,7 @@
     if (use.length + (base && base.text ? 1 : 0) > 1) {
       text = dedupeNames(text);                                 // fallback
       // v3.03: the lists are lined up by order (alignMerge); consensusNames only when the photos share no names (other parts of a list)
-      const ins = (base && base.text ? [{ text: base.text, ph: rep.photos.length - wholes.length === 1 ? 0 : -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - wholes.length + x.idx })));
+      const ins = (base && base.text ? [{ text: base.text, ph: rep.photos.length - nw === 1 ? 0 : -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - nw + x.idx })));
       const am = alignMerge(ins.map(x => x.text));
       if (am && am.names.length >= 3) {
         text = am.text;
@@ -5926,20 +6024,11 @@
     const hm = use.map(x => String(x.text).match(new RegExp(HEAD_RE.source, 'iu'))).find(Boolean), mainLang = hm ? headLang(hm[1]) : null;
     const cx = mainLang ? await crossRead(text, got.flatMap(x => x.blocks || []), mainLang) : null;
     if (cx) { if (cx.fixes.length) text = cx.text; crossFix.push(...cx.fixes); cx.langs.forEach(l => crossLangs.add(l)); }
-    lastRead = { photo: true, list: use.some(x => x.list) || !!(base && base.list), single: use.length === 1 && !(base && base.text) && !!use[0].single, conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: files.length + (base && base.text ? 1 : 0),
+    const lr = { photo: true, list: use.some(x => x.list) || !!(base && base.list), single: use.length === 1 && !(base && base.text) && !!use[0].single, conf: confs.length ? Math.round(Math.min(...confs)) : undefined, photos: nFiles + (base && base.text ? 1 : 0),
       lang: lw && lw.fr ? lw.fr.lang : undefined, head: lw && lw.fr && lw.fr.head ? lw.fr.head : undefined };   // v2.92: the language and the word that told it
-    if (crossLangs.size) lastRead.cross = { langs: [...crossLangs], fixes: crossFix };
-    if (merged) lastRead.marks = merged;                          // v3.03: which photo read each name
-    clearParts();
-    setPhotoMode(true);
-    $('labelText').value = text;
-    updateKindGuess();
-    renderFixes();
-    if (text.replace(/[^\p{L}]/gu, '').length < 12) { ocrStatus(t('ocr.little'), 'warn'); setPhotoMode(true, true); if (awayFromLabel()) readFinished({ code: null }); return; }
-    ocrStatus('');
-    if (awayFromLabel()) { readFinished(onCheckLabel(true)); return; }   // v2.85
-    buzzNext = true;
-    onCheckLabel();
+    if (crossLangs.size) lr.cross = { langs: [...crossLangs], fixes: crossFix };
+    if (merged) lr.marks = merged;                          // v3.03: which photo read each name
+    return { text, lr };
   }
   // v2.51 (user's rule: the English list first, then the Cyrillic one, other languages left out): when the photos of one
   // label read lists in different languages (a sweep over a BG + EN label), only the photos of one list language are joined.
@@ -6230,6 +6319,40 @@
     return { png, W, H };
   }
 
+  // v3.20 (user 10 Dec: "why does AUTO select the whole page, isnt it better/faster if we just read a section"): the box holds only
+  // the list. listFrom takes every piece after the heading when the list does not end with a dot (the muesli: the English list, the
+  // nutrition table, "best before" and the maker = 36 % of the photo; the German list alone 8 %). The box stops at a list in
+  // another language, a nutrition table, "best before" or an address (a piece that has the end of the list first keeps those lines);
+  // lines and numbers between are left out. The other lists still
+  // check this one (findAll). The user's 12 photos: 12.6 -> 10.5 s on average, the same lists.
+  const NOT_LIST = /(n[äa]hrwert|nutrition|nutritionnelle|nutrizional|hranjiv|hranilna|výživov|tápérték|odżywcz|nutriționale|хранителн|\benerg(ie|y|ia|ía)\b|енергийн|\bkcal\b|\bkj\b|mindestens haltbar|best before|à consommer|consumarsi|upotrijebiti|spotřebujte|megőrzi|spożyć|a se consuma|годен до|най-добър|hergestellt|made by|produced by|produziert|произведен|výrobce|gyártó|producent|proizvođač|www\.|@)/iu;
+  function pieceLang(p) {
+    for (const ws of p.lines) for (const w of ws) { if (!isListHead(w.t)) continue; const l = headLang(String(w.t).split(/[\/:：]/)[0]); if (l) return l; }
+    return null;
+  }
+  function listOnly(list) {
+    if (!list || list.length < 2) return list || [];
+    const out = [list[0]], lang = pieceLang(list[0]);
+    for (const p of list.slice(1)) {
+      if ((p.text.match(/\p{L}/gu) || []).length < 12) continue;           // a line, a number, a small mark
+      if (NOT_LIST.test(p.text)) {                                         // the lines before it stay (the list can end on that line: "Anis. Nährwerte …")
+        const keep = [];
+        for (const ws of p.lines) {
+          const tx = ws.map(w => w.t).join(' '), at = tx.search(NOT_LIST);
+          if (at < 0) { keep.push(ws); continue; }
+          if ((tx.slice(0, at).match(/\p{L}/gu) || []).length >= 3) keep.push(ws);
+          break;
+        }
+        const wd = keep.flat();
+        if (wd.length && wd.every(w => isFinite(w.x))) out.push({ text: keep.map(ws => ws.map(w => w.t).join(' ')).join('\n'), lines: keep, words: wd, head: p.head,
+          box: [Math.min(...wd.map(w => w.x)), Math.min(...wd.map(w => w.y)), Math.max(...wd.map(w => w.x + w.w)), Math.max(...wd.map(w => w.y + w.h))] });
+        break;
+      }
+      if (p.head) { const l = pieceLang(p); if (!lang || !l || l !== lang) break; }   // a list in another language (the same language goes on)
+      out.push(p);
+    }
+    return out;
+  }
   async function findList(file) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     let { png, W, H } = await photoPng(bmp, 1200, false);
@@ -6260,12 +6383,13 @@
     if (bmp.close) bmp.close();
     findAll = { file, text: pieces.map(p => p.text).join('\n') };   // v2.94: all text of the photo (the lists in the other languages too)
     nameHint = nameFromPieces(pieces, list || []);
-    lastFind = { W, H, list: (list || []).map(p => ({ box: p.box, text: p.text.slice(0, 60) + ' … ' + p.text.slice(-25) })) };   // for tests
+    lastFind = { W, H, list: (list || []).map(p => ({ box: p.box, text: p.text.slice(0, 60) + ' … ' + p.text.slice(-25) })), box: list ? listOnly(list).length : 0 };   // for tests
     if (!list) { ocrStatus(t('ocr.notFound'), ''); return null; }
     if (!cropTouched) {
-      // all pieces of the list (a short line can end a piece early): one box around them
-      const pad = 0.025, x0 = Math.min(...list.map(p => p.box[0])), y0 = Math.min(...list.map(p => p.box[1])),
-        x1 = Math.max(...list.map(p => p.box[2])), y1 = Math.max(...list.map(p => p.box[3]));
+      // all pieces of the list (a short line can end a piece early): one box around them (v3.20: only the list itself, listOnly)
+      const box = listOnly(list);
+      const pad = 0.025, x0 = Math.min(...box.map(p => p.box[0])), y0 = Math.min(...box.map(p => p.box[1])),
+        x1 = Math.max(...box.map(p => p.box[2])), y1 = Math.max(...box.map(p => p.box[3]));
       const x = Math.max(0, x0 / W - pad), y = Math.max(0, y0 / H - pad);
       Object.assign(crop, { x, y, w: Math.min(1, x1 / W + pad) - x, h: Math.min(1, y1 / H + pad) - y });
       drawCrop();
@@ -6364,7 +6488,7 @@
   let paddleWorker = null, paddleDead = false;
   const paddleOK = () => store.get('ocrEngine', 'paddle') !== 'tess' && !paddleDead && typeof OffscreenCanvas !== 'undefined' && typeof WebAssembly === 'object';
   function workerRun(kind, image, lang, opts) {
-    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-9.js' : 'ocr/ocr-worker-2.js';   // v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word; v3.05: 9 = word beam search
+    const url = kind === 'paddle' ? 'ocr-paddle/paddle-worker-10.js' : 'ocr/ocr-worker-2.js';   // v3.21: 10 = columns side by side kept apart; v2.95: 7 = reads misread words against the known words; v2.97: 8 = one alphabet per word; v3.05: 9 = word beam search
     let w = kind === 'paddle' ? paddleWorker : ocrWorker;
     if (!w) {
       w = new Worker(url);
@@ -6586,6 +6710,7 @@
         if (m.script === 'cyr') m.lang = 'bul'; else if (lang === 'bul') m.lang = store.get('ocrLastLatin', LANG === 'en' ? 'eng' : 'deu'); else m.lang = lang;
         return m;
       } catch (e) {
+        if (e && e.message === 'stop') throw e;   // v3.20: the 2nd read behind an answer was stopped (a new label read)
         paddleDead = true;                       // files missing (no internet at first use) or too little memory: Tesseract from now on
         if (paddleWorker) { paddleWorker.terminate(); paddleWorker = null; }
       }
@@ -7640,11 +7765,15 @@
       // v3.19 (gold 1000 study, user 10 Dec "Both"): a poor read (under 80 % of the list's names known, or no names; about half of the
       // photos) is read once more from the cleaned-up copy; the 2nd read stays when it knows 1+ more names (gold 1000: 75.5 -> 76.9 %).
       // Not after a turn (that read is already a 2nd one).
-      let cleaned = false;
+      let cleaned = false, later = null;
       if (!readLeft(gen) && !turned) {
         const k1 = listKnown(r);
-        if (poorRead(k1)) {
-          try {
+        if (poorRead(k1) || (navigator.webdriver && window.LC_POOR)) {
+          // v3.20 (user 10 Dec, mockup line "A1 · note "Checking a 2nd time…" · banner 4 s · tick off · flash on"): one photo of a list
+          // with 3+ names (from the camera, or one photo from the phone): the answer comes after this read; the 2nd read runs behind it
+          // (againBehind) and updates the answer
+          if ((collect ? soloRead : !prevPart) && k1.n >= 3) later = { image, used, script: r.script, k1, gen, file: ocrFile, switched, idx: partIdx, direct: !collect };
+          else try {
             ocrStatus(t('ocr.again'), 'busy');
             const r2 = await ocrRun(await cleanCopy(image), used, Object.assign({ quiet: true }, r.script ? { script: r.script } : {})), k2 = listKnown(r2);
             if (k2.known >= k1.known + 1) { r = r2; used = r_lang(r, used); cleaned = true; }
@@ -7654,27 +7783,11 @@
       if (readLeft(gen)) { ocrStatus(''); return; }   // v2.76: a new read started (v2.85: leaving the screen no longer stops it)
       setReadPct(0.95);
       if (auto) { store.set('ocrLast', used); if (used !== 'bul') store.set('ocrLastLatin', used); }
-      const fromList = listFromPieces(tsvPieces(r.tsv));
-      let text = repairNames(cleanOcr(fromList || r.text));
-      // v2.94: the lists in the other languages check this list. The box (Auto) often holds only one list: the other lists come
-      // from the finder's read of the whole photo
-      let blocks = listBlocks(r.text);
-      if (findAll && findAll.file === ocrFile) { const have = new Set(blocks.map(b => b.lang)); blocks = blocks.concat(listBlocks(findAll.text).filter(b => !have.has(b.lang))); }
-      const cross = await crossRead(text, blocks);
-      if (navigator.webdriver) window.LC_CROSS = { blocks, text, cross };   // for tests
-      if (cross && cross.fixes.length) text = cross.text;
-      // The list was found when the read text has its heading (in the read box, or as "Zutaten:" in the text)
-      const headed = !!fromList || new RegExp(HEAD_RE.source, 'iu').test(r.text);
-      const single = !headed && !!countryBlock(String(r.text || '').replace(/\s*\n\s*/g, ' '));   // v2.76: one-ingredient pack
-      lastRead = { photo: true, list: headed || single, single, conf: Math.round(r.conf) };
-      const head = (String(r.text || '').match(/[\p{L}]+(?=\s*[:：])/gu) || []).find(w => isListHead(w)) || '';
-      lastRead.lang = used; if (head) lastRead.head = head.slice(0, 30);   // v2.92: "Deutsch · found “Zutaten”"
-      if (cross) lastRead.cross = { langs: cross.langs, fixes: cross.fixes };
-      const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched, turned: turned || undefined, cleaned: cleaned || undefined, conf: Math.round(r.conf), list: lastRead.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
-      if (turned) lastRead.turned = turned;
+      const R = await readOut(r, used, { switched, turned, cleaned });
+      let text = R.text; const { blocks, cross, single, frame } = R; lastRead = R.lr;
       const words = turned ? null : boxWords(r.tsv);                   // v2.92: where each word is on the photo (v3.16: a turned read has no marks)
       if (collect) {                                                    // v2.17: one of several photos: keep the text, check later
-        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross });
+        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross, later });
         return;
       }
       if (!prevPart || !rep) rep = { frames: [], photos: [], boxes: [] };          // v2.21: the report keeps every photo of this product
@@ -7706,8 +7819,8 @@
       renderFixes();
       shown = true;
       if (good) {   // one step: straight to the answer (v2.85: away from the label screen: the row on the start screen says it)
-        if (awayFromLabel()) { readFinished(onCheckLabel(true)); return; }
-        buzzNext = true; onCheckLabel(); return;
+        if (awayFromLabel()) { const d = onCheckLabel(true); readFinished(d); if (later && d && d.code) againBehind(later, d.code); return; }
+        buzzNext = true; const code = onCheckLabel(); if (later && code) againBehind(later, code); return;   // v3.20
       }
       setPhotoMode(true, true);                                // little text: show it, you can fix or paste it
       if (awayFromLabel()) { readFinished({ code: null }); return; }
@@ -7723,6 +7836,28 @@
     }
   }
 
+  // v3.20: a read -> the list text, how it was read (lastRead) and the report frame: the 1st read, and the 2nd read behind the answer
+  async function readOut(r, used, how) {
+    const fromList = listFromPieces(tsvPieces(r.tsv));
+    let text = repairNames(cleanOcr(fromList || r.text));
+    // v2.94: the lists in the other languages check this list. The box (Auto) often holds only one list: the other lists come
+    // from the finder's read of the whole photo
+    let blocks = listBlocks(r.text);
+    if (findAll && findAll.file === ocrFile) { const have = new Set(blocks.map(b => b.lang)); blocks = blocks.concat(listBlocks(findAll.text).filter(b => !have.has(b.lang))); }
+    const cross = await crossRead(text, blocks);
+    if (navigator.webdriver) window.LC_CROSS = { blocks, text, cross };   // for tests
+    if (cross && cross.fixes.length) text = cross.text;
+    // The list was found when the read text has its heading (in the read box, or as "Zutaten:" in the text)
+    const headed = !!fromList || new RegExp(HEAD_RE.source, 'iu').test(r.text);
+    const single = !headed && !!countryBlock(String(r.text || '').replace(/\s*\n\s*/g, ' '));   // v2.76: one-ingredient pack
+    const lr = { photo: true, list: headed || single, single, conf: Math.round(r.conf) };
+    const head = (String(r.text || '').match(/[\p{L}]+(?=\s*[:：])/gu) || []).find(w => isListHead(w)) || '';
+    lr.lang = used; if (head) lr.head = head.slice(0, 30);   // v2.92: "Deutsch · found “Zutaten”"
+    if (cross) lr.cross = { langs: cross.langs, fixes: cross.fixes };
+    const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched: how.switched, turned: how.turned || undefined, cleaned: how.cleaned || undefined, conf: Math.round(r.conf), list: lr.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
+    if (how.turned) lr.turned = how.turned;
+    return { text, blocks, cross, single, lr, frame };
+  }
   // Option 2: send the same photo to Claude (old way).
   async function shareToClaude(file) {
     const copied = await copyText(PROMPT);
@@ -7751,20 +7886,21 @@
   }
 
   function onCheckLabel(quiet) {
+    const upd = quiet && quiet.update;              // v3.20: { update: code } = the 2nd read behind the answer: save under that code, show nothing
     quiet = quiet === true;                         // v2.85: true only from a read that ended while you were away
     const raw = $('labelText').value.trim();
     if (!raw) { toast(t('toast.pasteFirst')); $('labelText').focus(); return; }
     const { main, extra } = parseClaudeAnswer(raw);
     const kind = (document.querySelector('input[name="kind"]:checked') || {}).value || 'food';
-    const code = labelFor && labelFor.code ? labelFor.code : 'label-' + Date.now();
-    const base = labelFor && labelFor.code ? productBy(labelFor.code) : null;
+    const code = upd || (labelFor && labelFor.code ? labelFor.code : 'label-' + Date.now());
+    const base = upd || (labelFor && labelFor.code) ? productBy(code) : null;
     const p = {
       code,
       kind,
       kindSet: kindTouched || undefined,   // v2.34: the person chose the type (or kept the type of a known product)
       source: 'label',
       name: (base && base.name) || (ocrFile && nameHint) || '',
-      nameFrom: !(base && base.name) && ocrFile && nameHint ? 'photo' : undefined,
+      nameFrom: upd && base ? base.nameFrom : !(base && base.name) && ocrFile && nameHint ? 'photo' : undefined,
       brand: (base && base.brand) || '',
       image: (base && base.image) || '',
       ingredientsText: main,
@@ -7785,6 +7921,7 @@
     if (ocrFile) autoPicks(p);                                              // v2.96: plain names take their first guess
     saveProduct(p);
     if (ocrFile && rep && rep.photos && rep.photos.length) { savePhotos(code, rep.photos, rep.boxes); rep.code = code; }   // v2.40: for the "To check" file (v2.92: + word boxes; v3.15: + whose photos)
+    if (upd) { verdictCache.delete(code); return p; }
     if (quiet) {   // v2.85: read while you were away: History gets it, the start row says the answer, a short vibration
       const a = analyze(p);
       verdictCache.delete(code); addHistory(p, a.verdict); buzz(a.verdict);
@@ -7793,6 +7930,7 @@
     buzzNext = true;   // a new answer: you can feel it (vibration)
     showProduct(p);
     if (ocrFile && !isBarcode(code)) showTwin(p);   // v2.43: the same label photographed before?
+    return code;                                     // v3.20
   }
 
   // v2.43: "Вече проверен от теб · 12 ноем ✓" on top of your own product when you open it again by its barcode
@@ -10034,7 +10172,7 @@
   // ---------- Label reader without internet (all 7 languages on the phone) ----------
   const OCR_MB = { eng: 2.0, deu: 0.9, bul: 0.8, hun: 2.4, ces: 1.7, slk: 1.9, slv: 1.2 };
   const hasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
-  const PADDLE_FILES = ['paddle-worker-9.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
+  const PADDLE_FILES = ['paddle-worker-10.js', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'det.onnx', 'rec-latin.onnx', 'rec-eslav-5.onnx', 'dict-latin.txt', 'dict-eslav-5.txt'].map(f => 'ocr-paddle/' + f);
   const PADDLE_MB = { 'ort-wasm-simd-threaded.wasm': 11.2, 'det.onnx': 2.4, 'rec-latin.onnx': 7.9, 'rec-eslav-5.onnx': 8.1, 'ort.wasm.min.js': 0.05 };
   const ocrCore = () => { const c = hasSimd() ? 'tesseract-core-simd-lstm' : 'tesseract-core-lstm'; return ['ocr/ocr-worker-2.js', 'ocr/' + c + '.js', 'ocr/' + c + '.wasm']; };
   async function offlineMissing() {
@@ -10103,7 +10241,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
 
   init();
