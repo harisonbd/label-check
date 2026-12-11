@@ -1,11 +1,11 @@
-// Label Check v3.05: tests for the word beam search in ocr-paddle/paddle-worker-10.js (reader plan step 4), without the models.
+// Label Check v3.05: tests for the word beam search in ocr-paddle/paddle-worker-11.js (reader plan step 4), without the models.
 // Run from the repo root: node tools/test_wbs.js
 // The worker's word code (known words, look-alike letters, known-word step, word beam search) runs here on made-up letter
 // chances: one frame per letter, a blank frame after it.
 'use strict';
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(ROOT, 'ocr-paddle', 'paddle-worker-10.js'), 'utf8');
+const src = fs.readFileSync(path.join(ROOT, 'ocr-paddle', 'paddle-worker-11.js'), 'utf8');
 const part = src.slice(src.indexOf('// ---- v2.95: known words'), src.indexOf('async function runRec('));
 const lexTxt = fs.readFileSync(path.join(ROOT, 'data', 'lexicon.txt'), 'utf8');
 global.fetch = async () => ({ ok: true, text: async () => lexTxt });

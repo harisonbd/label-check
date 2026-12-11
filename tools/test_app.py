@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.21' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.22' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v139')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v140')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1537,7 +1537,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('#result:not([hidden]) #answer')
     ok('Tartrazine' in pg.text_content('#result') or 'E102' in pg.text_content('#result'), 'v2.23: Paddle: the answer shows (tartrazine found)')
     res = pg.evaluate("performance.getEntriesByType('resource').map(e => e.name)")
-    ok(any('/ocr-paddle/paddle-worker-10.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
+    ok(any('/ocr-paddle/paddle-worker-11.js' in x for x in res) and not any('/ocr/' in x for x in res), 'v2.23: the Paddle worker was used, no Tesseract file was loaded')
     ok(pg.evaluate("LC.getRep().frames[0].engine") == 'paddle', 'v2.23: the report says which reader was used')
     ctx.close()
     ctx, pg = new_page(bp, base, 'bg-BG')
@@ -1586,7 +1586,7 @@ with sync_playwright() as p:
     txt = pg.input_value('#labelText').lower()
     ok(sum(w in txt for w in WORDS) == len(WORDS), 'v2.31: a curved, tilted label: all 10 names read (%d) (%s)' % (sum(w in txt for w in WORDS), txt[:90]))
     b64 = base64.b64encode(open(curved, 'rb').read()).decode()
-    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = {};
+    r = pg.evaluate("""async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-11.js'), out = {};
       for (const straight of [false, true]) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: straight ? 2 : 1, image: bin, lang: 'eng', straight }, [bin.buffer]); });
@@ -1608,7 +1608,7 @@ with sync_playwright() as p:
     print('v2.95: reader 7 reads misread words against the known words')
     ctx, pg = new_page(bp, base, 'en-GB')
     lexreq = []; ctx.on('request', lambda rq: lexreq.append(rq.url) if rq.url.endswith('/data/lexicon.txt') else None)
-    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = [];
+    LX = """async ([b64]) => { const w = new Worker('ocr-paddle/paddle-worker-11.js'), out = [];
       for (const lex of [false, true]) { const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         out.push(await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage({ id: out.length + 1, image: bin, lang: 'eng', lexicon: lex, helpers: 0 }, [bin.buffer]); })); }
       w.terminate(); return out.map(m => ({ text: m.text, lexFixed: m.lexFixed, error: m.error || null })); }"""
@@ -1618,7 +1618,7 @@ with sync_playwright() as p:
     ok(r95[1]['text'] == r95[0]['text'], 'v2.95: clear letters are never changed: a sharp label reads the same with and without the known words')
     ctx.close()
     print('v2.78: helper readers')
-    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-10.js'), out = [];
+    RUN = """async ([imgs, opts]) => { const w = new Worker('ocr-paddle/paddle-worker-11.js'), out = [];
       for (const b64 of imgs) for (const o of opts) {
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), t0 = performance.now();
         const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng' }, o), [bin.buffer]); });
@@ -1647,6 +1647,37 @@ with sync_playwright() as p:
     r3 = pg.evaluate(RUN, [[b64c], [{'helpers': 0}, {'helpers': 2, 'test': 'silent'}]])
     ok(r3[1]['error'] is None and r3[1]['text'] == r[0]['text'] and r3[1]['ms'] < r3[0]['ms'] + 5000,
        'v2.78: a helper that never starts: the read ends without it, same text (%d ms; alone %d ms)' % (r3[1]['ms'], r3[0]['ms']))
+    ctx.close()
+    # ---- v3.22 (user 11 Dec: "yes start" the faster finder): the alphabet check reads only the start of the 8 widest boxes ----
+    print('v3.22: a short alphabet check (reader 11); the 2nd finder read keeps the alphabet of the 1st')
+    CMP = """async ([imgs, opts]) => { const out = [];
+      for (const f of ['ocr-paddle/paddle-worker-10.js', 'ocr-paddle/paddle-worker-11.js']) { const w = new Worker(f);
+        for (const b64 of imgs) for (const o of opts) {
+          const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+          const m = await new Promise(res => { w.onmessage = e => { if (!e.data.step) res(e.data); }; w.postMessage(Object.assign({ id: out.length + 1, image: bin, lang: 'eng', helpers: 0 }, o), [bin.buffer]); });
+          out.push({ text: m.text, tsv: m.tsv, script: m.script, tSamp: m.tSamp, error: m.error || null });
+        }
+        w.terminate(); }
+      return out; }"""
+    ctx, pg = new_page(bp, base, 'en-GB')
+    r22 = pg.evaluate(CMP, [[b64c, b64b], [{}, {'layout': True}]])
+    old22, new22 = r22[:4], r22[4:]
+    ok(all(x['error'] is None for x in r22) and all(a['text'] == b['text'] and a['tsv'] == b['tsv'] and a['script'] == b['script'] for a, b in zip(old22, new22)) and [x['script'] for x in new22] == ['lat', 'lat', 'cyr', 'cyr'],
+       'v3.22: reader 11 reads the same text, word boxes and alphabet as reader 10 (Latin, Cyrillic; read, find-box) (%s)' % [x['script'] for x in new22])
+    ok(new22[0]['tSamp'] + new22[1]['tSamp'] < old22[0]['tSamp'] + old22[1]['tSamp'],
+       'v3.22: the alphabet check of a Latin label is shorter (%s -> %s ms)' % ([x['tSamp'] for x in old22[:2]], [x['tSamp'] for x in new22[:2]]))
+    ctx.close()
+    img = Image.new('RGB', (1200, 1600), (250, 248, 240)); dr = ImageDraw.Draw(img)
+    for i, line in enumerate(['Crunchy potato chips', 'with sea salt', 'Store in a dry place', 'Best before: see top']): dr.text((80, 200 + i * 120), line, fill=(25, 25, 25), font=font(60))
+    nohead = os.path.join(SHOTS, 'v322-no-heading.jpg'); img.save(nohead, quality=90)
+    ctx, pg = new_page(bp, base, 'en-GB')
+    pg.evaluate("() => { window.__wm = []; const pm = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, t) { if (m && m.layout) __wm.push({ maxside: m.maxside || null, script: m.script || null }); return pm.call(this, m, t); }; }")
+    pg.click('#cardLabel')
+    pg.set_input_files('#photoPick', nohead)
+    pg.wait_for_function("() => !!LC.lastFind()", timeout=120000)
+    wm = pg.evaluate('window.__wm'); lf = pg.evaluate('LC.lastFind()')
+    ok(wm == [{'maxside': None, 'script': None}, {'maxside': 2000, 'script': 'lat'}] and lf['box'] == 0,
+       'v3.22: no heading at 1200 px: the 2nd read (2000 px) gets the alphabet of the 1st, no new check (%s)' % wm)
     ctx.close()
     # ---- v2.63 (user 29 Nov: "it didn't catch the name" -> "the product photo should read it") ----
     print('v2.63: the product photo reads the name')
@@ -1817,16 +1848,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v139'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v140'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v139' not in keys: break
+        if 'label-check-v140' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v139' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v140' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
