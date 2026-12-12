@@ -1595,7 +1595,9 @@
   const unkState = x => x.state === 'q' || x.state === 'none';
   // v2.84 (user 4 Dec: "Why does this say unrecognised even after u have checked it?", chose "Yes, grey"): a name the app does
   // not know yet in a list Claude checked is "checked by Claude" (grey), not "not recognised"; it gets data with the next build
-  const okedBy = p => p && p.readOk ? 'you' : p && p.claude ? 'claude' : '';
+  // v3.29 (kickoff 12 Dec: Lane Sticks, Baklava, Munchmallow from our list showed "to fix"): a product of our list (data/products.json)
+  // was checked from the label by Claude: a name the app does not know yet is "checked by Claude" (grey), never "to fix"
+  const okedBy = p => p && p.readOk ? 'you' : p && (p.claude || p.source === 'own') ? 'claude' : '';
   function countLine(items, a, p) {
     const by = okedBy(p), kept = items.filter(x => x.state === 'kept').length;   // v2.89: names you kept as read count as checked by you
     const you = (by ? items.filter(unkState).length : 0) + kept;
@@ -4147,7 +4149,7 @@
   // the ready-made choices for a name the app does not know (user 7 Dec: "show options to choose, or only then write/edit"). Only
   // names the app knows; the label's own letters stay (a capital inside a word, "горчИца", is a reading mistake: small).
   let fxRx = null;
-  const fxRxs = () => fxRx || (fxRx = { inner: new RegExp('\\s(?=(?:' + CLASS_W + ')\\s*[:：])', 'iu'), head: new RegExp('^(?:' + CLASS_W + ')\\s*[:：]\\s*', 'iu') });
+  const fxRxs = () => fxRx || (fxRx = { inner: new RegExp('\\s(?=(?:' + CLASS_W + ')\\s*[:：])', 'iu'), head: new RegExp('^(?:' + CLASS_W + '|' + FLAV_W + ')(?:\\s*[:：]\\s*|\\s+)', 'iu') });   // v3.29: + flavourings; no colon ok ("flavouring vanillin")
   const classRestKnown = s => { const m = String(s || '').match(fxRxs().head); return !!m && m[0].length < String(s).length && nameKnown(String(s).slice(m[0].length)); };
   const fxKnown = s => String(s || '').replace(/[^\p{L}]/gu, '').length >= 3 && (nameKnown(s) || classRestKnown(s));
   const fxCaps = s => String(s || '').replace(/[\p{L}]+/gu, w => (/\p{Ll}\p{Lu}/u.test(w) && !/^\p{Lu}+$/u.test(w) ? w.charAt(0) + w.slice(1).toLocaleLowerCase() : w));
@@ -7033,6 +7035,9 @@
   // v2.99 (reader plan 3a): two names with the comma lost are split also when one of them is an additive ("sugar citric acid") - but
   // only into names that are known by themselves, not only because an additive is inside ("of fatty acids", "49,5 % (Zucker, … Vanillin)"),
   // never into a bare class word ("Backtriebmittel") or a bare generic word ("Extrakt", "flavour", "preparation")
+  // v3.29 (Lane Sticks "flavouring vanillin", Baklava "Aroma: Vanillepulver"): flavouring words. Only for "class word + a known name"
+  // (classRestKnown): the rest of the name must be known. Not an additive class (not in CLASS_W: no list split there).
+  const FLAV_W = 'natural\\s+flavou?rings?|flavou?rings?|natürliche[sn]?\\s+aromen?|aromastoffe?|aromen|aromas?|ароматизант(?:и|ите)?|аромат(?:и|ите)?|arome?|aromă|aromat[ay]?|aróma|arómy';
   const CLASS_W = 'säuerungsmittel|säureregulator(?:en)?|trennmittel|schaumverhüter|antioxidationsmittel|antioxidans|füllstoffe?|farbstoffe?|emulgator(?:en)?|schmelzsalze?|festigungsmittel|geschmacksverstärker|mehlbehandlungsmittel|schaummittel|geliermittel|überzugsmittel|feuchthaltemittel|konservierungsstoffe?|treibgas|backtriebmittel|komplexbildner|stabilisator(?:en)?|sü(?:ß|ss)ungsmittel|verdickungsmittel|acidity\\s+regulators?|anti-?\\s?caking\\s+agents?|anti-?\\s?foaming\\s+agents?|antioxidants?|bulking\\s+agents?|colou?rs?|emulsifiers?|emulsifying\\s+salts?|firming\\s+agents?|flavou?r\\s+enhancers?|flour\\s+treatment\\s+agents?|gelling\\s+agents?|glazing\\s+agents?|humectants?|preservatives?|raising\\s+agents?|sequestrants?|stabili[sz]ers?|sweeteners?|thickeners?|(?:регулатор|коректор)и?\\s+на\\s+киселинност(?:та)?|подкиселители?|антиоксиданти?|оцветители?|емулгатори?|стабилизатори?|сгъстители?|консерванти?|подсладители?|овкусители?|набухватели?|глазиращи?\\s+агенти?|влагозадържащи?\\s+агенти?|желиращи?\\s+агенти?|(?:противо|анти)слепващи?\\s+агенти?|агенти?\\s+за\\s+обработка\\s+на\\s+брашно(?:то)?|emulsifian[tțţ]i?|stabilizatori?|conservan[tțţ]i?|coloran[tțţ]i?|corectori?\\s+de\\s+aciditate|agen[tțţ]i?\\s+de\\s+(?:[îi]ngro[sșş]are|af[âa]nare|glazurare|tratare\\s+a\\s+f[ăãâa]inii)|agen[tțţ]i?\\s+(?:gelifian[tțţ]i?|antiaglomeran[tțţ]i?)|[îi]ndulcitori?|antioxidan[tțţ]i|acidifian[tțţ]i?|poten[tțţ][ia]+tori?\\s+de\\s+arom[ăãâa]';
   const CLASS_ONLY = new RegExp('^(?:' + CLASS_W + ')$', 'iu'), CLASS_VAL = new RegExp('^(?:' + CLASS_W + ')(?!\\p{L})\\s*[(:：]?\\s*\\S', 'iu');
   const GENERIC_ONE = /^(?:extra[ck]te?|extrakte?|pulver|powder|aroma|aromen|konzentrat|concentrate|flavou?rs?|flavou?rings?|preparation|zubereitung|mischung|mix|blend|sirup|syrup|essig|vinegar|öl|oil|saft|juice|mehl|flour|starch|stärke)$/iu;

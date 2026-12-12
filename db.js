@@ -374,6 +374,7 @@
   // Is this label name a plain food ingredient the app knows ("Weizenmehl (45 %)", "Манитол")?
   function knownFood(seg) {
     if (!FOODNAMES) return false;
+    if (vegFatNote(seg)) return true;   // v3.29: the chocolate statement
     // v2.83 (Sprite): "Zitronen- und Limettenaromen" = Zitronenaromen + Limettenaromen: both known -> known
     const sh = String(seg || '').match(/^(.*?)(\p{L}{3,})-\s+(?:und|oder|and|or|и|или|e|et|y)\s+(\p{L}{4,})(.*)$/u);
     if (sh && knownFood(sh[1] + sh[3] + sh[4]))
@@ -480,6 +481,7 @@
     'боб', 'нар', 'чиа',   // v2.97: beans, pomegranate, chia (Bulgarian)
     'lab',   // v2.94 (Spar Carbonara "Hartkäse (Milch, Salz, Lab, …)": rennet in German)
     // v3.28 (Lane Sticks "pflanzliche Fette (Palm, Shea, Sal, Mangokern)"): plant fat sources the name list did not have
+    'soybean flour', 'soya bean flour', 'soy bean flour',   // v3.29 (Lane Sticks)
     'mangokern', 'mangokernfett', 'mango kernel', 'mango kernel fat', 'mango kernel oil', 'ядка от манго', 'масло от ядки на манго', 'illipe', 'kokum'];
   let SHORT_FOOD_N = new Set();
 
@@ -995,12 +997,25 @@
   }
   // Label -> ingredient pieces. The text from the first "may contain traces" words on is cut off first
   // ("Hartweizengrieß. Kann Spuren von Soja …"), so pieces from traceFrom on are traces. The app uses the same pieces.
+  // v3.29: "Info für Allergiker:", "Allergy advice:", "Информация за алергици:" right before "may contain" (no ingredient)
+  const ALLERGY_LEAD = /(?:(?:info(?:rmation(?:en)?)?|hinweise?)\s+f(?:ü|ue|u)r\s+allergiker|allergiker[-\s]?(?:info(?:rmation(?:en)?)?|hinweise?)|allerg(?:y|en|ens|ie)\s+(?:advice|information|info)|информация\s+за\s+алергици)\s*[:.\-–]?\s*$/iu;
+  // v3.29 (Lane Sticks "Contains vegetable fats in addition to cocoa butter."): the chocolate statement of EU Directive 2000/36/EC is a
+  // known text, not a name to fix (the fats are in the list by name). A short piece with "contains" + a vegetable-fat word + a
+  // cocoa-butter word. It stays in the list: in the pack 2 of 76 such pieces have a real name glued on ("sojalecithin … haselnuss").
+  const VF_COCOA = /cocoa\s+butter|kakaobutter|beurre\s+de\s+cacao|burro\s+di\s+cacao|manteca\s+de\s+cacao|cacaoboter|какаово(?:то)?\s+масло|unt(?:ul)?\s+de\s+cacao|t\S?uszcz\S*\s+kakaow|kakaov\S*\s+m\S{1,2}sl|kaka\S?vaj|kakavov\S*\s+masl/iu;
+  const VF_FAT = /vegetable\s+fats?|pflanzliche\s+fette|mati\S{1,2}res\s+grasses\s+v\S{1,2}g\S{1,2}tales|grassi\s+vegetali|grasas\s+vegetales|plantaardige\s+vetten|растителни\s+мазнини|gr\S{1,2}simi\s+vegetale|t\S?uszcze\s+ro\S{1,2}linne|biljne\s+masti|r[ao]stlinn\S{1,2}\s+tuky|n\S{1,2}v\S{1,2}nyi\s+zs\S{1,2}r|rastlinske\s+ma\S{1,3}obe/iu;
+  const VF_HAS = /contains|enth\S{1,2}lt|contient|contiene|bevat|съдържа|con\S{1,2}ine|zawiera|sadr\S{1,2}i|obsahuje|tartalmaz|vsebuje/iu;
+  const vegFatNote = x => String(x).length <= 120 && VF_HAS.test(x) && VF_FAT.test(x) && VF_COCOA.test(x);
   function labelSegments(text) {
     // v2.80 (Halsfreund tea): the footnote of the marks ("Süßholz*. *aus biologischer Landwirtschaft") is no ingredient
     const s = String(text || '').replace(/([.;])\s*[*¹²³†‡]+\s*(?:=\s*)?\p{L}[^.*\d]{1,80}(?:\.|$)/gu, '$1 ').trim(), m0 = TRACES_RE.exec(s);
     // v2.69 (Tuc: "…lactate de calcium).Ce produit peut contenir…"): "Ce produit" / "This product" / "Dieses Produkt" go with the traces
     const subj = m0 && s.slice(Math.max(0, m0.index - 30), m0.index).match(/(?:ce produit|this product|dieses produkt|das produkt|questo prodotto|il prodotto|este producto|el producto|dit product|ten produkt|ovaj proizvod|proizvod|този продукт|продуктът)\s*$/iu);
-    const m = m0 && subj ? { index: m0.index - subj[0].length } : m0;
+    let m = m0 && subj ? { index: m0.index - subj[0].length } : m0;
+    // v3.29 (Munchmallow "Aroma. Info für Allergiker: Kann Spuren …" became one name "Aroma. Info für Allergiker:"): the allergy
+    // lead-in goes with the traces too
+    const lead = m && s.slice(Math.max(0, m.index - 50), m.index).match(ALLERGY_LEAD);
+    if (lead) m = { index: m.index - lead[0].length };
     // v2.21.3: a piece that is only an amount ("500 MG", "48%", "100 MG)") is a dose table, no ingredient
     const amount = x => /^[\s(\[]*[\d.,]+\s*(mg|mcg|µg|μg|g|kg|ml|l|kcal|kj|iu|ie|%)?[\s)\]]*$/i.test(x);
     // v2.85 (dmBio Karotte: "Karottensaft*,1. *aus biologisch-dynamischer Landwirtschaft, 1 milchsauer vergoren"): a piece that

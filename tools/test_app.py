@@ -68,6 +68,8 @@ ALT_PRODUCTS = {
     '9001234500006': alt_prod('9001234500006', 'Putenwurst natur', 'Putenfleisch 95 %, Wasser, Meersalz, Pfeffer', SAUSAGE_CATS[:4]),
     '9001234500007': alt_prod('9001234500007', 'Kochschinken natur', 'Schweinefleisch 96 %, Wasser, Meersalz', ['en:meats', 'en:prepared-meats', 'en:hams']),
     '9001234500008': alt_prod('9001234500008', 'Schoko Riegel', 'Zucker, Kakaobutter, Konservierungsstoff: Natriumnitrit', ['en:snacks', 'en:sweet-snacks', 'en:chocolates']),
+    # v3.29: Toast-Genuss (our list since v2.x) never asks "to fix" any more; the v3.07 "to fix" checks use the same list from the database
+    '9001234500015': alt_prod('9001234500015', 'Toast-Genuss', next(o['ingredients'] for o in json.load(open(os.path.join(ROOT, 'data', 'products.json'), encoding='utf-8'))['products'] if o['code'] == '9100200202318'), ['en:test-toast-329']),
 }
 def fake_api(route):
     url = route.request.url
@@ -726,7 +728,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.28' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.29' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1219,7 +1221,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v146')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v147')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1881,16 +1883,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v146'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v147'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v146' not in keys: break
+        if 'label-check-v147' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v146' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v147' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -5621,7 +5623,7 @@ with sync_playwright() as p:
     # code (None = the pretzel photo), answer, ring parts (o clear · i info · c check · r avoid · f to fix), tiles [to fix,] avoid, check, info, clear
     C307 = [('851374007825', 'avoid', 'oooorooo', [1, 0, 0, 7]),
             ('9100000714523', 'check', 'oiioocoooooooooooooooooooiooooiioooooooooooo', [0, 1, 5, 38]),
-            ('9100200202318', 'check', 'oooooooocoifiooi', [1, 0, 1, 3, 11]),
+            ('9001234500015', 'check', 'oooooooocoifiooi', [1, 0, 1, 3, 11]),   # v3.29: was 9100200202318 (our list: no "to fix" now)
             ('4018077791314', 'ok', 'oiiiioi', [0, 0, 5, 2]),
             (None, 'partial', 'iooiooiooiiiiioooooooifoiof', [2, 0, 0, 10, 15])]   # v3.08: "синапено семе 3.8%" = mustard (info)
     W307 = {'en-GB': ({'avoid': 'Avoid', 'check': 'Look closer', 'ok': 'OK', 'partial': 'Not sure yet'}, 'checked', ['to fix', 'avoid', 'look closer', 'info', 'clear'], 'No name', 'Food · tap to add', 'or add a 2nd photo of the list', '1 name to fix'),
@@ -5655,7 +5657,7 @@ with sync_playwright() as p:
             if nf:
                 ok(len(m['fixPart']) == nf and all('url(' in f and big for f, big in m['fixPart']) and pg.locator('#fixTile').count() == 1 and pg.inner_text('#qTiles .g2t >> nth=0').split('\n')[0] == str(nf),
                    'v3.07 %s: the names to fix = striped parts that stick out (r 37.5-52.5) + the striped "to fix" tile first (%s)' % (tag, m['fixPart']))
-            if code == '9100200202318':
+            if code == '9001234500015':
                 ok(pg.inner_text('#fixBtn') == W[6], 'v3.07 %s: "%s" under the chips' % (tag, pg.inner_text('#fixBtn')))
             if not code:
                 ok(m['prod'] == [W[3], W[4]] and pg.inner_text('#secondBtn') == W[5] and pg.locator('#capHint').count() == 0,
@@ -5692,7 +5694,7 @@ with sync_playwright() as p:
        'v3.07: a tap on the product: Name / Product photo / Barcode / Kind (%s)' % pg.inner_text('#moreMenu').replace('\n', ' | '))
     pg.click('#pName'); pg.wait_for_selector('#nameInput'); pg.fill('#nameInput', 'Carbonara'); pg.press('#nameInput', 'Enter'); pg.wait_for_selector('#prodName')
     ok(pg.inner_text('#prodName') == 'Carbonara' and pg.evaluate('LC.state.history[0].name') == 'Carbonara', 'v3.07: Name: the box in the top bar renames the product')
-    pg.evaluate("LC.lookup('9100200202318')"); pg.wait_for_selector('#fixTile'); pg.wait_for_timeout(300)
+    pg.evaluate("LC.lookup('9001234500015')"); pg.wait_for_selector('#fixTile'); pg.wait_for_timeout(300)   # v3.29: was our Toast-Genuss
     pg.click('#fixTile'); pg.wait_for_selector('#fixScreen')
     st = pg.evaluate("""() => { const d = document.querySelector('#fxsDots i.on'); return [getComputedStyle(d).backgroundImage.includes('repeating-linear-gradient')]; }""")
     ok('45% F.i.T. OGT' in pg.inner_text('#fxsRead') and st == [True], 'v3.07: the "to fix" tile opens "Fix names"; its progress dot is striped (%s)' % st)
@@ -6883,6 +6885,42 @@ with sync_playwright() as p:
     ok(g['bar'] and g['btn'] == 'Read my box' and g['h'] > 30, 'v3.27: your box: "Read my box" is there to tap (%r)' % g)
     ctx.close()
     b327c.close()
+
+    # ---------- v3.29 (kickoff 12 Dec: products of our list still asked "to fix": Lane Sticks 3, Baklava 1, Munchmallow 1) ----------
+    print('\nv3.29: our list never asks "to fix"; flavouring + known name; allergy lead-in; chocolate statement')
+    b329 = force_tess(p.chromium.launch())
+    ctx = b329.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', service_workers='block')
+    own329 = json.load(open(os.path.join(ROOT, 'data', 'products.json'), encoding='utf-8'))
+    own329['products'].append({'id': 'test-329', 'code': '4000000000329', 'name': 'Test 329', 'brand': 'T', 'kind': 'food', 'lang': 'de', 'added': '2026-12-12',
+                               'ingredients': 'Weizenmehl, Zucker, Zzqwerbeermark rot, Salz'})
+    ctx.route('**/data/products.json', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(own329)))
+    ctx.route('https://world.openfoodfacts.org/**', lambda r: r.abort())
+    ctx.route('https://world.openbeautyfacts.org/**', lambda r: r.abort())
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(300)
+    asks = []
+    for o in own329['products']:
+        code = o['code'] if re.fullmatch(r'\d{8,14}', o.get('code') or '') else 'own-' + o['id']
+        pg.evaluate("c => LC.showProduct(LC.productBy(c))", code); pg.wait_for_timeout(120)
+        rg = ring(pg) if pg.locator('#qCount .g2c b').count() else ['', '']
+        if tile_n(pg, 'fix') or pg.locator('#fixBtn').count() or 'f' in rg[1]: asks.append(o['name'])
+    ok(asks == [], 'v3.29: no product of our list (%d) shows a "to fix" tile or a striped ring part (%s)' % (len(own329['products']), asks))
+    for code, n in (('8600043031737', '33/33'), ('5319990443984', '17/17'), ('8600114000020', '17/17')):
+        pg.evaluate("c => LC.showProduct(LC.productBy(c))", code); pg.wait_for_timeout(150)
+        rg = ring(pg)
+        ok(rg[0] == n and 'n' not in rg[1] and 'f' not in rg[1], 'v3.29: %s: every name known, nothing grey (%s)' % (code, rg))
+    pg.evaluate("c => LC.showProduct(LC.productBy(c))", '4000000000329'); pg.wait_for_timeout(150)
+    rg = ring(pg)
+    ok(rg == ['4/4', 'iono'] and tile_n(pg, 'nodata') == '1' and tile_n(pg, 'fix') == '', 'v3.29: a name the app does not know in our list = grey "checked by Claude", not "to fix" (%s)' % rg)
+    rows = pg.evaluate("LC.analyze(LC.productBy('8600114000020')).rows.filter(r => r.pos).map(r => r.text)")
+    ok('Aroma.' in rows and not any('Allergiker' in x for x in rows), 'v3.29: Munchmallow: "Info für Allergiker:" goes with the traces, "Aroma." is its own name (%s)' % rows[-2:])
+    # the same names in a photo read that is NOT ours: "flavouring vanillin" and "Aroma: Vanillepulver" are known; a real unknown name still asks
+    pg.evaluate("""() => { const t = 'Weizenmehl, Zucker, flavouring vanillin, Aroma: Vanillepulver, Emulgator Sojalecithin, Zzqwerbeermark rot, Salz. Contains vegetable fats in addition to cocoa butter.';
+      LC.saveProduct({ code: 'label-3290', kind: 'food', source: 'label', name: 'Test', ingredientsText: t, texts: [t], read: { photo: true, list: true }, fetchedAt: Date.now() });
+      LC.showProduct(LC.state.products['label-3290']); }"""); pg.wait_for_timeout(300)
+    ok(tile_n(pg, 'fix') == '1', 'v3.29: a photo read (not our list): class word + known name is known; only "Zzqwerbeermark rot" is to fix (%s, %s)' % (tile_n(pg, 'fix'), ring(pg)))
+    ctx.close()
+    b329.close()
 
 srv.shutdown()
 

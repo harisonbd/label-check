@@ -648,6 +648,29 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(['Mangokern', 'Mangokernfett', 'mango kernel fat', 'Kokum'].every(w => LCDB.knownFood(w)) && !LCDB.knownFood('Mangokerm'), 'mango kernel names are known (v3.28), "Mangokerm" is not');
   }
 
+  // v3.29 (kickoff 12 Dec: our list still asked "to fix"): the allergy lead-in goes with the traces; the chocolate statement and
+  // "soybean flour" are known
+  {
+    const segs = t => LCDB.labelSegments(t);
+    const L = [
+      ['de Munchmallow', 'Konservierungsstoff: Kaliumsorbat, Aroma. Info für Allergiker: Kann Spuren von Mandel, Milch und Erdnüsse enthalten.', 'Aroma.'],
+      ['de Hinweis', 'Reismehl. Hinweis für Allergiker: Kann Spuren von Schalenfrüchten enthalten.', 'Reismehl.'],
+      ['de no colon', 'Landwirtschaft. Hinweis für Allergiker Kann Spuren von Gluten enthalten.', 'Landwirtschaft.'],
+      ['de joined', 'Salz, Hefe, Allergikerhinweis: Kann Spuren von Haselnüssen enthalten.', 'Hefe'],
+      ['en advice', 'Firming Agent: Calcium Chloride. ALLERGY ADVICE: May contain nuts, peanuts.', 'Firming Agent: Calcium Chloride.'],
+      ['bg', 'сол, ароматизант. Информация за алергици: Може да съдържа следи от фъстъци.', 'ароматизант.']];
+    for (const [name, text, last] of L) {
+      const { segs: sg, traceFrom } = segs(text), main = sg.slice(0, traceFrom - 1);
+      ok(main[main.length - 1] === last && !sg.some(x => /allerg|алерг/i.test(x) && !/(kann|may|може)/i.test(x)), 'allergy lead-in (v3.29) ' + name + ': ' + JSON.stringify(sg));
+    }
+    const V = [['en', 'Contains vegetable fats in addition to cocoa butter.', true], ['de', 'Enthält neben Kakaobutter auch andere pflanzliche Fette', true],
+      ['fr', 'contient des matières grasses végétales en plus du beurre de cacao', true], ['ro', 'conţine şi alte grăsimi vegetale pe lângă untul de cacao', true],
+      ['nl', 'bevat naast cacaoboter ook andere plantaardige vetten', true], ['bg', 'съдържа растителни мазнини в допълнение към какаовото масло', true],
+      ['an ingredient', 'vegetable fat (palm, shea), cocoa butter', false], ['a claim', 'contains no vegetable fats', false]];
+    for (const [name, text, want] of V) ok(LCDB.knownFood(text) === want, 'chocolate statement (v3.29) ' + name + ': ' + want);
+    ok(['soybean flour', 'Soya bean flour'].every(w => LCDB.knownFood(w)), 'soybean flour is known (v3.29)');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
