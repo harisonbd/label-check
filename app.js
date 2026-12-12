@@ -479,6 +479,7 @@
   // v2.43 (user 27 Nov: "the icons are fine"): colour = what to do, a small mark in the dot = why.
   // ✕ not allowed · person = because of your profile · ! concern · ? under review · i information · ✓ accepted by you · – no data
   const PERSONAL = new Set(['mine', 'allergen', 'vegan', 'fragrance']);
+  const isMineRow = r => PERSONAL.has(r.why) || !!r.mine;   // v3.28: a reason from your settings (not an EU rule)
   function markOf(r, g) {
     g = g || (r && r.group);
     if (!r) return g === 'nodata' ? '–' : '';
@@ -807,7 +808,9 @@
     const out = rows.concat(extra).map(row => {
       let level = 'n';
       for (const x of [...row.additives, ...row.rules]) if (SEV[x.level] > SEV[level]) level = x.level;
-      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name), ...LCDB.oilNames(row.text)]);   // v3.27: "Pflanzenöl (Sonnenblume)"
+      // v3.27: "Pflanzenöl (Sonnenblume)" = sunflower oil. v3.28: the label's own words first, so "Rapsöl" inside brackets stays the term
+      // (the chip "Rapsöl (in Pflanzliche Öle und Fette)", not the whole group)
+      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name)]) || matchAvoid(LCDB.oilNames(row.text));
       const ticked = row.allergens.filter(a => state.allergens.food.includes(a.id));
       row.traceOnly = row.allergens.length > 0 && row.allergens.every(a => a.trace);   // allergens only from "may contain traces"
       const vg = veganOf(row);
@@ -888,7 +891,10 @@
 
   // The name used in the one-line summary.
   function shortName(row) {
-    if (row.why === 'mine') return cap(row.mine.name);
+    if (row.why === 'mine') {   // v3.28: a group from the ready lists in your language ("Семенни масла", not "Seed oils")
+      const ps = row.mine.item && row.mine.item.preset ? PRESETS.food.concat(PRESETS.cos).find(x => x.key === row.mine.item.preset) : null;
+      return ps ? (ps.name[LANG] || ps.name.en) : cap(row.mine.name);
+    }
     if (row.why === 'allergen' && row.kind === 'food') return cap(row.tickedAllergens[0].name);
     if (row.why === 'vegan') return row.label;
     if (row.kind === 'food') {
@@ -1514,7 +1520,7 @@
     // "Change the list" is a link above them on an incomplete result, and always in the ⋯ menu.
     const again = el('button', { class: 'linkbtn qagainbtn', id: 'againBtn', type: 'button', onclick: () => (typedP ? openType(p) : openLabel(p)) },
       icon(typedP ? ICON.pen : ICON.cam), el('span', { text: t(againKey(p)) }));
-    const next = el('button', { class: 'btn btn-primary', id: 'nextBtn', type: 'button', onclick: scanNext }, icon(ICON.bar), el('span', { text: t('btn.nextProduct') }));
+    const next = el('button', { class: 'btn ' + (a.verdict === 'unknown' ? 'btn-ghost' : 'btn-primary'), id: 'nextBtn', type: 'button', onclick: scanNext }, icon(ICON.bar), el('span', { text: t('btn.nextProduct') }));
     const home = el('button', { class: 'btn btn-ghost', id: 'homeBtn', type: 'button', onclick: goHome }, icon(ICON.home), el('span', { text: t('btn.home') }));
     const rc = known && !typedP ? readCard(p, a) : null;
     // v3.04 (user 7 Dec "yes go"; multi-photo study): a list read from ONE photo with orange names, or cut off, asks for a 2nd photo of
@@ -1545,7 +1551,7 @@
           : null,
         dbWarn()
       ].filter(Boolean)),
-      grey ? el('p', { class: 'qagain', id: 'qAgain' }, again) : null,
+      grey && known ? el('p', { class: 'qagain', id: 'qAgain' }, again) : null,
       el('div', { class: 'qbar qhome' + (grey ? ' grey' : ''), id: 'qBar' }, next, home)
     ].filter(Boolean));
     renderGroups();
@@ -1612,28 +1618,24 @@
         } })) : null,
       you ? el('p', { class: 'qyou', text: tn(by === 'claude' ? 'cnt.claude' : 'cnt.you', you) }) : null);
   }
-  // v2.91 (user 5 Dec, mockup 3): one line under the answer: does Open Food Facts / Open Beauty Facts know this barcode, and what
-  // does it have (list, nutrition, photo); the main nutrition values. Missing data: "Quick capture for Claude" + a web search
-  // (shop pages show the list; the app only links to them: shop texts are the shops' own content).
-  const SHOP_SEARCH = c => 'https://duckduckgo.com/?q=' + encodeURIComponent(c + ' Zutaten');
+  // v2.91 (user 5 Dec, mockup 3): does Open Food Facts / Open Beauty Facts know this barcode, and what does it have (list,
+  // nutrition, photo); the main nutrition values. v3.28: plain rows; "Quick capture for Claude" and the web search are gone.
   function offLine(p, menu) {
     if (!p || !isBarcode(p.code)) return null;
     const saved = state.products[p.code] || {}, info = p.offInfo || saved.offInfo;
     if (!info) return null;
     const db = info.db === 'obf' ? 'Open Beauty Facts' : 'Open Food Facts', kids = [];
-    const chip = (on, yes, no) => el('span', { class: 'odc ' + (on ? 'yes' : 'no'), text: on ? '✓ ' + t(yes) : t(no) });
     if (info.none) kids.push(el('p', { class: 'odh' }, icon(ICON.info), el('span', { text: t('odb.none') })));
     else {
-      kids.push(el('p', { class: 'odh' }, icon(ICON.ok), el('span', { text: t('odb.known', { db }) })));
-      kids.push(el('div', { class: 'odchips' }, chip(info.list, 'odb.list', 'odb.noList'), info.db !== 'obf' ? chip(info.nut, 'odb.nut', 'odb.noNut') : null, chip(info.pic, 'odb.pic', 'odb.noPic')));
+      // v3.28 (user 12 Dec: "no list, no photo, what does that mean"): plain rows "Ingredient list · no", "Nutrition · yes · fat …"
       const n = p.nut || saved.nut, f = x => String(x).replace('.', LANG === 'en' ? '.' : ','), has = x => x !== null && x !== undefined;
       const parts = n ? [has(n.fat) ? t('odb.fat', { g: f(n.fat) }) : null, has(n.sugar) ? t('odb.sugar', { g: f(n.sugar) }) : null, has(n.salt) ? t('odb.salt', { g: f(n.salt) }) : null].filter(Boolean) : [];
-      if (parts.length) kids.push(el('p', { class: 'odnut', text: parts.join(' · ') + ' ' + t(n.ml ? 'odb.per100ml' : 'odb.per100g') }));
+      const row = (k, on, more) => el('p', { class: 'odrow' }, el('b', { text: t(k) }), el('span', { class: on ? 'yes' : 'no', text: t(on ? 'odb.yes' : 'odb.no') + (on && more ? ' · ' + more : '') }));
+      kids.push(el('p', { class: 'odh odlab', text: t('odb.has', { db }) }),
+        row('odb.rList', info.list),
+        info.db !== 'obf' ? row('odb.rNut', info.nut, parts.length ? parts.join(' · ') + ' ' + t(n.ml ? 'odb.per100ml' : 'odb.per100g') : '') : null,
+        row('odb.rPic', info.pic));
     }
-    const noList = info.none || !info.list;
-    if (!menu && (noList || (info.db !== 'obf' && !info.nut))) kids.push(el('div', { class: 'odact' },
-      el('button', { class: 'linkbtn', type: 'button', id: 'odCap', text: t('qc.forClaude'), onclick: () => quickCapture(p) }),
-      noList ? link(SHOP_SEARCH(p.code), t('odb.shop')) : null));
     return el('div', { class: 'odinfo' + (menu ? ' inmenu' : ''), id: 'offLine' }, ...kids);
   }
   const dayMonth = ms => { try { return new Date(ms).toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }); } catch (e) { return ''; } };
@@ -1707,9 +1709,15 @@
     // v2.65: the count replaces "N ingredients checked" (green) and "N of M recognised" (grey); other lines stay
     const fl = v === 'okyou' ? el('p', { class: 'qy one acc', id: 'oneLine', text: tn('qa.accN', acc) })
       : items.length && (v === 'ok' || (v === 'partial' && (a.unknown || a.unrec) && !a.noList && !a.weak)) ? null : frontLine(a);
-    const card = el('section', { class: 'qa v-' + v, id: 'answer', 'aria-label': word },
-      qWord(p, v),   // v3.07: the name is in the top bar (g2Bar); this card is only for "No ingredients" now
-      fl,   // v2.34: one short line under the word (how many red / to check, or what is missing)
+    // v3.28 (user 12 Dec, mockup "No list: today and new"): "No list yet" with its reason beside the "?", then one big button
+    // "Photo the ingredient list" (it was a small link under the card); the Open Food Facts lines are plain words
+    const nolist = v === 'unknown', qw = qWord(p, v);
+    if (nolist && fl) { const b = qw.querySelector(':scope > b'), w = el('div', { class: 'qwt' }); b.replaceWith(w); w.append(b, fl); }
+    const typedP = !!(p.read && p.read.typed);
+    const card = el('section', { class: 'qa v-' + v + (nolist ? ' nolist' : ''), id: 'answer', 'aria-label': word },
+      qw,   // v3.07: the name is in the top bar (g2Bar); this card is only for "No ingredients" now
+      nolist ? el('button', { class: 'btn btn-primary qphoto', id: 'againBtn', type: 'button', onclick: () => (typedP ? openType(p) : openLabel(p)) },
+        icon(typedP ? ICON.pen : ICON.cam), el('span', { text: t(againKey(p) === 'btn.photoLabel' ? 'btn.photoList' : againKey(p)) })) : fl,   // v2.34: one short line under the word
       items.length ? countLine(items, a, p) : null,
       shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null
     );
@@ -1842,12 +1850,14 @@
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'),
       a.rows.filter(r => r.group === 'info' && !r.accepted && ['doseNear', 'medInfo', 'medActive', 'formNotEU', 'annexInfo', 'liqInfo', 'recallFake'].includes(r.why)));
     if (whyOpen && (whyOpen.code !== p.code || !hot.some(r => r.i === whyOpen.i))) whyOpen = null;
-    const shown = hot.slice(0, HOT_MAX);
     const title = r => rowTitle(r).title + (r.why === 'allergen' && r.traceOnly ? ' (' + t('qa.traceMark') + ')' : '');
-    const chips = hot.length ? el('div', { class: 'g2chips', id: 'qList' },
+    // v3.28 (user 12 Dec, mockup B "word + who says it"): the names in two boxes: YOUR CHOICES (your list, your allergens, vegan,
+    // no perfume) and EU FACTS · FOR EVERYONE (EU rules, the allergens in it, "may contain")
+    const chipsOf = rs => { const shown = rs.slice(0, HOT_MAX); return el('div', { class: 'g2chips' },
       shown.map(r => el('button', { type: 'button', class: 'g2chip hot g-' + r.group, 'data-i': String(r.i), 'aria-expanded': String(!!whyOpen && whyOpen.i === r.i), 'aria-controls': 'qWhy',
         text: title(r), onclick: () => { whyOpen = whyOpen && whyOpen.i === r.i ? null : { code: p.code, i: r.i }; renderResult(p); } })),
-      hot.length > shown.length ? el('button', { type: 'button', class: 'g2chip more', text: '+' + (hot.length - shown.length), onclick: () => openGroup(hot[shown.length].group) }) : null) : null;
+      rs.length > shown.length ? el('button', { type: 'button', class: 'g2chip more', text: '+' + (rs.length - shown.length), onclick: () => openGroup(rs[shown.length].group) }) : null); };
+    const mineHot = hot.filter(isMineRow), euHot = hot.filter(r => !isMineRow(r));
     const wr = whyOpen ? hot.find(r => r.i === whyOpen.i) : null;
     const why = wr ? (() => {
       const rt = rowTitle(wr), line = [...new Set([chipOf(wr), rt.why].filter(Boolean))].join(' · ');
@@ -1863,14 +1873,26 @@
       const names = new Map(LCDB.foodAllergens(LANG).map(x => [x.id, x.name])), red = new Set(), ids = [];
       a.rows.forEach(r => { if (r.group === 'red') (r.allergens || []).forEach(x => red.add(x.id)); });
       a.rows.forEach(r => (r.allergens || []).forEach(x => { if (!x.trace && !red.has(x.id) && !ids.includes(x.id)) ids.push(x.id); }));
-      if (ids.length) algs = el('div', { class: 'g2chips', id: 'qAlg' }, ids.map(id => el('button', { type: 'button', class: 'g2chip g-info', text: cap(names.get(id) || id), onclick: () => openGroup('info') })));
+      if (ids.length) algs = el('div', { class: 'g2algs', id: 'qAlg' }, el('span', { class: 'g2al', text: t('b.alg') }),
+        ids.map(id => el('button', { type: 'button', class: 'g2alg g-info', text: cap(names.get(id) || id), onclick: () => openGroup('info') })));
     }
+    // "May contain: …" (your allergens there in orange)
+    const tr = a.traces && a.traces.all.length ? a.traces.all : null;
+    const may = tr ? el('p', { class: 'g2may', id: 'qMay' }, el('b', { text: t('g2.may') }), ' ',
+      tr.flatMap((x, i) => [i ? ', ' : null, state.allergens.food.includes(x.id) ? el('span', { class: 'mine', text: cap(x.name) }) : cap(x.name)]).filter(Boolean)) : null;
+    // who says it: the first red (or orange) name, your own reason first; a read with names to fix: "2 to fix"
+    const lead = v === 'avoid' ? mineHot.find(r => r.group === 'red') || euHot.find(r => r.group === 'red')
+      : v === 'check' ? mineHot.find(r => r.group === 'orange') || euHot.find(r => r.group === 'orange') : null;
+    const badge = lead ? (lead.why === 'mine' || lead.mine ? t('chip.mine') : chipOf(lead)) : v === 'check' && a.traces && a.traces.mine.length ? t('chip.yourAlg')
+      : v === 'partial' && fixN ? fixN + ' ' + t('g2.t.fix') : null;
+    const reason = v === 'partial' && fixN && a.unrec ? tn('sum.fixN', fixN) : a.summary;
+    const boxes = mineHot.length || euHot.length || algs || may ? el('div', { class: 'g2boxes', id: hot.length ? 'qList' : 'qBoxes' },
+      mineHot.length ? el('div', { class: 'g2box mine', id: 'qMine' }, el('p', { class: 'g2lab', text: t('b.mine') + ' · ' + mineHot.length }), chipsOf(mineHot)) : null,
+      euHot.length || algs || may ? el('div', { class: 'g2box eu', id: 'qEU' }, el('p', { class: 'g2lab', text: t('b.eu') }), euHot.length ? chipsOf(euHot) : null, algs, may) : null) : null;
     const hero = el('div', { class: 'g2hero' }, ring,
       el('div', { class: 'g2tx' },
-        el('div', { class: 'qw' }, el('b', { class: word.length > 12 ? 'long' : null, text: word })),
-        chips,
-        fixN ? el('button', { class: 'g2fix', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('span', { text: tn('g2.fixN', fixN) })) : null,
-        algs));
+        el('div', { class: 'qw' }, el('b', { class: word.length > 12 ? 'long' : null, text: word }), badge ? el('span', { class: 'g2badge', id: 'qBadge', text: badge }) : null),
+        reason ? el('p', { class: 'g2sum', id: 'qSum', text: reason }) : null));
     // the tiles: [to fix] avoid · check · info · clear (· no data), always in this order; a 0 tile is faded
     const tile = (g, n, open) => el('button', { type: 'button', class: 'g2t g-' + g + (n ? '' : ' zero'), id: 'tile-' + g, 'data-g': g, onclick: open },
       el('span', { class: 'num', text: String(n) }), el('small', { text: t('g2.t.' + g) }));
@@ -1886,10 +1908,6 @@
     ].filter(Boolean);
     const tileRow = el('div', { class: 'g2tiles n' + tiles.length, id: 'qTiles', role: 'group', 'aria-label': t('strip.aria') }, ...tiles);
     tileRow.style.gridTemplateColumns = 'repeat(' + tiles.length + ', minmax(0, 1fr))';   // CSP: set through the style object
-    // "May contain: …" (your allergens there in orange)
-    const tr = a.traces && a.traces.all.length ? a.traces.all : null;
-    const may = tr ? el('p', { class: 'g2may', id: 'qMay' }, el('b', { text: t('g2.may') }), ' ',
-      tr.flatMap((x, i) => [i ? ', ' : null, state.allergens.food.includes(x.id) ? el('span', { class: 'mine', text: cap(x.name) }) : cap(x.name)]).filter(Boolean)) : null;
     // the 2nd photo: the v3.04 rule (orange or cut names) = a link; a photo with no list or a weak read keeps its reason as a small line
     const photo = !!(p.read && p.read.photo), grey2 = (a.verdict === 'partial') && photo && !a.unrec && !ask2;
     const why2 = !photo || a.verdict !== 'partial' ? null : a.noList ? t('qa.recheckLine') : a.weak ? t('cap.' + a.weak) : grey2 ? t('cap.' + (a.unknown ? 'Glare' : 'Few')) : null;
@@ -1901,7 +1919,9 @@
         el('span', { class: 'qtx' }, el('strong', { text: r.kind === 'food' && r.additives && r.additives.length === 1 ? rowTitle(r).title : r.label }), el('small', { text: t('qa.acceptedLine') }))),
       el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))) : null;
     return el('section', { class: 'qa g2 v-' + v, id: 'answer', 'aria-label': word }, ...[
-      hero, why, tileRow, may,
+      hero, boxes, why,
+      fixN ? el('button', { class: 'g2fix', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('span', { text: tn('g2.fixN', fixN) })) : null,
+      tileRow,
       why2 ? el('p', { class: 'g2small', id: 'capHint', text: why2 }) : null,
       second,
       shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null,
@@ -2188,9 +2208,6 @@
         known ? sub('detBtn', ICON.doc, t('step.ingr'), nIt ? tn('g2.ingrSub', nIt) : '', () => toggleDetails(true, true)) : null,
         readable ? sub('mRead', ICON.pen, t('read.title'), '', () => { readShown.add(p.code); renderResult(p); const c = $('readCard'); if (c) c.scrollIntoView({ behavior: smooth(), block: 'start' }); }) : null,
         ol,
-        known && isBarcode(p.code) ? sub('odCap', ICON.cam, t('qc.forClaude').replace(/^⚡\s*/, ''), t('g2.capSub'), () => quickCapture(p)) : null,
-        known && isBarcode(p.code) ? el('a', { class: 'mitem g2mi', id: 'mShop', href: SHOP_SEARCH(p.code), target: '_blank', rel: 'noopener', onclick: () => closeMore() },
-          icon(ICON.globe), el('span', { class: 't' }, el('b', { text: t('g2.shop') }), el('small', { text: t('g2.shopSub') }))) : null,
         // v2.64 (user 30 Nov: "we have too many options"; chose "A · short menu"): only what is not on the screen.
         // The name (✎), the product photo (tap it) and the details ("Show all … ingredients") are on the screen;
         // "Add 2nd photo" is after "Photo again" (#addSecondRow).
@@ -2541,7 +2558,7 @@
     $('nfSearchRow').hidden = false;
     $('nfGallery').hidden = k !== 'nf'; $('nfType').hidden = k !== 'nf';
     $('nfSearch').hidden = k === 'off';
-    $('nfCap').hidden = blk;                                             // v2.91 quick capture stays one tap away
+    $('nfCap').hidden = true;                                            // v3.28 (user 12 Dec): no quick capture (a label photo goes to Claude check too)
     $('nfTips').hidden = k !== 'nf';
     $('nfMain').textContent = t(blk ? 'cam.typeBtn' : 'btn.photoLabel');
     $('nfNext').textContent = t(blk ? 'btn.tryAgain' : 'btn.nextProduct');
@@ -4206,6 +4223,17 @@
     for (const [q, last] of [[read], [w.slice(0, 2).join(' ')], [w[0], 1]]) {   // 4. names that start the same (the 1st word alone: only when nothing else,
       if (q.replace(/[^\p{L}]/gu, '').length < (last ? 4 : 3) || (last && (out.length || w.length > 2))) continue;   //    for a short read, not a sentence)
       try { (LCDB.suggestNames(q, k, 3, LANG) || []).forEach(x => { if (x && x.name && !CLOSE_SKIP.test(x.name)) add({ name: x.name, sub: 'fxs.subStart' }, x.name); }); } catch (e) { /* none */ }
+    }
+    // 5. v3.28 (user 12 Dec, Lane Sticks: "Mangokerm" had no choices at all): a short read with its last letters misread: the
+    //    names that start like it without its last 1-3 letters ("Mangoker…" -> Mangokern), else a known name at its start ("Mango")
+    if (!out.length && w.length <= 2) {
+      for (let cut = 1; cut <= 3 && !out.length; cut++) {
+        const q = read.slice(0, read.length - cut).trim();
+        if (q.replace(/[^\p{L}]/gu, '').length < 5) break;
+        try { (LCDB.suggestNames(q, k, 3, LANG) || []).forEach(x => { if (x && x.name && !CLOSE_SKIP.test(x.name)) add({ name: x.name, sub: 'fxs.subStart' }, x.name); }); } catch (e) { /* none */ }
+      }
+      const one = w.length === 1 ? w[0].replace(/[^\p{L}]/gu, '') : '';
+      if (!out.length && one.length >= 8) for (let n = one.length - 3; n >= 4; n--) { const x = one.slice(0, n); if (known(x)) { add({ name: x, sub: 'fxs.subPart' }, x); break; } }
     }
     return out.slice(0, 3);
   }

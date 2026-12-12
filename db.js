@@ -478,7 +478,9 @@
     'eau', 'sel', 'sal', 'ail', 'riz',   // v2.66: water, salt, garlic, rice (French, Spanish)
     'rum', 'ром',   // v2.83 (Ritter Sport Rum Trauben Nuss)
     'боб', 'нар', 'чиа',   // v2.97: beans, pomegranate, chia (Bulgarian)
-    'lab'];   // v2.94 (Spar Carbonara "Hartkäse (Milch, Salz, Lab, …)": rennet in German)
+    'lab',   // v2.94 (Spar Carbonara "Hartkäse (Milch, Salz, Lab, …)": rennet in German)
+    // v3.28 (Lane Sticks "pflanzliche Fette (Palm, Shea, Sal, Mangokern)"): plant fat sources the name list did not have
+    'mangokern', 'mangokernfett', 'mango kernel', 'mango kernel fat', 'mango kernel oil', 'ядка от манго', 'масло от ядки на манго', 'illipe', 'kokum'];
   let SHORT_FOOD_N = new Set();
 
   // ---------- label splitting
@@ -926,6 +928,30 @@
     { id: 'egcg', part: 'B', rx: A3B + '(?:egcg|epigallocatechin(?:[\\s-]?3[\\s-]?gallat(?:e)?)?|green\\s+tea(?:\\s+leaf)?\\s+extract|gr[üu]ntee[\\s-]?(?:blatt)?extrakt|gr[üu]ner[\\s-]tee[\\s-]extrakt|camellia\\s+sinensis(?:\\s+leaf)?\\s+extract|екстракт\\s+(?:от\\s+)?зелен\\s+чай|зелен\\s+чай\\s+екстракт)' + A3E, supp: true },
     { id: 'hadplants', part: 'C', rx: A3B + '(?:senna|sennes(?:bl[äa]tter|fr[üu]chte|schoten)?|cassia\\s+(?:angustifolia|acutifolia|senna)|frangula|faulbaum(?:rinde)?|cascara(?:\\s+sagrada)?|rhamnus(?:\\s+\\p{L}+)?|rhubarb\\s+root|rhabarberwurzel|rheum\\s+(?:palmatum|officinale)|сена|зърнастец|кора\\s+от\\s+зърнастец|корен\\s+от\\s+ревен)' + A3E }
   ].map(x => Object.assign(x, { rx: new RegExp(x.rx, 'giu') }));
+  // v3.28 (user 12 Dec, Sunday Baklava "teilweise gehärtetes Palmöl"): a partly hardened (hydrogenated) fat is the main source of
+  // industrial trans fat, Annex III Part B since Regulation (EU) 2019/649 (max 2 g per 100 g fat). "Fully hardened" has almost no
+  // trans fat: no flag. A hardened word counts only next to an oil/fat word, not "hydrogenated glucose syrup", not "non-hydrogenated".
+  const TF_HYD = /(?<![\p{L}])(?:(?:partially|partly)\s+)?(?:hydrogenated|hydrogenised|hardened|teilgehärtet\p{L}*|gehärtet\p{L}*|hydriert\p{L}*|hydrogéné\p{L}*|idrogenat\p{L}*|hidrogenad\p{L}*|hidrogenat\p{L}*|gehydrogeneerd\p{L}*|gehard\p{L}*|хидрогенира\p{L}*|хидрирана?\p{L}*|uwodornion\p{L}*|utwardzon\p{L}*|hydrogenovan\p{L}*|ztužen\p{L}*|stužen\p{L}*|hidrogénezett|hidrogenira\p{L}*|härdad\p{L}*|hærdet|kovetettu|hüdrogeenitud|hidrogenēt\p{L}*|hidrogenint\p{L}*)(?![\p{L}])/giu;
+  const TF_FULL = /(?<![\p{L}])(?:fully|all|teljes mértékben|completely|totally|entirely|ganz|vollständig|völlig|voll|totalement|entièrement|totalmente|completamente|integralmente|interamente|volledig|напълно|изцяло|total|complet|całkowicie|w pełni|plně|úplně|plne|úplne|teljesen|potpuno|v celoti|popolnoma|helt|fuldt|täysin|täielikult|pilnībā|visiškai|non|nicht|not|no|un|без|ohne|frei von|free from|sans|senza|fără|bez|nem|ei)[\s-]*$/iu;
+  const TF_NOTFAT = /^[\s-]*(?:glucose|glukose|starch|stärke|sirup|syrup|sirop|sciroppo|jarabe|maltose|polydextrose|isomalt|castor|rizinus|ricin|lanolin|\p{L}*\s*glycer|\p{L}*\s*palmate|\p{L}*\s*stearate|polyisobutene|polydecene)/iu;
+  const TF_PART = /(?<![\p{L}])(?:partially|partly|teilweise|teil|partiellement|parzialmente|parcialmente|gedeeltelijk|частично|parțial|częściowo|částečně|čiastočne|részben|djelomično|delno|delvis|delvist|osittain)(?![\p{L}])/iu;
+  const TF_NOT = /(?<![\p{L}])(?:kein\p{L}*|ohne|frei von|free (?:from|of)|without|non contiene|senza|sans|sin|без|fără|bez|nem tartalmaz|zonder|uden|utan|ilman)(?![\p{L}])/iu;   // "enthält kein gehärtetes Öl"
+  const TF_FAT = /(?:öl|öle|oil|fett|fat|масл|мазнин|олио|huile|graisse|olio|oli|grass|aceite|grasa|olie|vet|ulei|grăsim|olej|tłuszcz|olaj|zsír|ulj|mast|tuk|olj|fedt|rasv|öljy|eļļ|aliej|margarin|palm|kokos|coco|soja|soy|raps|rapeseed|colza|sunflower|sonnenblum|палм|кокос)/iu;
+  function transFat(s) {
+    TF_HYD.lastIndex = 0;
+    let m;
+    while ((m = TF_HYD.exec(s))) {
+      const before = s.slice(Math.max(0, m.index - 45), m.index), after = s.slice(m.index + m[0].length, m.index + m[0].length + 30);
+      const part = /^(?:partially|partly)/i.test(m[0]) || TF_PART.test(before.split(/[,;(]/).pop());   // "részben és teljes mértékben" = partly
+      if (!part && TF_FULL.test(before)) continue;
+      if (TF_NOTFAT.test(after) || /peg-?\d*\s*$/i.test(before) || TF_NOT.test(before.split(/[.!]/).pop())) continue;
+      const open = before.lastIndexOf('('), head = open > before.lastIndexOf(')') ? before.slice(0, open).split(/[,;(]/).pop() : '';   // "Fette (Palm, gehärtet)"
+      const near = before.split(/[,;(]/).pop() + ' ' + head + ' ' + after.split(/[,;)]/)[0];
+      if (!TF_FAT.test(near) && !TF_FAT.test(m[0])) continue;
+      return { id: 'transfat', part: 'B', name: m[0].replace(/\s+/g, ' ').trim(), at: m.index };
+    }
+    return null;
+  }
   function checkAnnex3(text, supplement) {
     const s = String(text || ''), out = [];
     for (const x of ANNEX3) {
@@ -934,6 +960,8 @@
       const m = x.rx.exec(s);
       if (m) out.push({ id: x.id, part: x.part, name: m[0].replace(/\s+/g, ' ').trim(), at: m.index });
     }
+    const tf = transFat(s);
+    if (tf) out.push(tf);
     return out.sort((a, b) => a.at - b.at);
   }
 

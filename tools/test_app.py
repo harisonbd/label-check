@@ -416,7 +416,7 @@ with sync_playwright() as p:
     ok(pg.is_visible('#cardScan'), 'tapping "Scan" on a result shows the start screen')
     type_code(pg, '9001234567890')
     pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Check', 'sausage: Check (nitrite, trans fat)')
+    ok(word(pg) == 'Look closer', 'sausage: Check (nitrite, trans fat)')
     ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Instead" line (removed)')
     pg.click('.tabbar button[data-go=list]')
     ok(not pg.eval_on_selector('#cosAlgBox', 'd => d.open') and not pg.eval_on_selector('#avoidCard', 'd => d.open'), 'Profile: "My list and allergens" and the allergen lists start folded (v2.46)')
@@ -578,9 +578,10 @@ with sync_playwright() as p:
     print('Bulgarian, food label, 360 px')
     ctx, pg = new_page(b, base, 'bg-BG', width=360)
     read_label(pg, WAFER, 'food', 'Вафла')
-    ok(word(pg) == 'Провери', 'Bulgarian verdict')
+    ok(word(pg) == 'Виж по-внимателно', 'Bulgarian verdict')
     # v2.84: changed on purpose: "соев лецитин" is now the allergen soy (Bulgarian allergen forms), one more blue row
-    ok(counts(pg) == [0, 3, 4, 4], 'groups 0 / 3 / 4 / 4 (%s)' % counts(pg))
+    # v3.28: changed on purpose: "частично хидрогенирани мазнини" = partly hardened fat (trans fat) = one more orange row
+    ok(counts(pg) == [0, 4, 4, 4], 'groups 0 / 4 / 4 / 4 (%s)' % counts(pg))
     open_details(pg)
     ok('Мляко' in pg.inner_text('.allergen-line'), 'milk allergen named Мляко')
     ok(card_fits(pg), 'Bulgarian answer card fits at 360 px')
@@ -725,14 +726,14 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.27' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.28' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
         if loc == 'bg-BG':
             pg.fill('#labelText', 'Съставки: овесени ядки, мед, сол, канела'); pg.check('input[name=kind][value=food]'); pg.click('#checkLabel')
             pg.wait_for_selector('#result:not([hidden]) #answer')
-            ok(word(pg) == 'Чисто' and card_fits(pg), '%s: green word "Чисто" (v2.8), not cut' % tag)
+            ok(word(pg) == 'OK' and card_fits(pg), '%s: green word "Чисто" (v2.8), not cut' % tag)
             open_details(pg); pg.click('#groups .grp.g-green .grp-head'); pg.click('#groups .row-btn, #groups .gchip')
             bg2 = pg.evaluate(TINT, '#detailBack')[0]
             db = pg.evaluate("(() => { const r = document.getElementById('detailBack').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()")
@@ -781,7 +782,7 @@ with sync_playwright() as p:
     DISH = 'Inhaltsstoffe: 5-15% anionische Tenside, <5% nichtionische Tenside, Duftstoffe, Benzisothiazolinone, Methylisothiazolinone, Limonene, Linalool'
     ctx, pg = new_page(b, base, 'bg-BG', dark=True, width=390)
     read_label(pg, 'Съставки: овесени ядки 100%, сол, канела', 'food')
-    ok(pg.inner_text('#prodName') == 'Без име' and word(pg) == 'Чисто', 'green answer, product without a name')
+    ok(pg.inner_text('#prodName') == 'Без име' and word(pg) == 'OK', 'green answer, product without a name')
     ok(pg.inner_text('#chkLine span') == 'Проверено:' and pg.inner_text('#chkLine b') == '✓ ЕС' and pg.get_attribute('#chkLine', 'aria-label') == 'Нищо от твоя списък, алергените ти и предупрежденията на ЕС.',
        'v2.13: green answer says what was checked in one line of chips ("Проверено: ✓ ЕС"), never "safe"')
     rename(pg, 'Овесени ядки')
@@ -793,7 +794,7 @@ with sync_playwright() as p:
     ok(pg.inner_text('#prodName') == 'Овесени ядки', 'name stays after a reload')
     pg.click('.tabbar button[data-go=scan]')
     type_code(pg, '9001234567890'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Провери' and 'Натриев нитрит' in pg.inner_text('#dtop .qy'), 'orange answer names the ingredient')
+    ok(word(pg) == 'Виж по-внимателно' and 'Натриев нитрит' in pg.inner_text('#dtop .qy'), 'orange answer names the ingredient')
     ok(pg.locator('#answer .qalt').count() == 0, 'v2.77: no "Вместо това" line (removed)')
     pg.screenshot(path=os.path.join(SHOTS, 'v28-orange-bg.png'))
     open_details(pg)
@@ -830,14 +831,14 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(SHOTS, 'v28-household-bg.png'), full_page=True)
     pg.evaluate("localStorage.setItem('lc.avoidFragrance', 'false')"); reload_ready(pg)
     read_label(pg, 'Inhaltsstoffe: 5-15% anionische Tenside, Aqua, Butylphenyl Methylpropional', 'household')
-    ok(word(pg) == 'Провери' and pg.inner_text('#dtop .qr') == 'Причина: не е разрешено в козметика в ЕС. За битова химия правилата са други.', 'household: an EU cosmetics ban is orange "not in cosmetics", not red')
+    ok(word(pg) == 'Виж по-внимателно' and pg.inner_text('#dtop .qr') == 'Причина: не е разрешено в козметика в ЕС. За битова химия правилата са други.', 'household: an EU cosmetics ban is orange "not in cosmetics", not red')
     ctx.close()
 
     print('v2.9: German compound words and "may contain traces"')
     ctx, pg = new_page(b, base, 'bg-BG', dark=True, width=390)
     pg.evaluate("localStorage.setItem('lc.allergens', JSON.stringify({ food: ['soybeans', 'gluten'], cos: [] }))"); reload_ready(pg)
     read_label(pg, 'Zutaten: Zucker, Kakaobutter. Kann Spuren von Soja enthalten.', 'food')
-    ok(word(pg) == 'Провери' and pg.inner_text('#dtop .qy') == 'Може да съдържа следи: Соя' and pg.locator('#dtop .qr').count() == 0,
+    ok(word(pg) == 'Виж по-внимателно' and pg.inner_text('#dtop .qy') == 'Може да съдържа следи: Соя' and pg.locator('#dtop .qr').count() == 0,
        'v2.47: ticked soy only in "Kann Spuren von Soja": orange Check (not red), "Може да съдържа следи: Соя" (%s)' % pg.inner_text('#dtop .qy'))
     ok(pg.inner_text('#qMay') == 'Може да съдържа: Соя' and pg.inner_text('#qMay .mine') == 'Соя',
        'v2.47/v3.07: "Може да съдържа: Соя" under the tiles, your allergen in orange (%s)' % pg.inner_text('#qMay'))
@@ -945,7 +946,7 @@ with sync_playwright() as p:
     MISREAD = 'AQUA, GLYCERN, Phenoxyetanol, Bienenwachs, Wsxq lorem, CETYL ALCOHOL, PARFUM'
     # v2.13: GLYCERN and Phenoxyetanol are corrected by the app (one clear close name, no warning); still 2 no data
     read_label(pg, MISREAD, 'cosmetic')
-    ok(word(pg) == 'Clear' and card_fits(pg) and no_side_scroll(pg), 'v2.13: 2 misread names corrected by the app: 5 of 7 known = "Clear", fits at 320 px')
+    ok(word(pg) == 'OK' and card_fits(pg) and no_side_scroll(pg), 'v2.13: 2 misread names corrected by the app: 5 of 7 known = "Clear", fits at 320 px')
     ok(pg.inner_text('#knownLine .qkn') == '5 of 7 ingredients recognised' and pg.inner_text('#knownLine .qks') == ' · 2 not in our data · 2 corrected by the app'
        and pg.inner_text('#unkBtn') == 'See' and pg.get_attribute('#unkBtn', 'aria-label') == 'See 2 unknown',
        'known line in one line: "5 of 7 … · 2 not in our data · 2 corrected by the app · See · Fix the text" (%s)' % pg.inner_text('#knownLine'))
@@ -966,14 +967,14 @@ with sync_playwright() as p:
     pg.click('#fixAll')
     ok(pg.input_value('#labelText') == 'AQUA, GLYCERIN, Phenoxyethanol, Bienenwachs, Wsxq lorem, CETYL ALCOHOL, PARFUM', '"Fix all (2)": both names fixed in the text (%s)' % pg.input_value('#labelText'))
     pg.click('#checkLabel'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Clear' and pg.inner_text('#knownLine .qkn') == '5 of 7 ingredients recognised' and pg.inner_text('#knownLine .qks') == ' · 2 not in our data' and pg.evaluate('LC.state.current.p.code') == code,
+    ok(word(pg) == 'OK' and pg.inner_text('#knownLine .qkn') == '5 of 7 ingredients recognised' and pg.inner_text('#knownLine .qks') == ' · 2 not in our data' and pg.evaluate('LC.state.current.p.code') == code,
        'after the fix: 5 of 7 known with "2 not in our data" (nothing left to correct); the same product is updated')
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
     ok(pg.locator('#historyList li.hrow').count() == 1 and pg.locator('#historyList li.hrow .dot.g-green').count() == 1, 'History: one entry (same product), green dot')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')   # 2nd tap on Scan goes back to the start
     read_label(pg, 'Zucker, Wsxq lorem, Bnmz ipsum, Plkr dolor', 'food')
-    ok(word(pg) == 'Incomplete result' and pg.locator('.qk').count() == 0, 'food: 1 of 4 names known = "Incomplete result" (v2.75, user 2 Dec: typed text with many unknown names; before: never), no known line')
+    ok(word(pg) == 'Not sure yet' and pg.locator('.qk').count() == 0, 'food: 1 of 4 names known = "Incomplete result" (v2.75, user 2 Dec: typed text with many unknown names; before: never), no known line')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, 'Aqua, Sodium Laureth Sulfate, Glycern, 5-15% anionic surfactants, Parfum', 'household')
@@ -981,7 +982,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, 'Aqua, Wsxq lorem, Bnmz ipsum, Bienenwachs, Cetyl Alcohol, Parfum, Plkr dolor', 'cosmetic')
-    ok(word(pg) == 'Incomplete result' and pg.evaluate('LC.state.current.a.verdict') == 'partial' and card_fits(pg) and no_side_scroll(pg),
+    ok(word(pg) == 'Not sure yet' and pg.evaluate('LC.state.current.a.verdict') == 'partial' and card_fits(pg) and no_side_scroll(pg),
        'only 3 of 7 names known (no close names): grey "Incomplete result" instead of green, fits at 320 px')
     ctx.close()
 
@@ -1017,7 +1018,7 @@ with sync_playwright() as p:
        and not any('Добавка' in r for r in rows), 'picker: "Какво е „Bienenwachs“?", name typed in, Beeswax found through E901, no food rows (%s)' % rows[:3])
     pg.screenshot(path=os.path.join(SHOTS, 'v212-picker-bg.png'))
     pg.locator('#searchList li button').first.click(); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
-    ok(word(pg) == 'Чисто' and pg.inner_text('#knownLine .qkn') == '7 от 7 съставки разпознати' and '1 научена от теб' in pg.inner_text('#knownLine')
+    ok(word(pg) == 'OK' and pg.inner_text('#knownLine .qkn') == '7 от 7 съставки разпознати' and '1 научена от теб' in pg.inner_text('#knownLine')
        and pg.evaluate('history.state.view') == 'result' and pg.is_hidden('#searchPanel'), 'pick Beeswax: back on the result, 7 of 7 known, "1 научена от теб"')
     ok(pg.inner_text('#toast') == 'Научено: Bienenwachs = Beeswax' and pg.evaluate("JSON.parse(localStorage.getItem('lc.taught')).bienenwachs.to") == 'BEESWAX',
        'saved on the phone (Bienenwachs = BEESWAX), toast "Научено: …"')
@@ -1048,7 +1049,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, 'Aqua, Glycerin, BUTYLPHENYL METHYLPROPI0NAL, Parfum', 'cosmetic')
-    ok(word(pg) == 'Провери' and pg.inner_text('#dtop .qy') == 'Butylphenyl Methylpropional?' and 'погледни етикета' in pg.inner_text('#dtop .qr'),
+    ok(word(pg) == 'Виж по-внимателно' and pg.inner_text('#dtop .qy') == 'Butylphenyl Methylpropional?' and 'погледни етикета' in pg.inner_text('#dtop .qr'),
        '(b) close name with an EU warning (Lilial): orange "Провери", "Butylphenyl Methylpropional?", "погледни етикета" – never decided alone')
     open_ingr(pg)
     if pg.locator('#groups .grp.g-orange .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-orange .grp-head')
@@ -1129,7 +1130,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     pg.evaluate("LC.showProduct({code:'t-nolist', kind:'food', source:'label', ingredientsText:'Brennwert 0 kJ, Salz 0,02 g', texts:['Brennwert 0 kJ, Salz 0,02 g'], read:{photo:true, list:false}, tags:[], allergens:[], analysis:[]})")
     pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Непълен резултат' and pg.inner_text('#dtop .qy') == 'Не намерих заглавието на списъка със съставки на снимката. Прочетеният текст може да не е списъкът.'
+    ok(word(pg) == 'Още не е ясно' and pg.inner_text('#dtop .qy') == 'Не намерих заглавието на списъка със съставки на снимката. Прочетеният текст може да не е списъкът.'
        and pg.locator('#fixTextBtn2').count() == 1 and card_fits(pg), 'no list heading on the photo: grey card says so, with "Поправи текста"')
     pg.screenshot(path=os.path.join(SHOTS, 'v213-nolist-bg.png'))
     pg.click('.tabbar button[data-go=scan]')
@@ -1156,7 +1157,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'bg-BG', dark=True)
     pg.evaluate("localStorage.setItem('lc.avoid', JSON.stringify([{id:'a1', text:'methylisothiazolinone'}])); 0"); reload_ready(pg)
     read_label(pg, 'AQUA, GLYCERIN, PANTHENOL, CETYL ALCOHOL, ALLANTOIN, CITRIC ACID', 'cosmetic', 'Крем')
-    ok(word(pg) == 'Чисто' and pg.locator('#oneLine').count() == 0 and pg.inner_text('#qCount .g2c b') == '6/6' and pg.locator('#qCount .seg').count() == 6
+    ok(word(pg) == 'OK' and pg.locator('#oneLine').count() == 0 and pg.inner_text('#qCount .g2c b') == '6/6' and pg.locator('#qCount .seg').count() == 6
        and pg.locator('#answer .qr, #answer #chkLine, #answer #knownLine, #answer #legend, #answer .strip').count() == 0 and pg.locator('#qChips').count() == 0 and pg.locator('#qList').count() == 0,
        'v2.34 / v3.07 green: word, a ring of 6 parts, "6/6"; no strip, no list on the answer')
     ok(pg.locator('#fixBtn, #fixTile').count() == 0 and pg.locator('#againBtn').count() == 0 and pg.inner_text('#nextBtn') == 'Сканирай друг' and pg.inner_text('#homeBtn') == 'Начало'
@@ -1183,11 +1184,11 @@ with sync_playwright() as p:
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     pg.evaluate("localStorage.setItem('lc.allergens', JSON.stringify({food:['soybeans', 'gluten'], cos:[]})); 0"); reload_ready(pg)
     read_label(pg, 'Zutaten: Hartweizengrieß, Zucker. Kann Spuren von Soja enthalten.', 'food')
-    ok(word(pg) == 'Избягвай' and 'Соя' in pg.inner_text('#qMay') and 'Соя' not in pg.inner_text('#qList') and 'Hartweizengrieß' in pg.inner_text('#qList'), 'red with traces: v2.47: the real ingredient is red, the trace is in the "May contain" line (%s)' % pg.inner_text('#qMay'))
+    ok(word(pg) == 'Избягвай' and 'Соя' in pg.inner_text('#qMay') and 'Соя' not in pg.evaluate("[...document.querySelectorAll('#qList .g2chip')].map(c => c.textContent).join(' ')") and 'Hartweizengrieß' in pg.inner_text('#qList'), 'red with traces: v2.47: the real ingredient is red, the trace is in the "May contain" line (%s)' % pg.inner_text('#qMay'))
     pg.click('.tabbar button[data-go=scan]')
     pg.evaluate("LC.showProduct({code:'t-nolist2', kind:'food', source:'label', ingredientsText:'Brennwert 0 kJ, Salz 0,02 g', texts:['Brennwert 0 kJ, Salz 0,02 g'], read:{photo:true, list:false}, tags:[], allergens:[], analysis:[]})")
     pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Непълен резултат' and pg.inner_text('#capHint') == 'Снимай отблизо само списъка.' and pg.locator('#answer .strip').count() == 0
+    ok(word(pg) == 'Още не е ясно' and pg.inner_text('#capHint') == 'Снимай отблизо само списъка.' and pg.locator('#answer .strip').count() == 0
        and pg.is_visible('#qAgain #againBtn') and pg.inner_text('#againBtn') == 'Снимай пак' and 'btn-primary' in pg.get_attribute('#nextBtn', 'class'),
        'grey (no list on the photo): the tip "снимай отблизо, само списъка" (v3.07: a small line), no strip; v3.18: "Снимай пак" is a link above "Сканирай друг" + "Начало"')
     pg.screenshot(path=os.path.join(SHOTS, 'v214-grey-bg.png'))
@@ -1218,7 +1219,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v145')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v146')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1318,7 +1319,7 @@ with sync_playwright() as p:
     ok(pg.is_visible('#secondPhoto') and 'round bottle' in pg.inner_text('#secondPhoto'), 'v2.16: "Add 2nd photo (round bottle)" next to "Another photo"')
     pg.evaluate("LC.showProduct({code:'label-x', kind:'food', source:'label', name:'x', ingredientsText:'Zutaten: Aqua', read:{photo:true, list:true}, texts:['Zutaten: Aqua'], tags:[], allergens:[], analysis:[], fetchedAt:Date.now()})")
     pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(pg.is_visible('#secondBtn') and 'Incomplete' in word(pg), 'v2.16: a grey photo result offers "Add 2nd photo" (%s)' % word(pg))
+    ok(pg.is_visible('#secondBtn') and word(pg) == 'Not sure yet', 'v2.16: a grey photo result offers "Add 2nd photo" (%s)' % word(pg))
     ctx.close()
 
     # ---------- v2.21.1: reader fixes (glued names, wrong big fix, sentence lines) ----------
@@ -1434,10 +1435,10 @@ with sync_playwright() as p:
     fl = "Zucker, Weizenmehl, Palmfett, Kakaopulver, Salz, Magermilchpulver, Emulgator Sojalecithin, Aroma"
     ok(pg.evaluate("(t) => LC.repairNames(t)", fl) == fl, 'v2.21.1: a food list is not changed')
     read_label(pg, 'Aqua, Glycerin, Cetyl Alcohol, Glyceryl Stearate, Panthenol, Allantoin, Citric Acid, Caprylhydrxmc Acid', 'cosmetic')
-    ok(word(pg) == 'Check', 'v2.21.1: a name that needs a big fix (3 letters off) is a question (orange "Check"), not a green correction (%s)' % word(pg))
+    ok(word(pg) == 'Look closer', 'v2.21.1: a name that needs a big fix (3 letters off) is a question (orange "Check"), not a green correction (%s)' % word(pg))
     ctx.close(); ctx, pg = new_page(b, base, 'en-GB')
     read_label(pg, 'Aqua, Glycerin, Cetyl Alcohol, Glyceryl Stearate, Panthenol, Allantoin, Citric Acid, Caprylhydroxamc Acid', 'cosmetic')
-    ok(word(pg) == 'Clear', 'v2.21.1: a small fix (1 letter off) is still done by the app (%s)' % word(pg))
+    ok(word(pg) == 'OK', 'v2.21.1: a small fix (1 letter off) is still done by the app (%s)' % word(pg))
     ctx.close()
 
     # ---------- v2.17: in-app camera, sweep, "Your photos" ----------
@@ -1833,7 +1834,7 @@ with sync_playwright() as p:
     read_label(pg, 'Zutaten: Haferflocken 100 %, Salz, Zimt', 'food'); rename(pg, 'Haferflocken')
     del ALT_SEARCHES[:]
     pg.click('.tabbar button[data-go=scan]'); type_code(pg, '9001234500001'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(800)
-    ok(word(pg) == 'Check' and pg.locator('#answer .qalt').count() == 0 and len(ALT_SEARCHES) == 0,
+    ok(word(pg) == 'Look closer' and pg.locator('#answer .qalt').count() == 0 and len(ALT_SEARCHES) == 0,
        'v2.77: a salami (Check) with saved Clear oats: no "Instead" line and no search for one (%d searches)' % len(ALT_SEARCHES))
     # an old saved product (before v2.29, no categories) is asked again once when you scan it
     pg.evaluate("(() => { const p = LC.state.products['9001234500001']; delete p.cats; p.name = 'old name'; localStorage.setItem('lc.products', JSON.stringify(LC.state.products)); })()"); reload_ready(pg)
@@ -1880,16 +1881,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v145'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v146'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v145' not in keys: break
+        if 'label-check-v146' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v145' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v146' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1973,10 +1974,10 @@ with sync_playwright() as p:
     rows = pg.evaluate("[...document.querySelectorAll('#typeList li')].map(l => [l.querySelector('strong').textContent, l.querySelector('.dot').className, (l.querySelector('small') || {}).textContent || ''])")
     ok(rows[4][0] == 'Xqzv' and 'g-nodata' in rows[4][1] and rows[4][2] == 'Няма данни', 'an unknown typed name is grey "Няма данни" (%s)' % rows[4])
     pg.click('#typeList li:nth-child(1) .tx')
-    ok(pg.locator('#typeList li').count() == 6 and pg.inner_text('#typeWord') == 'Непълен резултат', 'without the red name: 3 of 6 names unknown -> "Непълен резултат", never "Чисто" (%s)' % pg.inner_text('#typeWord'))
+    ok(pg.locator('#typeList li').count() == 6 and pg.inner_text('#typeWord') == 'Още не е ясно', 'without the red name: 3 of 6 names unknown -> "Непълен резултат", never "Чисто" (%s)' % pg.inner_text('#typeWord'))
     pg.screenshot(path=os.path.join(SHOTS, 'v235-type-bg.png'), full_page=True)
     kb_close(pg); pg.click('#typeSave'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(word(pg) == 'Непълен резултат' and pg.locator('#oneLine').count() == 0 and ring(pg)[0] == '3/6' and tile_n(pg, 'fix') == '3'
+    ok(word(pg) == 'Още не е ясно' and pg.locator('#oneLine').count() == 0 and ring(pg)[0] == '3/6' and tile_n(pg, 'fix') == '3'
        and pg.locator('#readCard').count() == 0 and pg.inner_text('#againBtn') == 'Промени списъка' and 'Въведено от теб' in src_text(pg),
        'saved: grey result, v3.07: "3/6" + "3 за поправка", "Въведено от теб" (⋯ menu); no "What the app read" card, button "Промени списъка" (%s | %s)' % (word(pg), ring(pg)))
     ok(pg.evaluate("LC.state.current.p.read.typed") is True and pg.evaluate("LC.state.current.a.rows.some(r => (r.allergens || []).some(a => a.id === 'sulphur-dioxide-and-sulphites'))"), 'the product is saved as typed; E223 counts as the allergen sulphites')
@@ -1997,7 +1998,7 @@ with sync_playwright() as p:
     ok('4001234567891' in pg.inner_text('#typeLead'), 'barcode not found: "Напиши съставките" knows the barcode (%s)' % pg.inner_text('#typeLead'))
     pg.fill('#typeInput', 'сол'); pg.press('#typeInput', 'Enter'); pg.fill('#typeInput', 'захар'); pg.press('#typeInput', 'Enter')
     kb_close(pg); pg.click('#typeSave'); pg.wait_for_selector('#result:not([hidden]) #answer')
-    ok(pg.evaluate("LC.state.current.p.code") == '4001234567891' and word(pg) == 'Чисто', 'saved under the barcode; known names -> "Чисто"')
+    ok(pg.evaluate("LC.state.current.p.code") == '4001234567891' and word(pg) == 'OK', 'saved under the barcode; known names -> "Чисто"')
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     type_code(pg, '4001234567891'); pg.wait_for_selector('#result:not([hidden]) #answer')
@@ -2217,7 +2218,7 @@ with sync_playwright() as p:
     LUKT = "Съставки: свинско месо, говеждо месо, трапезна сол, подправки (кимион, черен пипер), захар, консервант: калиев нитрат; антиоксидант: натриев аскорбат; стартерни култури."
     read_label(pg, LUKT, 'food', 'Луканка')
     pg.click('#qList .g2chip.g-orange'); pg.wait_for_selector('#qWhy')
-    ok(word(pg) == 'Провери' and chips_of(pg, 'orange') == 1 and pg.inner_text('#qWhy .qaccbtn') == 'Приемам', 'orange E252: "Провери"; v3.07: its chip shows why + "Приемам"')
+    ok(word(pg) == 'Виж по-внимателно' and chips_of(pg, 'orange') == 1 and pg.inner_text('#qWhy .qaccbtn') == 'Приемам', 'orange E252: "Провери"; v3.07: its chip shows why + "Приемам"')
     code1 = pg.evaluate("LC.state.current.p.code")
     pg.click('#qWhy .qaccbtn'); pg.wait_for_timeout(500)
     # v2.85 (user 4 Dec, chose B): after "OK for me" the word is "OK for you" (BG "OK за теб"), not "Clear"
@@ -2229,11 +2230,11 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, 'Съставки: свинско месо, сол, консервант: калиев нитрат, захар.', 'food')
-    ok(word(pg) == 'Провери', 'another product with E252 is still "Провери"')
+    ok(word(pg) == 'Виж по-внимателно', 'another product with E252 is still "Провери"')
     pg.evaluate("LC.showProduct(LC.state.products['%s'])" % code1); pg.wait_for_timeout(600)
     ok(word(pg) == 'OK за теб' and pg.is_visible('#qAcc .qaccbtn.undo'), 'the first product keeps your "Приемам"')
     pg.click('#qAcc .qaccbtn.undo'); pg.wait_for_timeout(500)
-    ok(word(pg) == 'Провери' and not pg.evaluate("LC.state.current.p.accepted") and pg.locator('#qAcc').count() == 0, '"Върни": orange again')
+    ok(word(pg) == 'Виж по-внимателно' and not pg.evaluate("LC.state.current.p.accepted") and pg.locator('#qAcc').count() == 0, '"Върни": orange again')
     ok(no_side_scroll(pg), 'no sideways scroll')
     ctx.close()
     ctx, pg = new_page(b, base, 'de-AT', width=320)
@@ -2333,7 +2334,7 @@ with sync_playwright() as p:
         ctx, pg = new_page(b, base, lang, dark=lang != 'de-AT', width=w)
         read_label(pg, SUPP, 'food')
         ws = whys(pg); ql = ' | '.join(w[2] for w in ws)
-        ok(word(pg) == {'en-GB': 'Check', 'de-AT': 'Prüfen', 'bg-BG': 'Провери'}[lang] and [w[:2] for w in ws].count(('orange', '!')) == 1 and [w[:2] for w in ws].count(('info', 'i')) == 1,
+        ok(word(pg) == {'en-GB': 'Look closer', 'de-AT': 'Genauer ansehen', 'bg-BG': 'Виж по-внимателно'}[lang] and [w[:2] for w in ws].count(('orange', '!')) == 1 and [w[:2] for w in ws].count(('info', 'i')) == 1,
            '%s: Magnesium 400 mg = orange !, Zinc 22 mg (88 %%) = blue i, verdict Check (%s)' % (lang, ql.replace('\n', ' | ')))
         ok(no_side_scroll(pg) and card_fits(pg), '%s %d px: the dose rows fit' % (lang, w))
         if lang == 'en-GB':
@@ -2430,7 +2431,7 @@ with sync_playwright() as p:
         pg.evaluate("s => { localStorage.setItem('lc.products', JSON.stringify(s)); localStorage.setItem('lc.allergens', JSON.stringify({ food: ['milk', 'peanuts'], cos: [] })); }", WAF); reload_ready(pg)
         pg.evaluate("LC.showProduct(LC.state.products['4006040000017'])"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
         qm = pg.inner_text('#qMay')
-        ok(word(pg) == {'en-GB': 'Check', 'bg-BG': 'Провери'}[lang] and pg.locator('#qMay .mine').count() == 2 and no_side_scroll(pg),
+        ok(word(pg) == {'en-GB': 'Look closer', 'bg-BG': 'Виж по-внимателно'}[lang] and pg.locator('#qMay .mine').count() == 2 and no_side_scroll(pg),
            '%s %d px: a barcode product with "may contain milk, peanuts, soy" (database) = Check, one row each for milk and peanuts; milk is not counted twice (%s)' % (lang, w, qm.replace('\n', ' | ')))
         if lang == 'en-GB':
             open_details(pg)
@@ -3044,7 +3045,7 @@ with sync_playwright() as p:
     pg.wait_for_function("() => { const i = document.querySelector('#prodBtn .g2th img'); return i && i.complete && i.naturalWidth > 0; }", timeout=8000)
     ok(pg.evaluate("document.querySelector('#prodBtn .g2th img').getAttribute('src')") == ALM_IMG and pg.evaluate("LC.state.current.p.image") == ALM_IMG,
        'v2.64: the pack answers first (no picture), the online copy brings the picture: it shows in the name row at once')
-    ok(word(pg) == 'Clear' and pg.inner_text('#prodName') == 'Almdudler Original' and pg.is_hidden('#status'), 'v2.64: the same answer stays on the screen (no jump, no "updated" note); v2.66: the name has the brand ("Almdudler Original")')
+    ok(word(pg) == 'OK' and pg.inner_text('#prodName') == 'Almdudler Original' and pg.is_hidden('#status'), 'v2.64: the same answer stays on the screen (no jump, no "updated" note); v2.66: the name has the brand ("Almdudler Original")')
     ok(pg.evaluate("[LC.withBrand('Original', 'Almdudler'), LC.withBrand('Almdudler Zuckerfrei', 'Almdudler'), LC.withBrand('Coca-Cola Zero', 'Coca Cola'), LC.withBrand('Brot', ''), LC.withBrand('', 'Milka'), LC.withBrand('Стар пакет', 'X')]")
        == ['Almdudler Original', 'Almdudler Zuckerfrei', 'Coca-Cola Zero', 'Brot', '', 'Стар пакет'], 'v2.66: brand + name only when the name does not have the brand')
     ok(pg.evaluate("[LC.withBrand('Coca-Cola Original', 'COCA-COLA SERVICES SA/NV'), LC.withBrand('Duschgel', 'Nivea GmbH'), LC.withBrand('Chocolate Cream', 'Baileys')]")
@@ -3059,7 +3060,7 @@ with sync_playwright() as p:
       LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
     pg.wait_for_selector('#qCount')
     # v3.04: changed on purpose (user 7 Dec "yes go"): a list from ONE photo with orange names asks for a 2nd photo of the same list (v3.07: a link)
-    ok(word(pg) == 'Incomplete result' and pg.locator('#oneLine').count() == 0 and pg.locator('#capHint').count() == 0 and pg.inner_text('#secondBtn') == 'or add a 2nd photo of the list',
+    ok(word(pg) == 'Not sure yet' and pg.locator('#oneLine').count() == 0 and pg.locator('#capHint').count() == 0 and pg.inner_text('#secondBtn') == 'or add a 2nd photo of the list',
        'v2.66: a photo read with names not recognised is not "Clear" but "Incomplete result"; v3.04/v3.07: the link asks for a 2nd photo of the same list')
     # v2.67: "Latte scremato in po)vere" now counts: Italian "latte" is milk; v2.69: "lecitina" is E322 (was 6 of 9)
     rg = ring(pg)
@@ -3083,7 +3084,7 @@ with sync_playwright() as p:
     read_open(pg)
     pg.click('#readOkBtn'); pg.wait_for_timeout(500)
     src = src_text(pg, ' .qsrc-chip')
-    ok(word(pg) == 'Clear' and src == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % src)
+    ok(word(pg) == 'OK' and src == 'Read from your photo · checked by you', 'v2.66: after "All correct" it is "Clear", and the source says "checked by you" (%s)' % src)
     rg = ring(pg)
     ok(rg[0] == '9/9' and rg[1].count('n') == 1 and 'f' not in rg[1] and tile_n(pg, 'nodata') == '1' and tile_n(pg, 'fix') == '' and pg.locator('#fixBtn').count() == 0,
        'v2.68/v3.07: after "All correct": "9/9", the name checked by you is grey (a "no data" tile), nothing striped, nothing to fix (%s)' % ring(pg))
@@ -3350,7 +3351,7 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(SHOTS, 'v270-start.png'))
     # result: a Clear cosmetic found by barcode, with a picture
     type_code(pg, '4005800000001'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(600)
-    ok(word(pg) == 'Clear' and pg.locator('#prodBtn .g2th img').count() == 1 and pg.locator('#answer .qpic, #answer .qi').count() == 0,
+    ok(word(pg) == 'OK' and pg.locator('#prodBtn .g2th img').count() == 1 and pg.locator('#answer .qpic, #answer .qi').count() == 0,
        'v3.07: the picture is the thumb in the top bar (no big picture, no big icon)')
     ok(pg.locator('#qBar .btn').count() == 2 and pg.inner_text('#nextBtn') == 'Scan another' and pg.inner_text('#homeBtn') == 'Home' and pg.locator('#againBtn').count() == 0,
        'v2.70 / v3.18: a Clear result from a database: "Scan another" + "Home", no photo button (%s)' % pg.inner_text('#qBar'))
@@ -3423,16 +3424,16 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'en-GB', dark=True)
     ctx.route('https://world.openfoodfacts.org/**', r71); ctx.route('https://world.openbeautyfacts.org/**', r71)
     type_code(pg, '9001234599001'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(word(pg) == 'Clear' and pg.is_visible('#qShort') and 'Only 1 ingredient' in pg.inner_text('#qShort') and pg.locator('#qBar .btn').count() == 2
+    ok(word(pg) == 'OK' and pg.is_visible('#qShort') and 'Only 1 ingredient' in pg.inner_text('#qShort') and pg.locator('#qBar .btn').count() == 2
        and in_menu(pg, "document.getElementById('mLabel') && document.getElementById('mLabel').innerText") == 'Photo the label',
        'v2.71 / v3.18: 1 ingredient not in the product name ("Likör (Sahne, Schokolade)"): Clear + note; "Photo the label" in the ⋯ menu')
     pg.screenshot(path=os.path.join(SHOTS, 'v271-short.png'))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599003'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(word(pg) == 'Clear' and pg.locator('#qShort').count() == 0 and pg.locator('#qBar .btn').count() == 2, 'v2.71: "Blütenhonig: Honig" is a real 1-ingredient product: no note')
+    ok(word(pg) == 'OK' and pg.locator('#qShort').count() == 0 and pg.locator('#qBar .btn').count() == 2, 'v2.71: "Blütenhonig: Honig" is a real 1-ingredient product: no note')
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599002'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(word(pg) == 'Incomplete result' and pg.is_visible('#qAgain #againBtn') and pg.inner_text('#againBtn') == 'Photo the label',
+    ok(word(pg) == 'Not sure yet' and pg.is_visible('#qAgain #againBtn') and pg.inner_text('#againBtn') == 'Photo the label',
        'v2.71: a database list the app cannot read ("S") is "Incomplete result", not a green Clear (%s)' % word(pg))
     pg.screenshot(path=os.path.join(SHOTS, 'v271-unread.png'))
     pg.click('#resBack'); pg.wait_for_timeout(300)
@@ -3473,14 +3474,14 @@ with sync_playwright() as p:
     ok(rc['v'] == 1 and rc['n'] == len(rc['r']) > 1000 and all(len(x) == 6 and re.match(r'^\d{4}-\d\d-\d\d$', x[0]) for x in rc['r'].values()),
        'v2.72: data/recalls.json has %d barcodes in the app format' % rc['n'])
     type_code(pg, '9001234599101'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(pg.evaluate("LC.state.current.p.kind") == 'cosmetic' and word(pg) != 'Incomplete result',
+    ok(pg.evaluate("LC.state.current.p.kind") == 'cosmetic' and word(pg) != 'Not sure yet',
        'v2.72: a cream filed as food in Open Food Facts (Aqua, Parfum ...) is checked as a cosmetic (%s, %s)' % (pg.evaluate("LC.state.current.p.kind"), word(pg)))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599102'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(word(pg) == 'Clear', 'v2.72: "pasteurisiert, homogenisiert" are no ingredients: Vollmilch is Clear, not Incomplete (%s)' % word(pg))
+    ok(word(pg) == 'OK', 'v2.72: "pasteurisiert, homogenisiert" are no ingredients: Vollmilch is Clear, not Incomplete (%s)' % word(pg))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599103'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
-    ok(word(pg) == 'Clear', 'v2.72: vitamin and mineral names (Magnesium, Calcium, Zink, Folsäure, Biotin) are known (%s)' % word(pg))
+    ok(word(pg) == 'OK', 'v2.72: vitamin and mineral names (Magnesium, Calcium, Zink, Folsäure, Biotin) are known (%s)' % word(pg))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599104'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400)
     wt = why_text(pg)
@@ -3492,16 +3493,16 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(SHOTS, 'v272-annex.png'))
     pg.click('#detailBack'); pg.wait_for_timeout(200); pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599105'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
-    ok(word(pg) == 'Check' and pg.locator('#groups li', has_text='gehärtet').count() == 1, 'v2.72: "teilweise gehärtet": one orange row (the trans fat rule), no second Annex III row (%s)' % word(pg))
+    ok(word(pg) == 'Look closer' and pg.locator('#groups li', has_text='gehärtet').count() == 1, 'v2.72: "teilweise gehärtet": one orange row (the trans fat rule), no second Annex III row (%s)' % word(pg))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599106'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
     g = pg.inner_text('#groups')
-    ok(word(pg) == 'Check' and 'Red yeast rice (monacolins)' in g and 'Green tea extract (EGCG)' in g and 'EU daily limit' in g,
+    ok(word(pg) == 'Look closer' and 'Red yeast rice (monacolins)' in g and 'Green tea extract (EGCG)' in g and 'EU daily limit' in g,
        'v2.72: red yeast rice = orange, green tea extract in a supplement = blue i with the daily limit')
     pg.click('#resBack'); pg.wait_for_timeout(300)
     # Safety Gate: a product with a barcode from the weekly list
     type_code(pg, rcode); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
-    ok(word(pg) in ('Check', 'Avoid') and 'EU safety alert' in pg.inner_text('#groups'), 'v2.72: a barcode with an EU Safety Gate alert: orange row + at least Check (%s)' % word(pg))
+    ok(word(pg) in ('Look closer', 'Avoid') and 'EU safety alert' in pg.inner_text('#groups'), 'v2.72: a barcode with an EU Safety Gate alert: orange row + at least Check (%s)' % word(pg))
     pg.locator('#groups li', has_text='EU safety alert').first.locator('.row-btn').click(); pg.wait_for_timeout(300)
     ok(pg.locator('#detailBody a[href*="safety-gate-alerts/screen/webReport/alertDetail/%s"]' % rc['r'][rcode][1]).count() == 1 and 'another batch' in pg.inner_text('#detailBody'),
        'v2.72: the alert detail links the EU alert page and says the pack can be another batch')
@@ -3541,13 +3542,13 @@ with sync_playwright() as p:
     if pg.locator('#groups .grp.g-green .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-green .grp-head')
     g = pg.inner_text('#groups')
     es = pg.evaluate("LC.state.current.a.rows.flatMap(r => (r.additives || []).map(a => a.e))")
-    ok(word(pg) != 'Incomplete result' and 'E330' in es and 'E322' in es, 'v2.74: a French list: "acide citrique" = E330, "lécithines de soja" = E322, not Incomplete (%s / %s)' % (word(pg), es))
+    ok(word(pg) != 'Not sure yet' and 'E330' in es and 'E322' in es, 'v2.74: a French list: "acide citrique" = E330, "lécithines de soja" = E322, not Incomplete (%s / %s)' % (word(pg), es))
     pg.screenshot(path=os.path.join(SHOTS, 'v274-french.png'))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     type_code(pg, '9001234599202'); pg.wait_for_selector('#answer'); pg.wait_for_timeout(400); open_details(pg)
     if pg.locator('#groups .grp.g-green .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-green .grp-head')
     g = pg.inner_text('#groups')
-    ok(pg.evaluate("LC.state.current.p.kind") == 'household' and word(pg) != 'Incomplete result' and 'Anionic surfactants' in g,
+    ok(pg.evaluate("LC.state.current.p.kind") == 'household' and word(pg) != 'Not sure yet' and 'Anionic surfactants' in g,
        'v2.74: washing-up liquid from Open Beauty Facts is checked as a household product (%s, %s / %s)' % (pg.evaluate("LC.state.current.p.kind"), word(pg), g.replace('\n', ' ')[:160]))
     pg.screenshot(path=os.path.join(SHOTS, 'v274-detergent.png'))
     ctx.close()
@@ -3586,10 +3587,10 @@ with sync_playwright() as p:
     pg.click('#resBack'); pg.wait_for_timeout(300)
     # review item 4: text typed in the label box with names the app does not know
     read_label(pg, 'Zutaten: Weizenmehl, Xyloquatsch, Zucker, Blorbitol, Salz, Frumpex', 'food')
-    ok(word(pg) == 'Incomplete result' and pg.evaluate('LC.state.current.a.unrec') == 3, 'v2.75: typed text with 3 of 6 names unknown is "Incomplete result", not "Clear" (%s)' % word(pg))
+    ok(word(pg) == 'Not sure yet' and pg.evaluate('LC.state.current.a.unrec') == 3, 'v2.75: typed text with 3 of 6 names unknown is "Incomplete result", not "Clear" (%s)' % word(pg))
     pg.click('#resBack'); pg.wait_for_timeout(300)
     read_label(pg, 'Zutaten: Weizenmehl, Zucker, Salz, Hefe', 'food')
-    ok(word(pg) == 'Clear', 'v2.75: typed text with only known names stays "Clear" (%s)' % word(pg))
+    ok(word(pg) == 'OK', 'v2.75: typed text with only known names stays "Clear" (%s)' % word(pg))
     ctx.close()
     ctx, pg = new_page(b, base, 'bg-BG', dark=True)
     ctx.route('https://world.openfoodfacts.org/**', r75)
@@ -3649,7 +3650,7 @@ with sync_playwright() as p:
     pg.click('#resBack'); pg.wait_for_timeout(300)
     read_label(pg, spezi, 'food')
     rows = pg.evaluate("LC.state.current.a.rows.filter(r => r.pos).map(r => r.text)")
-    ok(word(pg) == 'Check' and not any('Phenylalanin' in r or 'Konservierung' in r for r in rows), 'v2.76: "Enthält eine Phenylalaninquelle" is a note, not an ingredient row (%s)' % rows)
+    ok(word(pg) == 'Look closer' and not any('Phenylalanin' in r or 'Konservierung' in r for r in rows), 'v2.76: "Enthält eine Phenylalaninquelle" is a note, not an ingredient row (%s)' % rows)
     ok(pg.locator('#qList .g2chip', has_text='Aspartame · E951').count() == 1, 'v2.76: row title = name in the app language + E-number ("Aspartame · E951") (v3.07: the chip)')
     pg.click('#resBack'); pg.wait_for_timeout(300)
     read_label(pg, 'Състав: захар, оцветител: тартразин, вода', 'food')
@@ -4406,7 +4407,7 @@ with sync_playwright() as p:
     # the chip "1 accepted"; History the same; Undo gives "Check" again
     ctx, pg = new_page(b, base, 'en-GB', width=360)
     read_label(pg, 'Ingredients: pork, salt, sugar, preservative: E252.', 'food', 'Salami test')
-    ok(word(pg) == 'Check' and chips_of(pg, 'orange') == 1, 'v2.85: E252 is orange: "Check" (v3.07: "OK for me" in the why of its chip)')
+    ok(word(pg) == 'Look closer' and chips_of(pg, 'orange') == 1, 'v2.85: E252 is orange: "Check" (v3.07: "OK for me" in the why of its chip)')
     code85 = pg.evaluate("LC.state.current.p.code")
     accept_first(pg)
     ok(word(pg) == 'OK for you' and pg.locator('#answer.v-okyou, #answer .qa.v-okyou, .qa.v-okyou').count() >= 1, 'v2.85: after "OK for me" the word is "OK for you" (%s)' % word(pg))
@@ -4419,7 +4420,7 @@ with sync_playwright() as p:
        'v2.85: History row: blue dot and "1 accepted"; it counts with "Clear" (%s)' % hr)
     pg.locator('#historyList li.hrow').first.locator('button').first.click(); pg.wait_for_selector('#qAcc .qaccbtn.undo')
     pg.click('#qAcc .qaccbtn.undo'); pg.wait_for_timeout(500)
-    ok(word(pg) == 'Check' and pg.locator('#qAcc').count() == 0 and chips_of(pg, 'orange') == 1, 'v2.85: Undo: "Check" again, no accepted line')
+    ok(word(pg) == 'Look closer' and pg.locator('#qAcc').count() == 0 and chips_of(pg, 'orange') == 1, 'v2.85: Undo: "Check" again, no accepted line')
     ctx.close()
     ctx, pg = new_page(b, base, 'de-AT', dark=True, width=390)
     read_label(pg, 'Zutaten: Schweinefleisch, Salz, Zucker, Konservierungsstoff: E252.', 'food', 'Salami Test')
@@ -4429,7 +4430,7 @@ with sync_playwright() as p:
     # a product from our list (the user's Spezi Zero): "OK for me" stays in History and after a restart (it showed "Check" again)
     ctx, pg = new_page(b, base, 'en-GB')
     pg.evaluate("() => LC.lookup('9015160001515')"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
-    ok(word(pg) == 'Check' and chips_of(pg, 'orange') == 1, 'v2.85: Spezi Zero (our list): "Check" with "OK for me" on aspartame')
+    ok(word(pg) == 'Look closer' and chips_of(pg, 'orange') == 1, 'v2.85: Spezi Zero (our list): "Check" with "OK for me" on aspartame')
     accept_first(pg)
     pg.click('.tabbar button[data-go=history]'); pg.wait_for_timeout(300)
     ok(pg.locator('#historyList li.hrow').first.locator('.dot.g-acc').count() == 1 and '1 accepted' in pg.locator('#historyList li.hrow').first.inner_text(),
@@ -4616,7 +4617,7 @@ with sync_playwright() as p:
     print('v2.89: "Fix N names" list (mockup C + edit) and better guesses')
     ctx, pg = new_page(b, base, 'de-DE', dark=True)
     read_label(pg, 'Zutaten: Weizenmehl (37 %), Zuckcr, Palmfetl, Vor Wärme schützen, Kakaomase, Salz', 'food')
-    ok(pg.inner_text('#fixBtn') == '4 Namen zu klären' and word(pg) == 'Unvollständig', 'v2.89/v3.07: "4 Namen zu klären", the answer is "Unvollständig" (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
+    ok(pg.inner_text('#fixBtn') == '4 Namen zu klären' and word(pg) == 'Noch unklar', 'v2.89/v3.07: "4 Namen zu klären", the answer is "Unvollständig" (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
     read_open(pg)
     def first_guess(i):   # v2.93: tap the i-th orange name, read its first choice; v3.06: "Fix names" opens at it, then back
         fx_tap(pg, '#readChips .chip.q >> nth=%d' % i); g = fx_opt(pg); fx_back(pg); return g
@@ -4651,7 +4652,7 @@ with sync_playwright() as p:
     ok(pg.is_visible('#fixDone') and pg.inner_text('#fixDone .rd-count') == '5 von 5 geprüft. Die App nimmt jetzt diese Liste.', 'v3.06: the last name: "Alle Namen geprüft", "5 von 5 geprüft. …" (%s)' % pg.inner_text('#fixDone').replace('\n', ' | '))
     fx_back(pg)
     ok(pg.evaluate("LC.state.current.p.ingredientsText") == 'Zutaten: Weizenmehl (37 %), Zucker, Palmfett, Kakaobutter, Salz', 'v2.89: 3 names fixed, 1 taken out, "(37 %%)" kept (%s)' % pg.evaluate("LC.state.current.p.ingredientsText"))
-    ok(ring(pg)[0] == '5/5' and word(pg) != 'Unvollständig' and pg.locator('#readChips .chip.q').count() == 0 and pg.is_visible('#rdDone') and pg.locator('#fixBtn, #fixTile').count() == 0,
+    ok(ring(pg)[0] == '5/5' and word(pg) != 'Noch unklar' and pg.locator('#readChips .chip.q').count() == 0 and pg.is_visible('#rdDone') and pg.locator('#fixBtn, #fixTile').count() == 0,
        'v2.89/v2.93: the list is 100 %% known ("5 von 5 geprüft"), the answer is a real verdict (%s), "✓ Alle Namen geprüft"' % word(pg))
     ok(pg.evaluate("(() => { const p = LC.state.current.p; return (p.readFixed || []).length === 2 && (p.readEdited || []).length === 1 && (p.readDropped || []).length === 1 && p.fxLog.length === 4; })()"),
        'v2.89: the fixes are saved on the product (they go with "Send to Claude")')
@@ -4717,12 +4718,12 @@ with sync_playwright() as p:
        'v2.90: no typed list on Open Food Facts: the text OFF read from its list photo (ingredients_de, imgid 3) is used, cut to the list; v2.96: "Palmfetl" (plain) became "Palmfett" by itself (%s)' % p90)
     src = src_text(pg)
     ok('Read from the Open Food Facts photo' in src and 'Photo and text © Open Food Facts contributors' in src, 'v2.90: the source says "Read from the Open Food Facts photo" with the credit line (%s)' % src.replace('\n', ' | '))
-    ok(pg.inner_text('#fixBtn') == '1 name to fix' and word(pg) == 'Incomplete result', 'v2.90: a misread name in that text: "1 name to fix", "Incomplete result" until fixed (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
+    ok(pg.inner_text('#fixBtn') == '1 name to fix' and word(pg) == 'Not sure yet', 'v2.90: a misread name in that text: "1 name to fix", "Incomplete result" until fixed (%s / %s)' % (pg.inner_text('#fixBtn'), word(pg)))
     read_open(pg)
     fx_tap(pg, '#readChips .chip.q')
     ok(fx_opt(pg) == 'Natriumnitrit', 'v2.90/v2.93: "Natriumnitrit" is offered first for "Natriumnitrlt" (a concern: never chosen by the app alone)')
     pg.click('#rdOpt0'); pg.wait_for_timeout(700); fx_back(pg)
-    ok(tile_n(pg, 'fix') == '' and 'f' not in ring(pg)[1] and word(pg) != 'Incomplete result', 'v2.90: after the fix all names are known and the answer is a real verdict (%s / %s)' % (ring(pg), word(pg)))
+    ok(tile_n(pg, 'fix') == '' and 'f' not in ring(pg)[1] and word(pg) != 'Not sure yet', 'v2.90: after the fix all names are known and the answer is a real verdict (%s / %s)' % (ring(pg), word(pg)))
     n0 = len(OCR_CALLS)
     pg.evaluate("LC.lookup('9001111111116')"); pg.wait_for_timeout(800)
     ok(len(OCR_CALLS) == n0 and 'Weizenmehl, Palmfett,' in pg.evaluate("LC.state.current.p.ingredientsText"), 'v2.90: the next scan opens your fixed copy (no new download, the fix stays)')
@@ -4758,12 +4759,14 @@ with sync_playwright() as p:
     ctx.route('https://images.openfoodfacts.org/**', lambda r: r.fulfill(status=404, body=''))
     type_code(pg, '9001111111116'); pg.wait_for_selector('#result:not([hidden]) #answer', timeout=20000); pg.wait_for_timeout(500)
     ol, oa = in_menu(pg, "[document.getElementById('offLine').innerText, document.querySelectorAll('#offLine .odact').length]")
-    ok('Open Food Facts: bekannt' in ol and '✓ Zutaten' in ol and '✓ Nährwerte' in ol and '✓ Foto' in ol and 'Fett 22 g · Zucker 1 g · Salz 0,9 g pro 100 g' in ol and oa == 0 and pg.locator('#result #offLine').count() == 0,
+    # v3.28 (changed on purpose, user 12 Dec): plain rows "Open Food Facts hat: Zutatenliste ja / Nährwerte ja · Fett … / Produktfoto ja"
+    ok('open food facts hat' in ol.lower() and 'Zutatenliste\tja' in ol.replace('\n', '\t') and 'Nährwerte\tja · Fett 22 g · Zucker 1 g · Salz 0,9 g pro 100 g' in ol.replace('\n', '\t') and 'Produktfoto\tja' in ol.replace('\n', '\t') and oa == 0 and pg.locator('#result #offLine').count() == 0,
        'v2.91 (user: "I dont really get to understand if what I scanned is known by the OFF"): "Open Food Facts: bekannt", ✓ list / nutrition / photo, the main values (%s)' % ol.replace('\n', ' | '))
     pg.evaluate("LC.lookup('9001111111123')"); pg.wait_for_timeout(2500)
     ol = pg.inner_text('#offLine')
-    ok('keine Zutaten' in ol and 'keine Nährwerte' in ol and pg.inner_text('#odCap') == '⚡ Schnell erfassen für Claude' and 'duckduckgo.com/?q=9001111111123' in pg.get_attribute('#offLine a', 'href') and no_side_scroll(pg),
-       'v2.91: no list on OFF: "keine Zutaten", "⚡ Schnell erfassen für Claude" and a web search link for the shops (%s)' % ol.replace('\n', ' | '))
+    # v3.28 (changed on purpose, user 12 Dec: "Quick capture? Look it up in shops? never used"): plain rows, no capture, no shop search
+    ok('Zutatenliste\tnein' in ol.replace('\n', '\t') and 'Nährwerte\tnein' in ol.replace('\n', '\t') and pg.locator('#odCap').count() == 0 and pg.locator('#offLine a').count() == 0 and no_side_scroll(pg),
+       'v3.28: no list on OFF: "Zutatenliste nein", "Nährwerte nein"; no quick capture, no shop search (%s)' % ol.replace('\n', ' | '))
     ctx.close()
     bq = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']))
     ctx = bq.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera'])
@@ -4774,8 +4777,9 @@ with sync_playwright() as p:
     pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => k === 'live' ? 1000 : 900")
     type_code(pg, '4001234567892'); pg.wait_for_timeout(1500)
     # v3.13 (changed on purpose): the not-found screen has the quick capture as a link
-    ok(pg.is_visible('#nfCap') and pg.inner_text('#nfCap') == '⚡ Quick capture for Claude', 'v2.91: "not found": the quick capture is on the not-found screen')
-    pg.click('#nfCap'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
+    # v3.28 (changed on purpose, user 12 Dec): no quick capture link; the code stays for old captures (started here from the test hook)
+    ok(pg.is_hidden('#nfCap'), 'v3.28: "not found": no quick capture link')
+    pg.evaluate("LC.quickCapture({ code: '4001234567892' })"); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
     pg.click('#shutter'); pg.wait_for_timeout(1200); pg.click('#shutter'); pg.wait_for_timeout(1200)
     ok(pg.inner_text('#ocrRead') == 'Save 2 photos for Claude' and not pg.is_visible('.ocrlang') and pg.evaluate("LC.capOn()") and 'Nothing is read now' in pg.inner_text('#partsSum'),
        'v2.91: quick capture: "Save 2 photos for Claude", no language box, nothing is read (%s)' % pg.inner_text('#partsSum'))
@@ -5322,8 +5326,8 @@ with sync_playwright() as p:
         net313['mode'] = 'none'; ctx, pg = ctx313(loc, w, h, dark); scan313(pg, '3870045000122'); g = pg.evaluate(NFG)
         ok(g['word'] == W[0] and '3870045000122' in g['code'] and g['main'] == W[3] and g['next'] == W[4] and g['st'].get('view') == 'nf' and not g['start'] and not g['status'],
            '%s: not found: "%s" + the barcode in the top bar, "%s" / "%s", own history step' % (tag, g['word'], g['main'], g['next']))
-        ok(g['row'] and not g['box'] and g['tips'] and g['links'] == ['nfGallery', 'nfType', 'nfSearch', 'nfCap'] and (g['scroll'] <= 1 or h < 800) and no_side_scroll(pg),
-           '%s: earlier products as one row, tips folded, links Gallery · Type the list · Search by name · Quick capture, no scroll on 390 x 844 (%d)' % (tag, g['scroll']))
+        ok(g['row'] and not g['box'] and g['tips'] and g['links'] == ['nfGallery', 'nfType', 'nfSearch'] and (g['scroll'] <= 1 or h < 800) and no_side_scroll(pg),
+           '%s: earlier products as one row, tips folded, links Gallery · Type the list · Search by name (v3.28: no quick capture), no scroll on 390 x 844 (%d)' % (tag, g['scroll']))
         if loc == 'en-GB' and dark:
             ok('3 of your products have no barcode yet' in pg.inner_text('#nfPickRow'), 'v3.13: the row says how many products have no barcode (%s)' % pg.inner_text('#nfPickRow'))
             pg.screenshot(path=os.path.join(SHOTS, 'v313-notfound.png'))
@@ -5355,7 +5359,7 @@ with sync_playwright() as p:
         ctx.close()
         # no connection, then online again
         net313['mode'] = 'off'; ctx, pg = ctx313(loc, w, h, dark); scan313(pg, '3870045000139'); g = pg.evaluate(NFG)
-        ok(g['word'] == W[1] and '3870045000139' in g['code'] and g['auto'] and g['tryb'] and g['row'] and g['links'] == ['nfCap'] and g['main'] == W[3] and not g['start'] and no_side_scroll(pg),
+        ok(g['word'] == W[1] and '3870045000139' in g['code'] and g['auto'] and g['tryb'] and g['row'] and g['links'] == [] and g['main'] == W[3] and not g['start'] and no_side_scroll(pg),
            '%s: no connection: "%s" + the barcode, "Tries again by itself", Try again, the earlier products, "%s"' % (tag, g['word'], g['main']))
         if loc == 'en-GB' and dark:
             pg.screenshot(path=os.path.join(SHOTS, 'v313-offline.png'))
@@ -5589,7 +5593,7 @@ with sync_playwright() as p:
         pg.click('#rdOpt0'); pg.wait_for_timeout(500)
         ok(pg.is_visible('#fixDone'), 'v3.06: fixed again: "All names checked"')
         pg.click('#fxsSee'); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
-        ok(pg.locator('#fixBtn, #fixTile').count() == 0 and word(pg) != 'Incomplete result' and 'f' not in ring(pg)[1],
+        ok(pg.locator('#fixBtn, #fixTile').count() == 0 and word(pg) != 'Not sure yet' and 'f' not in ring(pg)[1],
            'v3.06: back on the result every name is known ("антиоксидант: екстракт от розмарин": a class word + a known name) and the answer is a real verdict (%s / %s)' % (word(pg), ring(pg)))
         # a typed name the app does not know: it is the name on the label, so "checked by you"
         pg.evaluate("""() => LC.showProduct({ code: 'label-306b', kind: 'food', source: 'label', name: 'Typed', ingredientsText: 'Zutaten: Wasser, Xqzvbt Lomrha, Salz', texts: ['Zutaten: Wasser, Xqzvbt Lomrha, Salz'],
@@ -5620,9 +5624,9 @@ with sync_playwright() as p:
             ('9100200202318', 'check', 'oooooooocoifiooi', [1, 0, 1, 3, 11]),
             ('4018077791314', 'ok', 'oiiiioi', [0, 0, 5, 2]),
             (None, 'partial', 'iooiooiooiiiiioooooooifoiof', [2, 0, 0, 10, 15])]   # v3.08: "синапено семе 3.8%" = mustard (info)
-    W307 = {'en-GB': ({'avoid': 'Avoid', 'check': 'Check', 'ok': 'Clear', 'partial': 'Incomplete result'}, 'checked', ['to fix', 'avoid', 'check', 'info', 'clear'], 'No name', 'Food · tap to add', 'or add a 2nd photo of the list', '1 name to fix'),
-            'de-AT': ({'avoid': 'Meiden', 'check': 'Prüfen', 'ok': 'Unauffällig', 'partial': 'Unvollständig'}, 'geprüft', ['zu klären', 'meiden', 'prüfen', 'Info', 'ok'], 'Kein Name', 'Lebensmittel · antippen zum Benennen', 'oder ein 2. Foto der Liste machen', '1 Name zu klären'),
-            'bg-BG': ({'avoid': 'Избягвай', 'check': 'Провери', 'ok': 'Чисто', 'partial': 'Непълен резултат'}, 'проверени', ['за поправка', 'избягвай', 'провери', 'инфо', 'чисто'], 'Без име', 'Храна · докосни за име', 'или добави 2-ра снимка на списъка', '1 име за поправка')}
+    W307 = {'en-GB': ({'avoid': 'Avoid', 'check': 'Look closer', 'ok': 'OK', 'partial': 'Not sure yet'}, 'checked', ['to fix', 'avoid', 'look closer', 'info', 'clear'], 'No name', 'Food · tap to add', 'or add a 2nd photo of the list', '1 name to fix'),
+            'de-AT': ({'avoid': 'Meiden', 'check': 'Genauer ansehen', 'ok': 'OK', 'partial': 'Noch unklar'}, 'geprüft', ['zu klären', 'meiden', 'ansehen', 'Info', 'ok'], 'Kein Name', 'Lebensmittel · antippen zum Benennen', 'oder ein 2. Foto der Liste machen', '1 Name zu klären'),
+            'bg-BG': ({'avoid': 'Избягвай', 'check': 'Виж по-внимателно', 'ok': 'OK', 'partial': 'Още не е ясно'}, 'проверени', ['за поправка', 'избягвай', 'внимание', 'инфо', 'чисто'], 'Без име', 'Храна · докосни за име', 'или добави 2-ра снимка на списъка', '1 име за поправка')}
     G307 = """() => { const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], se = document.scrollingElement;
       return { over: se.scrollHeight - innerHeight, side: se.scrollWidth - innerWidth, word: q('#answer .qw b').textContent,
         segs: qa('#qCount .g2r .seg').map(x => x.getAttribute('class').slice(-1)).join(''), mid: q('#qCount .g2c') ? q('#qCount .g2c').innerText.split('\\n') : null,
@@ -5675,11 +5679,12 @@ with sync_playwright() as p:
     ok(word(pg) == 'OK for you' and pg.locator('#qWhy').count() == 0 and pg.locator('#qList').count() == 0 and 'Sodium nitrite' in pg.inner_text('#qAcc') and pg.inner_text('#tile-orange .num') == '0',
        'v3.07: "OK for me": "OK for you", the name moves to the accepted line with Undo, "check" tile 0')
     pg.click('#qAcc .qaccbtn.undo'); pg.wait_for_timeout(500)
-    ok(word(pg) == 'Check' and pg.locator('#qList .g2chip').count() == 1, 'v3.07: Undo: "Check" again')
+    ok(word(pg) == 'Look closer' and pg.locator('#qList .g2chip').count() == 1, 'v3.07: Undo: "Check" again')
     pg.click('#moreBtn'); pg.wait_for_selector('#moreMenu')
-    ok(pg.inner_text('#moreMenu #detBtn') == 'Ingredients\n44 names, in label order' and pg.locator('#moreMenu #odCap').count() == 1 and pg.locator('#moreMenu #mShop').count() == 1
+    # v3.28 (changed on purpose, user 12 Dec): no "Quick capture for Claude" and no "Look it up in shops" in the menu
+    ok(pg.inner_text('#moreMenu #detBtn') == 'Ingredients\n44 names, in label order' and pg.locator('#moreMenu #odCap').count() == 0 and pg.locator('#moreMenu #mShop').count() == 0
        and pg.locator('#moreMenu #favBtn').count() == 1 and pg.locator('#moreMenu #repBtn').count() == 1,
-       'v3.07: ⋯ = Ingredients (44 names, in label order), Quick capture for Claude, Look it up in shops, + the items there before (%s)' % pg.inner_text('#moreMenu').replace('\n', ' | ')[:200])
+       'v3.07/v3.28: ⋯ = Ingredients (44 names, in label order) + the items there before; no quick capture, no shop search (%s)' % pg.inner_text('#moreMenu').replace('\n', ' | ')[:200])
     pg.click('#moreMenu #detBtn'); pg.wait_for_function("!document.getElementById('moreMenu')"); pg.wait_for_timeout(400)
     ok(pg.is_visible('#details'), 'v3.07: ⋯ -> Ingredients opens the list')
     pg.click('#prodBtn'); pg.wait_for_selector('#moreMenu #pName')
@@ -6810,6 +6815,47 @@ with sync_playwright() as p:
         pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
         hot = pg.eval_on_selector_all('#qList .g2chip.hot.g-red', 'cs => cs.map(c => c.textContent)')
         ok((word(pg) == want and len(hot) == 1) if want else (not hot and pg.evaluate("LC.state.current.a.counts.red") == 0), 'v3.27: oil named by its plants: %r -> %s (%r)' % (t, want or 'not red', hot))
+    # v3.28 (shop photos 12 Dec, Sunday Baklava): partly hardened fat = orange "Limited in EU food" (trans fat, Regulation (EU) 2019/649);
+    # the label's own "Rapsöl" inside brackets stays the red chip's name (v3.27 had made it the whole group)
+    t = 'Weizenmehl, Walnüsse 7%, pflanzliche Öle und Fette (Palmöl, Rapsöl, teilweise gehärtetes Palmöl), Zimt 0,2%, Salz.'
+    pg.evaluate("""t => { const p = { code: '5319990443984', source: 'off', kind: 'food', name: 'Baklava', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""", t)
+    pg.wait_for_selector('#qList'); pg.wait_for_timeout(200)
+    red = pg.eval_on_selector_all('#qList .g2chip.hot.g-red', 'cs => cs.map(c => c.textContent)'); org = pg.eval_on_selector_all('#qList .g2chip.hot.g-orange', 'cs => cs.map(c => c.textContent)')
+    ok(word(pg) == 'Avoid' and red == ['Rapsöl (in pflanzliche Öle und Fette)'] and org == ['Partly hardened fat (trans fat)'], 'v3.28: Baklava: red "Rapsöl (in …)", orange trans fat (%r %r)' % (red, org))
+    pg.locator('#qList .g2chip.hot.g-orange').first.click(); pg.wait_for_selector('#qWhy')
+    ok('2 g trans fat per 100 g fat' in pg.inner_text('#qWhy'), 'v3.28: tap: "EU limit: 2 g trans fat per 100 g fat" (%r)' % pg.inner_text('#qWhy')[:120])
+    t = 'Zucker, ganz gehärtetes Kokosfett, Kakao, hydrogenated glucose syrup'
+    pg.evaluate("""t => { const p = { code: '5319990443991', source: 'off', kind: 'food', name: 'Fully', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""", t)
+    pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+    ok(pg.evaluate("LC.state.current.a.rows.filter(r => r.annex && r.annex.id === 'transfat').length") == 0, 'v3.28: fully hardened fat and hydrogenated glucose syrup are no trans fat')
+    # v3.28 B (user 12 Dec "ok B"): word + who says it, one reason line, YOUR CHOICES and EU FACTS boxes
+    t = 'Weizenmehl, Walnüsse 7%, pflanzliche Öle und Fette (Palmöl, Rapsöl, teilweise gehärtetes Palmöl), Zimt 0,2%, Salz. Kann Spuren von Erdnüssen enthalten.'
+    pg.evaluate("""t => { const p = { code: '5319990443984', source: 'off', kind: 'food', name: 'Baklava', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""", t)
+    pg.wait_for_selector('#qBadge'); pg.wait_for_timeout(200)
+    bx = pg.evaluate("""() => ({ badge: document.getElementById('qBadge').textContent, sum: document.getElementById('qSum').textContent,
+      mine: document.querySelector('#qMine .g2lab').textContent, mineChips: [...document.querySelectorAll('#qMine .g2chip')].map(c => c.textContent),
+      eu: [...document.querySelectorAll('#qEU .g2chip')].map(c => c.textContent), alg: !!document.querySelector('#qEU #qAlg'), may: !!document.querySelector('#qEU #qMay'),
+      tile: document.querySelector('#tile-orange small').textContent })""")
+    ok(word(pg) == 'Avoid' and bx['badge'] == 'Your list' and bx['sum'].startswith('On your list: ') and bx['mine'] == 'Your choices · 1' and bx['mineChips'] == ['Rapsöl (in pflanzliche Öle und Fette)']
+       and bx['eu'] == ['Partly hardened fat (trans fat)'] and bx['alg'] and bx['may'] and bx['tile'] == 'look closer' and card_fits(pg) and no_side_scroll(pg), 'v3.28 B: Baklava: Avoid + "Your list", 2 boxes (%r)' % bx)
+    # v3.28 (user 12 Dec: "Quick capture? Look it up in shops? no list, no photo?"): "No list yet", one big photo button, plain rows
+    pg.evaluate("""() => { const p = { code: '8600043039999', source: 'off', kind: 'food', name: 'Bambi Lane Sticks', fetchedAt: Date.now(), ingredientsText: '', texts: [], tags: [], allergens: [], analysis: [], cats: [], traces: [],
+      offInfo: { db: 'off', list: false, nut: true, pic: false }, nut: { fat: 23, sugar: 43, salt: 0.53 } }; LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
+    pg.wait_for_selector('#answer.nolist'); pg.wait_for_timeout(200)
+    nl = pg.evaluate("""() => ({ word: document.querySelector('#answer .qw b').textContent, btn: document.getElementById('againBtn').className, txt: document.getElementById('againBtn').textContent,
+      next: document.getElementById('nextBtn').className, link: !!document.getElementById('qAgain'), cap: !!document.getElementById('odCap'), shop: !!document.querySelector('#offLine a'),
+      rows: [...document.querySelectorAll('#offLine .odrow')].map(r => r.textContent) })""")
+    ok(nl['word'] == 'No list yet' and 'btn-primary' in nl['btn'] and nl['txt'] == 'Photo the ingredient list' and 'btn-ghost' in nl['next'] and not nl['link'] and not nl['cap'] and not nl['shop']
+       and nl['rows'] == ['Ingredient listno', 'Nutritionyes · Fat 23 g · Sugar 43 g · Salt 0.53 g per 100 g', 'Product photono'] and no_side_scroll(pg), 'v3.28: "No list yet": big photo button, plain Open Food Facts rows (%r)' % nl)
+    in_menu_items = pg.evaluate("() => { document.getElementById('moreBtn').click(); return [!!document.querySelector('#moreMenu #odCap'), !!document.querySelector('#moreMenu #mShop')]; }")
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    ok(in_menu_items == [False, False] and pg.locator('#capRow').is_hidden(), 'v3.28: no "Quick capture" and no shop search in the ⋯ menu or on the label screen')
+    # v3.28 (user 12 Dec, Lane Sticks "Fix 2 names": "Mangokerm" had no choices): one-word misreads get the names that start like them
+    nn = pg.evaluate("[LC.nearNames('Mangokerm', 'food').map(x => x.name), LC.nearNames('Bananaxyz', 'food').length]")
+    ok(nn[0][:1] == ['Mangokern'] and nn[1] > 0, 'v3.28: "Mangokerm" -> Mangokern first; "Bananaxyz" gets choices too (%r)' % nn)
     ctx.close()
     b327.close()
     # v3.27 (user 12 Dec, shop: "no button for me to press … no info during the process"): the small picture of a phone photo is ready

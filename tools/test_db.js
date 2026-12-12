@@ -622,6 +622,32 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     }
   }
 
+  // v3.28 (user 12 Dec): partly hardened / hydrogenated fat = Annex III Part B (trans fat, Regulation (EU) 2019/649); fully hardened = no
+  {
+    const tf = t => LCDB.checkAnnex3(t, false).some(x => x.id === 'transfat' && x.part === 'B');
+    const C = [
+      ['de baklava', 'pflanzliche Öle und Fette (Palmöl, Rapsöl, teilweise gehärtetes Palmöl)', true],
+      ['de in brackets', 'pflanzliche Fette (Palm, Kokos, gehärtet)', true],
+      ['en partly', 'palm fat partly hydrogenated', true],
+      ['en unspecified', 'cocoa topping (sugar, hydrogenated vegetable fat)', true],
+      ['fr', 'huile de palme partiellement hydrogénée', true],
+      ['bg', 'частично хидрогенирани растителни мазнини', true],
+      ['hu partly and fully', 'részben és teljes mértékben hidrogénezett pálmamazsír', true],
+      ['de fully', 'ganz gehärtetes Kokosfett', false],
+      ['en fully', 'vegetable oils (palm, rapeseed, fully hydrogenated palm)', false],
+      ['bg fully', 'напълно хидрогенирано палмово масло', false],
+      ['sweetener syrup', 'hydrogenated glucose syrup', false],
+      ['starch hydrolysate', 'Maltitsirup, hydriertes Stärkehydrolysat', false],
+      ['non-hydrogenated', 'non-hydrogenated vegetable fat', false],
+      ['claim', 'Enthält kein gehärtetes Pflanzenöl', false],
+      ['it claim', 'Non contiene conservanti, coloranti e grassi idrogenati.', false],
+      ['cosmetic name', 'PEG-200 Hydrogenated Glyceryl Palmate', false],
+      ['sugar is no fat', 'Zucker, gehärtet', false]];
+    for (const [name, text, want] of C) ok(tf(text) === want, 'trans fat (v3.28) ' + name + ': ' + want);
+    // v3.28 (Lane Sticks "pflanzliche Fette (Palm, Shea, Sal, Mangokern)"): mango kernel is a known plant fat source
+    ok(['Mangokern', 'Mangokernfett', 'mango kernel fat', 'Kokum'].every(w => LCDB.knownFood(w)) && !LCDB.knownFood('Mangokerm'), 'mango kernel names are known (v3.28), "Mangokerm" is not');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
