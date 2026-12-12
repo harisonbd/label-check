@@ -725,7 +725,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.26' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.27' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1218,7 +1218,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v144')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v145')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1880,16 +1880,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v144'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v145'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v144' not in keys: break
+        if 'label-check-v145' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v144' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v145' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -3115,8 +3115,8 @@ with sync_playwright() as p:
       const p = { code: '4061462000006', source: 'off', kind: 'food', name: 'Studentenfutter Classic', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
       LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
     pg.wait_for_selector('#qList'); ql = why_text(pg)
-    ok(word(pg) == 'Avoid' and 'Your list: Seed oils (Sonnenblumenöl)' in ql and '40 % Rosinen' in ql,
-       'v2.65: "40 %% Rosinen" shows "Your list: Seed oils (Sonnenblumenöl)" (%s)' % ql)
+    ok(word(pg) == 'Avoid' and 'Your list: Seed oils (Sonnenblumenöl)' in ql and 'Sonnenblumenöl (in Rosinen)' in ql,
+       'v2.65 / v3.27: the red item is "Sonnenblumenöl (in Rosinen)" with "Your list: Seed oils (Sonnenblumenöl)" (%s)' % ql)
     pg.screenshot(path=os.path.join(SHOTS, 'v264-picture.png'))
     # v2.67: "Seed oils" added before v2.67 gets the new names (FR / IT / ES / NL …) at the next start
     pg.evaluate("""() => { const av = LC.state.avoid.map(i => i.preset === 'seed' ? Object.assign({}, i, { text: i.text.split(', ulei de porumb')[0] + ', ulei de porumb' }) : i);
@@ -6731,6 +6731,112 @@ with sync_playwright() as p:
     ok(all(x['error'] is None for x in r25) and all(a['text'] == b['text'] and a['tsv'] == b['tsv'] and a['script'] == b['script'] for a, b in zip(r25[:4], r25[4:])),
        'v3.25: one-alphabet labels (Latin, Cyrillic; read, find-box): reader 13 reads the same text, word boxes and alphabet as reader 12')
     ctx.close()
+
+    # v3.27 (user 12 Dec, mockup A): scan log in Settings; it goes with every "Send to Claude"
+    def ean(x):
+        d = [int(c) for c in x]; return x + str((10 - (sum(d[0::2]) + 3 * sum(d[1::2])) % 10) % 10)
+    b327 = force_tess(p.chromium.launch())   # setup screen off
+    ctx, pg = new_page(b327, base, 'en-GB')
+    pg.evaluate("localStorage.removeItem('lc.scanLog')")
+    pg.evaluate("LC.lookup('9001234567890')"); pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(400)
+    lg = pg.evaluate("LC.scanLog()")
+    ok(len(lg) == 1 and lg[0]['path'] == 'barcode' and lg[0]['found'] is True and lg[0]['code'] == '9001234567890' and lg[0]['ms'] > 0 and 'Extrawurst' in lg[0]['name'] and lg[0]['v'],
+       'v3.27: a barcode scan adds one line: found, seconds, name, verdict (%r)' % lg)
+    nf = ean('900123499999')
+    pg.evaluate("c => LC.lookup(c)", nf); pg.wait_for_timeout(1500)
+    lg = pg.evaluate("LC.scanLog()")
+    ok(len(lg) == 2 and lg[1]['found'] is False and lg[1]['v'] in ('notFound', 'offline') and lg[1]['code'] == nf, 'v3.27: a barcode that is not found adds a "not found" line (%r)' % lg[1:])
+    pg.click('.tabbar button[data-go=scan]')
+    if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
+    pg.evaluate("LC.scanStart('photo')")          # the label read right after "not found" (the typed way stands in for the photo)
+    read_label(pg, 'Zutaten: Zucker, Weizenmehl, Palmöl, Salz', 'food')
+    lg = pg.evaluate("LC.scanLog()")
+    ok(len(lg) == 3 and lg[2]['path'] == 'barcode+photo' and lg[2]['code'] == nf and lg[2]['found'] is True and isinstance(lg[2]['fix'], int),
+       'v3.27: a label read after "not found" is one "barcode + photo" line with the barcode (%r)' % lg[2:])
+    pg.evaluate("c => LC.showProduct(LC.state.products[c])", '9001234567890'); pg.wait_for_timeout(400)
+    ok(len(pg.evaluate("LC.scanLog()")) == 3, 'v3.27: opening a saved product adds no line')
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    open_card(pg, 'setCard'); pg.click('#logFold summary'); pg.wait_for_timeout(200)
+    txt = pg.inner_text('#logBox')
+    ok(pg.locator('#logBox .logtile').count() == 3 and pg.locator('#logBox .logrow').count() == 3 and '1/2' in txt and 'Barcode not found' in txt and 'Extrawurst' in txt
+       and pg.locator('#logCopy').count() == 1 and pg.inner_text('#logCount') == '(3)', 'v3.27: Settings > Scan log: 3 tiles (barcode 1/2), 3 lines, Copy / Clear (%r)' % txt[:160])
+    pg.screenshot(path=os.path.join(SHOTS, 'v327-scanlog.png'), full_page=True)
+    ex = pg.evaluate("LC.scanLogExport()")
+    ok(ex['stats']['barcodeScans'] == 2 and ex['stats']['barcodeFound'] == 1 and ex['stats']['photos'] == 1 and len(ex['lines']) == 3 and 'barcode+photo' in ex['lines'][2],
+       'v3.27: the export for "Send to Claude": stats and one line per scan (%r)' % ex['stats'])
+    ok("scanLog: scanLogExport()" in open(os.path.join(ROOT, 'app.js'), encoding='utf-8').read(), 'v3.27: "Send to Claude" puts the scan log in the file')
+    pg.click('#logClear'); pg.wait_for_timeout(150)
+    ok(len(pg.evaluate("LC.scanLog()")) == 3 and pg.inner_text('#logClear') == 'Tap again to clear', 'v3.27: Clear asks for a 2nd tap')
+    pg.click('#logClear'); pg.wait_for_timeout(200)
+    ok(pg.evaluate("LC.scanLog()") == [] and pg.locator('#logBox .empty').count() == 1, 'v3.27: the 2nd tap clears the log')
+    ctx.close()
+    b327.close()
+    # v3.27 audit fixes (user 12 Dec "yes"): 1. a red "your list" item inside brackets is named; 2. a medicine's active substance
+    b327 = force_tess(p.chromium.launch())
+    ctx, pg = new_page(b327, base, 'en-GB')
+    pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
+    pg.locator('button', has_text='Seed oils').first.click(); pg.wait_for_timeout(300)
+    pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(300)
+    pg.evaluate("""() => { const t = '60% Sultaninen (Sultaninen, Sonnenblumenöl), Erdnüsse, Haselnüsse, Mandeln';
+      const p = { code: '9100000780009', source: 'off', kind: 'food', name: 'Studentenfutter', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
+    pg.wait_for_selector('#qList')
+    hot = pg.eval_on_selector_all('#qList .g2chip.hot.g-red', 'cs => cs.map(c => c.textContent)')
+    ok(word(pg) == 'Avoid' and hot == ['Sonnenblumenöl (in Sultaninen)'], 'v3.27: the red chip names the oil inside the brackets (%r)' % hot)
+    pg.evaluate("""() => { const t = 'Sonnenblumenöl, Salz';
+      const p = { code: '9100000780016', source: 'off', kind: 'food', name: 'Öl', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+      LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""")
+    pg.wait_for_selector('#qList')
+    hot = pg.eval_on_selector_all('#qList .g2chip.hot.g-red', 'cs => cs.map(c => c.textContent)')
+    ok(hot == ['Sonnenblumenöl'], 'v3.27: a plain "Sonnenblumenöl" stays as it is (%r)' % hot)
+    pg.click('.tabbar button[data-go=scan]')
+    if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
+    read_label(pg, 'Ketoconazol 20 mg/g; Natriumdodecylsulfat; Gereinigtes Wasser; Natriumchlorid; Salzsäure', 'cosmetic')
+    a = pg.evaluate("(() => { const a = LC.state.current.a; return { v: a.verdict, red: a.counts.red, rows: a.rows.filter(r => r.why === 'medActive').map(r => [r.group, r.label]) }; })()")
+    chips = pg.eval_on_selector_all('#qList .g2chip.hot', 'cs => cs.map(c => c.className.split(" ").pop() + ":" + c.textContent)')
+    ok(a['red'] == 0 and a['v'] != 'avoid' and a['rows'] and a['rows'][0][0] == 'info' and any('Ketoconazol' in c and 'g-info' in c for c in chips),
+       'v3.27: a medicine (20 mg/g): Ketoconazole is a blue "medicine active substance", not red (%r %r)' % (a, chips))
+    pg.locator('#qList .g2chip.hot', has_text='Ketoconazol').first.click(); pg.wait_for_selector('#qWhy')
+    ok('Medicine active substance' in pg.inner_text('#qWhy'), 'v3.27: tap: "Medicine active substance · Not allowed in cosmetics (EU) …" (%r)' % pg.inner_text('#qWhy')[:120])
+    pg.click('.tabbar button[data-go=scan]')
+    if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
+    read_label(pg, 'Aqua, Sodium Laureth Sulfate, Ketoconazole, Parfum', 'cosmetic')
+    ok(pg.evaluate("LC.state.current.a.counts.red") >= 1 and word(pg) == 'Avoid', 'v3.27: in a plain cosmetic (no medicine words) Ketoconazole stays red "banned in the EU"')
+    # v3.27 (shop photos 12 Dec, Kelly's Mini Fritts): "pflanzliche Öle (Sonnenblume, Raps …)" is sunflower and rapeseed oil for your list
+    for code, t, want in (('9000159013761', 'Kartoffeln, pflanzliche Öle (Sonnenblume, Raps in veränderlichen Anteilen), Salz.', 'Avoid'),
+                          ('9000159013778', 'potatoes, vegetable oil (sunflower), salt', 'Avoid'), ('9000159013785', 'Mehl, Pflanzenöl (Palm, Kokos), Salz', None)):
+        pg.evaluate("""([c, t]) => { const p = { code: c, source: 'off', kind: 'food', name: 'Oil test', fetchedAt: Date.now(), ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [] };
+          LC.saveProduct(p); LC.showProduct(LC.state.products[p.code]); }""", [code, t])
+        pg.wait_for_selector('#result:not([hidden]) #answer'); pg.wait_for_timeout(300)
+        hot = pg.eval_on_selector_all('#qList .g2chip.hot.g-red', 'cs => cs.map(c => c.textContent)')
+        ok((word(pg) == want and len(hot) == 1) if want else (not hot and pg.evaluate("LC.state.current.a.counts.red") == 0), 'v3.27: oil named by its plants: %r -> %s (%r)' % (t, want or 'not red', hot))
+    ctx.close()
+    b327.close()
+    # v3.27 (user 12 Dec, shop: "no button for me to press … no info during the process"): the small picture of a phone photo is ready
+    # late; when that came after "Check", the bar with the progress and "Read my box" was hidden for the whole read
+    lab327 = os.path.join(_tf315.mkdtemp(), 'label327.mjpeg'); open(lab327, 'wb').write(buf315)   # the v3.15 camera picture
+    b327c = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab327]))
+    ctx = b327c.new_context(viewport={'width': 412, 'height': 915}, locale='en-GB', service_workers='block', permissions=['camera'])
+    ctx.add_init_script("try { localStorage.setItem('lc.camStart', 'false'); } catch (e) {} const _cib = window.createImageBitmap.bind(window);"
+                        " window.createImageBitmap = (f, ...a) => (f instanceof Blob && window.__slow) ? new Promise(r => setTimeout(r, window.__slow)).then(() => _cib(f, ...a)) : _cib(f, ...a);")
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
+    pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
+    pg.evaluate("window.__slow = 1500; window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_OCR_DELAY = 4000")
+    pg.click('#shutter')
+    for _ in range(60):
+        if pg.locator('#thumbs .tn:not(.wait)').count(): break
+        pg.wait_for_timeout(100)
+    pg.click('#ocrRead'); pg.wait_for_timeout(2300)
+    g = pg.evaluate("({ bar: !document.getElementById('checkBar').hidden, btn: document.getElementById('ocrRead').textContent, thumb: !!document.querySelector('#thumbs img[src^=\"blob:\"]'), busy: LC.readBusy() })")
+    ok(g['bar'] and g['busy'] and g['btn'] != 'Check', 'v3.27: the small picture is ready after "Check": the bar with the progress stays (%r)' % g)
+    ok(pg.locator('#cropBox.drag').count() == 1, 'v3.27: one photo: the AUTO frame can be dragged')
+    bb = pg.locator('#cropBox i[data-h="se"]').bounding_box(); bx = pg.locator('#cropBox').bounding_box()
+    pg.mouse.move(bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2); pg.mouse.down()
+    pg.mouse.move(bb['x'] + bb['width'] / 2 - bx['width'] * 0.05, bb['y'] + bb['height'] / 2 - bx['height'] * 0.1, steps=5); pg.mouse.up(); pg.wait_for_timeout(300)
+    g = pg.evaluate("({ bar: !document.getElementById('checkBar').hidden, btn: document.getElementById('ocrRead').textContent, h: document.getElementById('checkBar').getBoundingClientRect().height })")
+    ok(g['bar'] and g['btn'] == 'Read my box' and g['h'] > 30, 'v3.27: your box: "Read my box" is there to tap (%r)' % g)
+    ctx.close()
+    b327c.close()
 
 srv.shutdown()
 

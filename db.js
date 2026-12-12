@@ -108,7 +108,8 @@
       'maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
     soybeans: ['sojat', 'sojaletsitiin', 'sojas lecitīns', 'sojų lecitinas', 'sojų',   // v3.26: ET / LV / LT label words
       'sojowej', 'soija', 'soijalesitiini'],
-    fish: ['kalast', 'kalaõli', 'zivju', 'lasis', 'tuncis',   // v3.26: ET / LV / LT label words
+    fish: ['somon', 'macrou', 'hamsii', 'păstrăv',   // v3.27: RO label words (not "ton": FR "ton")
+      'kalast', 'kalaõli', 'zivju', 'lasis', 'tuncis',   // v3.26: ET / LV / LT label words
       'хек', 'anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
       'sgombro', 'aringa', 'trota', 'bacalao', 'anchoas', 'caballa', 'arenque', 'trucha', 'merluza', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis',
       'makreel', 'haring', 'forel', 'tuńczyk', 'dorsz', 'pstrąg', 'sardynki', 'riblji', 'bakalar', 'inćuni', 'srdela', 'srdele', 'haringa',
@@ -1622,7 +1623,40 @@
     return out;
   }
 
-  const api = { load, norm, splitIngredients, labelSegments, isHead, unHead, headCount, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, checkExcipients, emaSource: () => EMA && EMA.source,
+  // v3.27 (shop photos 12 Dec, Kelly's Mini Fritts "pflanzliche Öle (Sonnenblume, Raps in veränderlichen Anteilen)"): a vegetable
+  // oil or fat named by its plants in brackets IS that plant's oil. oilNames(text) gives the usual oil names (EN/DE/BG/RO, the
+  // languages of "your list") for every "oil/fat head (plants)" in the text, so the list finds "sunflower oil" in "vegetable oil
+  // (sunflower)", "Pflanzenöl: Raps", "растително масло (слънчогледово)", "huiles végétales (tournesol, colza)". Only for matching.
+  const OIL_HEAD = /(?:^|[^\p{L}])(?:\p{L}*öle?|\p{L}*oel|oils?|\p{L}*fette?|fats?|масл[оа]|мазнин\p{L}*|huiles?|graisses?|oli[oe]?|grassi|ulei(?:uri)?|grăsimi|olej[ea]?|tłuszcz[eya]?|olaj(?:ok)?|zsír(?:ok)?|ulj[ea]|masti?|aceites?|grasas?|olien?|vetten|vet|olj[ae]r?|öljy[t]?|rasvad?|tuky?|eļļas?|aliej(?:ai|us))(?!\p{L})/iu;
+  const OIL_SRC = {
+    sunflower: [/sonnenblum|sunflower|сл[ъь]нчоглед|подсолнеч|tournesol|girasol|floarea.soarelui|słonecznik|slunecnic|slnecnic|napraforg|suncokret|soncnic|zonnebloem|solsikke|solros|auringonkuk|paevalill|saulespuk|saulegraz/,
+      ['sunflower oil', 'sunflower seed oil', 'sonnenblumenöl', 'слънчогледово масло', 'ulei de floarea-soarelui']],
+    rapeseed: [/(?<![a-z])raps|rapeseed|canola|рапи[цч]|рапс|colza|rapit|rzepak|repk|repce|repic|koolzaad|rypsi/,
+      ['rapeseed oil', 'canola oil', 'rapsöl', 'рапично масло', 'рапицово масло', 'ulei de rapiță']],
+    soy: [/(?<![a-z])(?:soj|soy|soia|szoja)|(?<![а-я])со[яе]/, ['soybean oil', 'soya oil', 'soy oil', 'sojaöl', 'соево масло', 'ulei de soia']],
+    corn: [/(?<![a-z])(?:mais|corn|maize|majs)|царевич|porumb|kukurydz|kukuric|kukoric|kukuruz|koruz/,
+      ['corn oil', 'maize oil', 'maiskeimöl', 'maisöl', 'царевично масло', 'ulei de porumb']],
+    cotton: [/baumwoll|cotton|памуч|coton|bumbac|bawełn|bavln/, ['cottonseed oil', 'baumwollsaatöl', 'памучно масло', 'ulei din semințe de bumbac']],
+    grape: [/traubenkern|grape ?seed|гроздов|pepins de raisin|vinacciol|seminte de struguri|druivenpit/,
+      ['grapeseed oil', 'grape seed oil', 'traubenkernöl', 'гроздово масло', 'ulei din semințe de struguri']],
+    safflower: [/distel|saflor|safflower|шафранк|carthame|cartamo|sofranel/, ['safflower oil', 'distelöl', 'масло от шафранка', 'ulei de șofrănel']],
+    ricebran: [/reiskeim|reiskleie|rice bran|оризов|son de riz|crusca di riso/, ['rice bran oil', 'reiskeimöl', 'оризово масло', 'ulei de tărâțe de orez']]
+  };
+  const fold = s => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function oilNames(text) {
+    const out = new Set(), tx = String(text || '');
+    const take = (head, src) => {
+      if (!OIL_HEAD.test(head) || /\.(?!\d)/.test(head) || head.trim().split(/\s+/).length > 4) return;   // "Zitronengrasöl. Kann enthalten (Soja)" = no
+      const f = fold(src);
+      if (/kann|enth|may |contain|spur|trace|peut|може|следи|urme/.test(f)) return;
+      for (const k in OIL_SRC) if (OIL_SRC[k][0].test(f)) OIL_SRC[k][1].forEach(n => out.add(n));
+    };
+    for (const m of tx.matchAll(/([^,;:()[\]]{1,40})[([]([^()[\]]{1,200})[)\]]/gu)) take(m[1], m[2]);
+    for (const m of tx.matchAll(/([^,;:()[\]]{1,40}):\s*([^,;:()[\]]{1,60})/gu)) take(m[1], m[2]);
+    return [...out];
+  }
+
+  const api = { load, norm, splitIngredients, labelSegments, isHead, unHead, headCount, checkCosmetic, checkDoses, checkSupplementForms, isMedicine, oilNames, checkExcipients, emaSource: () => EMA && EMA.source,
     addName: (e, lang) => { const a = eIndex && eIndex.get(String(e).toLowerCase()); return (a && additiveNames(a, lang)[0]) || null; },   // v2.71
     checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside, ocrDist, rebuildGuess,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only

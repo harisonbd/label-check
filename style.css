@@ -2209,3 +2209,21 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .cropbox .draghint svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes dragNudge { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-12px, -12px); } }
 @media (prefers-reduced-motion: reduce) { .cropbox.hint .draghint { animation: none; } }
+
+/* v3.27 (user 12 Dec, mockup A): Settings > Scan log. Three number tiles, the last 30 scans, Copy / Clear. Only on this phone. */
+#logCount { color: var(--muted); font-weight: 500; }
+.logtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 6px; }
+.logtile { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; }
+.logtile b { display: block; font-size: 1.25rem; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.logtile small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.78rem; line-height: 1.25; }
+.logtile.slow b, .logs.slow { color: var(--orange-ink); }
+.logs.ok { color: var(--green-ink); }
+.logrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.logn { min-width: 0; }
+.logn > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logn small { display: block; color: var(--muted); font-size: 0.8rem; }
+.logs { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.9rem; }
+.logic { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-size: 0.7rem; font-weight: 700; color: #0F1115; }
+.logic.bc { background: var(--green); } .logic.ph { background: var(--info); } .logic.nf { background: var(--orange); }
+.logbtns { display: flex; gap: 8px; margin-top: 12px; }
+.logbtns .btn { flex: 1; }

@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.26</span></h1>
+    <h1>Label Check <span class="ver">v3.27</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -487,6 +487,12 @@
           </div>
         <!-- v2.70 (user 30 Nov: "no triangle drop down menu"; asked for a separate "Sources" row with links): rows like the
              other cards (icon, title, grey line, ⌄ on the right) -->
+        <!-- v3.27 (user 12 Dec, mockup A): scan log, only here; it also goes with every "Send to Claude" -->
+        <details class="fold rowfold" id="logFold">
+          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg></span><span class="rftext"><span class="rft"><span data-t="log.title">Scan log</span> <span id="logCount"></span></span><span class="count" data-t="log.sub">Speed of each scan</span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          <div id="logBox"></div>
+          <p class="minor" data-t="log.note">Only on this phone. It goes with every "Send to Claude".</p>
+        </details>
         <details class="fold rowfold" id="rulesFold">
           <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4"/></svg></span><span class="rftext"><span class="rft" data-t="rules.title">What the app checks</span><span class="count" data-t="rules.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
           <p class="minor" data-t="rules.lead"></p>

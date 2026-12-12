@@ -1,6 +1,6 @@
 {
   "about": "Label Check - our own product list. Products that Open Food Facts / Open Beauty Facts do not have, or have with a wrong or incomplete list (v2.68: the label in your hand wins). The app checks this list first, also offline. Product data from the label only: no photos, nothing personal. code = the barcode digits (empty if not known yet: then find the product with Search). kind = food or cosmetic. lang = language of the ingredient text (en, de, bg). note = where the list comes from. off = what Open Food Facts got from this entry (state: done = sent, same = OFF already had it, missing = not on OFF yet, skip = not sent, with the reason), so no product is done twice.",
-  "updated": "2026-12-05",
+  "updated": "2026-12-12",
   "products": [
     {
       "id": "mlo-magne-amino-armour",
@@ -529,6 +529,118 @@
         "state": "skip",
         "at": "2026-12-05",
         "note": "on Open Beauty Facts as a cosmetic without a list; not sent (household product)"
+      }
+    },
+    {
+      "id": "milka-feine-kugeln-nougat-creme",
+      "code": "7622202387234",
+      "name": "Feine Kugeln Nougat-Crème",
+      "brand": "Milka",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Zucker, HASELNUSSMASSE (16 %), Kakaobutter, Kakaomasse, MAGERMILCHPULVER, pflanzliche Fette (Palm, Shea), Süssmolkenpulver (aus MILCH), BUTTERREINFETT, Emulgator (SOJALECITHINE), Aromen. KANN ENTHALTEN: ANDERE NÜSSE UND WEIZEN.",
+      "note": "82 g, 10 balls",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "hu list replaced (it was the front label text) + de list, 82 g (12 Dec)"
+      }
+    },
+    {
+      "id": "vier-diamanten-thunfisch-puttanesca",
+      "code": "5000232956996",
+      "name": "Thunfisch Puttanesca",
+      "brand": "Vier Diamanten",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "THUNFISCH* (37 %), Tomaten (25,5 %), Olivenöl (17,2 %), natives Olivenöl extra (5,7 %), schwarze Oliven (5,7 %) (schwarze Oliven, Salz, Stabilisator: Eisen(II)-gluconat), Wasser, Kapern (3 %) (Kapern, Salz), Salz, schwarzer Pfeffer, Cayennepfeffer, Oregano. *Skipjack (Katsuwonus pelamis)",
+      "note": "85 g pouch",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "de list, 85 g (12 Dec)"
+      }
+    },
+    {
+      "id": "vier-diamanten-thunfisch-olivenoel-3x95",
+      "code": "5000232956781",
+      "name": "Thunfisch in Olivenöl",
+      "brand": "Vier Diamanten",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Thunfisch* (70%), Olivenöl, Kochsalz. *Skipjack (Katsuwonus pelamis)",
+      "note": "3 x 95 g cans",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "de list, 3 x 95 g (12 Dec)"
+      }
+    },
+    {
+      "id": "s-budget-tortilla-wraps",
+      "code": "9100000134741",
+      "name": "6 Tortilla Wraps",
+      "brand": "S-Budget",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Weizenmehl 73%, Wasser, Rapsöl, Feuchthaltemittel: Glycerin; Dextrose, Emulgator: Mono- und Diglyceride von Speisefettsäuren; Salz jodiert (Salz, Kaliumjodat), Säureregulator: Äpfelsäure, Natriumacetat.",
+      "note": "372 g, vegan",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "de list, 372 g (12 Dec)"
+      }
+    },
+    {
+      "id": "bambi-lane-sticks-milk-chocolate",
+      "code": "8600043031737",
+      "name": "Lane Sticks Milk Chocolate",
+      "brand": "Bambi",
+      "kind": "food",
+      "lang": "en",
+      "ingredients": "milk chocolate 65% [sugar, cocoa mass, full fat milk powder, cocoa butter, whey powder, vegetable fat (palm, shea, sal, mango), milk fat, emulsifiers: soya lecithin, E 476; flavouring vanillin; Contains vegetable fats in addition to cocoa butter.], wheat flour, sugar, butter, soybean flour, vegetable fat (palm), honey, dextrose, whey powder, skimmed milk powder, raising agents (ammonium carbonates, sodium carbonates), salt, emulsifier soya lecithin, vitamins: niacin, vitamin B6, thiamin, antioxidant: ascorbic acid, flour treatment agents: potassium metabisulphite, flavouring. May contain traces of: sesame seeds, peanuts and nuts.",
+      "note": "125 g, 8 sticks",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "en list, 125 g (12 Dec)"
+      }
+    },
+    {
+      "id": "sunday-baklava-rollen",
+      "code": "5319990443984",
+      "name": "Baklava Rollen",
+      "brand": "Sunday",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Überzug 53% (Zucker, Wasser, Glukosesirup, Säureregulator: Zitronensäure, Aroma: Vanillepulver), Weizenmehl, Walnüsse 7%, pflanzliche Öle und Fette (Palmöl, Rapsöl, teilweise gehärtetes Palmöl), Paniermehl, Weizengriess, Zimt 0,2%, Maisstärke, Zucker, Kochsalz, Wasser, Konservierungsstoff: Kaliumsorbat, Calciumpropionat. Das Produkt kann Spuren von anderem Hartschalenobst (Nüsse) und Erdnüssen enthalten.",
+      "note": "500 g",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "fr list replaced (older recipe with sunflower/soy/corn oil) + de + en lists (12 Dec)"
+      }
+    },
+    {
+      "id": "jaffa-munchmallow",
+      "code": "8600114000020",
+      "name": "Munchmallow Classic",
+      "brand": "Jaffa Crvenka",
+      "kind": "food",
+      "lang": "de",
+      "ingredients": "Kakaohaltige Fettglasur 37 % (Zucker, Pflanzenfett (Palmfett, Sheafett), fettarmes Kakaopulver, Emulgatoren: SOJA-Lecithin, Polyglycerin-Polyricinoleat), Zucker, WEIZENMEHL, Glukosesirup, pflanzliches Fett (Palmfett), Feuchthaltemittel: Sorbit, Gelatine (aus Rind), fettarmes Kakaopulver 21 %, EIWEISSPULVER (aus Eier), Salz, Backtriebmittel (Natriumcarbonate, Ammoniumcarbonate), Konservierungsstoff: Kaliumsorbat, Aroma. Info für Allergiker: Kann Spuren von Mandel, Haselnuss, Milch und Erdnüsse enthalten.",
+      "note": "105 g, 6 pieces",
+      "added": "2026-12-12",
+      "off": {
+        "state": "done",
+        "at": "2026-12-12",
+        "note": "name typo fixed, de list, traces almond/hazelnut/milk/peanuts (12 Dec)"
       }
     }
   ]

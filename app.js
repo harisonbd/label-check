@@ -613,7 +613,9 @@
     return hit ? { key: hit[0], range: m ? m[0].replace(/\s+/g, ' ').replace(/\s*([-–])\s*/, '–').trim() : '' } : null;
   }
 
+  let cosMed = false;   // v3.27: the cosmetic text is a medicine ("20 mg/g", "Ph.Eur.", "Wirkstoff" …)
   function analyzeCosmetic(text, use, household) {
+    cosMed = !household && LCDB.isMedicine(text);
     return LCDB.checkCosmetic(text, LANG).map(r => {
       const det = household && !r.found ? detergentTerm(r.text) : null;
       if (det) r = Object.assign({}, r, { found: true, name: null, functions: [t('det.fn') + (det.range ? ' · ' + det.range : '')], reasons: [] });
@@ -657,11 +659,14 @@
     // Household: an EU cosmetics ban is shown as orange "not in cosmetics" (detergents have other EU rules).
     const banCos = household && r.level === 'b';
     const level = banCos ? 'c' : r.level;
+    // v3.27 (user 12 Dec, audit: a pharmacy shampoo was "banned in the EU"): in a medicine, a substance on the EU cosmetics ban list
+    // (Annex II) is the active substance: blue information, not red
+    const medActive = !household && cosMed && r.level === 'b';
     const mine = matchAvoid([r.text, r.found && r.name ? r.name : '']);
     const tickedAllergen = !!(r.allergen && state.allergens.cos.includes(r.allergenRef));
     const fragAvoid = !!(state.avoidFragrance && (r.fragrance || r.allergen));
     const useHit = !household && use === 'leave' && (r.reasons || []).some(rinseOnly);
-    const why = level === 'b' ? 'b' : useHit ? 'use' : mine ? 'mine' : tickedAllergen ? 'allergen' : fragAvoid ? 'fragrance' : null;
+    const why = level === 'b' && !medActive ? 'b' : useHit ? 'use' : mine ? 'mine' : tickedAllergen ? 'allergen' : fragAvoid ? 'fragrance' : null;
     const row = {
       pos: r.pos, kind: 'cosmetic', text: r.text, household, banCos, det,
       label: det ? t('det.' + det.key) : r.found ? niceName(r.name) : cleanSeg(r.text),
@@ -671,6 +676,7 @@
     // Grey "No data": the app knows nothing about the name. Green: a known name with nothing on the EU lists.
     row.group = why ? 'red' : isUnknown(row) ? 'nodata' : LEVEL_GROUP[level] || 'green';
     row.sub = cosmeticSub(row);
+    if (medActive && !why) { row.why = 'medActive'; row.group = 'info'; row.sub = { lvl: { text: t('tag.medActive'), g: 'info' }, parts: [t('why.medActive')] }; }
     return row;
   }
 
@@ -801,7 +807,7 @@
     const out = rows.concat(extra).map(row => {
       let level = 'n';
       for (const x of [...row.additives, ...row.rules]) if (SEV[x.level] > SEV[level]) level = x.level;
-      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name)]);
+      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name), ...LCDB.oilNames(row.text)]);   // v3.27: "Pflanzenöl (Sonnenblume)"
       const ticked = row.allergens.filter(a => state.allergens.food.includes(a.id));
       row.traceOnly = row.allergens.length > 0 && row.allergens.every(a => a.trace);   // allergens only from "may contain traces"
       const vg = veganOf(row);
@@ -812,6 +818,15 @@
       row.tickedAllergens = ticked;
       row.vegan = vg;
       row.why = why;
+      // v3.27 (user 12 Dec, audit: "60% Sultaninen" was red, the reason was the oil inside): a red "your list" hit that is only
+      // inside the brackets names that item: "Sonnenblumenöl (in Sultaninen)"
+      if (why === 'mine' && /\(/.test(row.text || '')) {
+        const main = String(row.text).replace(/\(.*$/s, '').replace(/^\s*\d+[.,]?\d*\s*%\s*/, '').replace(/[\s:]+$/, '').trim(), re = termRe(mine.term);
+        if (main && re && !re.test(nrm(main))) {
+          const hit = ((String(row.text).match(/\(([^)]*)\)/) || [])[1] || '').split(/[,;]/).map(x => x.trim()).find(x => re.test(nrm(x)));
+          if (hit) row.inLabel = t('row.inParent', { a: cap(cleanSeg(hit)), b: main });
+        }
+      }
       row.group = why ? 'red' : level === 'c' || level === 'u' ? 'orange'
         : level === 'r' || row.allergens.length || (state.vegan && vg.maybe.length) ? 'info' : 'green';
       // v2.21.2: text that is no ingredient name (letters mixed with digits and marks: "N03A", "CbCTAB", "VH®OPM") is never "nothing found"
@@ -1257,6 +1272,7 @@
     }
     if (linkFor && Date.now() - linkFor.at < 5 * 60e3) { const p = linkFor.p; linkFor = null; linkToBarcode(p, code); return; }   // v2.43
     linkFor = null;
+    if (!forceOnline) scanStart('barcode', code);   // v3.27: scan log
     if (!(camFor === code && camSheetOk())) showChecking(code);   // v3.15: from the camera the found sign stays
     await ownReady;
 
@@ -1470,6 +1486,7 @@
     state.detailsOpen = false;
     const a = renderResult(p, note);
     addHistory(p, a.verdict);
+    scanDone(p, a);   // v3.27: scan log
     if (buzzNext) { buzzNext = false; buzz(a.verdict); }
     if (sheet) { if (fromRead) camUnderSheet(); }
     else $('result').scrollIntoView({ behavior: smooth(), block: 'start' });
@@ -1676,6 +1693,7 @@
   // v2.76 (review item 2, A): a food row with one additive: the title is its name in the app language + E-number
   // ("Tartrazine · E102"); the words of the label move to the small line ("on the label: Оцветител: тартразин").
   function rowTitle(r) {
+    if (r.inLabel) return { title: r.inLabel, why: whyOf(r) };   // v3.27
     const ad = r.kind === 'food' && r.additives && r.additives.length === 1 ? r.additives[0] : null;
     if (!ad || !ad.name || !ad.e) return { title: r.label, why: whyOf(r) };
     const key = ad.e + ' ' + ad.name, k = x => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -1709,7 +1727,7 @@
     const ol = offLine(p); if (ol) card.append(ol);   // v2.91: what Open Food Facts has
     if (p.capture && !(p.claude && p.claude.at > p.capture.at)) card.append(el('p', { class: 'qtip capwait', id: 'capWait', text: t('qc.waiting', { n: p.capture.n || 1 }) }));   // v2.91
     // v2.34: the red and orange names, each with a short "why"; a tap opens the ingredient
-    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'liqInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
+    const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'), a.rows.filter(r => r.why === 'doseNear' || r.why === 'medInfo' || r.why === 'medActive' || r.why === 'formNotEU' || r.why === 'annexInfo' || r.why === 'liqInfo' || r.why === 'recallFake'));   // v2.48: + doses close to the limit; v2.50: + medicine fillers
     if (hot.length) {
       const shown = hot.slice(0, HOT_MAX);
       card.append(el('ul', { class: 'qlist', id: 'qList' },
@@ -1822,7 +1840,7 @@
     // the red and orange names (and the ones from your profile) as chips; a tap shows why, with "OK for me" for an orange one.
     // The blue points that had their own row before (v2.48 doses close to the limit, v2.50 medicine fillers, …) are blue chips after them.
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'),
-      a.rows.filter(r => r.group === 'info' && !r.accepted && ['doseNear', 'medInfo', 'formNotEU', 'annexInfo', 'liqInfo', 'recallFake'].includes(r.why)));
+      a.rows.filter(r => r.group === 'info' && !r.accepted && ['doseNear', 'medInfo', 'medActive', 'formNotEU', 'annexInfo', 'liqInfo', 'recallFake'].includes(r.why)));
     if (whyOpen && (whyOpen.code !== p.code || !hot.some(r => r.i === whyOpen.i))) whyOpen = null;
     const shown = hot.slice(0, HOT_MAX);
     const title = r => rowTitle(r).title + (r.why === 'allergen' && r.traceOnly ? ' (' + t('qa.traceMark') + ')' : '');
@@ -2406,7 +2424,7 @@
       const hidden = term && !nrm(r.label || '').includes(nrm(term)) && !nrm(nm).includes(nrm(term));
       return t('chip.mine') + ': ' + nm + (hidden ? ' (' + cap(term) + ')' : '');
     }
-    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'liqInfo' ? 'tag.liq' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
+    const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'medActive' ? 'tag.medActive' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'liqInfo' ? 'tag.liq' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
       : r.why === 'fragrance' ? 'chip.frag' : r.why === 'vegan' ? 'chip.vegan' : r.banCos ? 'chip.banCos'
       : r.group === 'orange' ? (r.level === 'u' ? 'chip.u' : 'chip.c')
       : r.group === 'info' ? (r.level === 'r' ? 'chip.r' : r.traceOnly ? 'chip.traces' : r.allergen || (r.allergens && r.allergens.length) ? 'chip.alg' : 'chip.maybeVegan') : null;
@@ -2421,6 +2439,7 @@
       const cosRule = rs => (r.household && isCosRule(rs) ? t('hh.cosRule') + ' ' : '');
       if (r.ask) return t('ask.maybeWhy', { name: niceName(r.ask.to), level: levelName(r.ask.level) || '' });
       if (r.why === 'use') return t('use.why');
+      if (r.why === 'medActive') return t('why.medActive');   // v3.27
       if (r.banCos) return t('why.banCos');
       if (r.group === 'orange' && !r.why) return cosRule(s.reasons[0]) + ((s.reasons[0] || {}).text || '');
       if (r.group === 'info') {
@@ -2468,6 +2487,7 @@
   }
 
   function showNotFound(code) {
+    scanMiss(code, 'notFound');   // v3.27: scan log
     if (camFor === String(code) && camSheetOk() && stream) { camFor = null; camNotFound(code); return; }   // v3.15: the same camera
     showNf('nf', code);
   }
@@ -2658,7 +2678,7 @@
     $('labelTitle').textContent = t('label.title');                     // v3.13: "Or read the label" went with the pick box
   }
 
-  function showOffline(code) { const cam = camFor === String(code) && camSheetOk(); camFor = null; showNf('off', code, cam); }   // v3.13 (v3.15: from the camera it takes the camera's place)
+  function showOffline(code) { scanMiss(code, 'offline'); const cam = camFor === String(code) && camSheetOk(); camFor = null; showNf('off', code, cam); }   // v3.13 (v3.15: from the camera it takes the camera's place)
 
   // From a result: go back to the scanner (the state below a result is always the scanner).
   function resultBack() {
@@ -2735,6 +2755,7 @@
     const btn = $('repBtn'); if (btn) btn.disabled = true;
     try {
       const data = await buildReport(withPhotos);
+      data.scanLog = scanLogExport();   // v3.27
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const name = 'label-check-for-claude-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.txt';
       const file = new File([(state.current.p.source === 'label' ? CLAUDE_NOTE : CLAUDE_NOTE_DB) + JSON.stringify(data)], name, { type: 'text/plain' });
@@ -3917,6 +3938,7 @@
     return row;
   }
   function fxAfter(p, taught, msg) {
+    scanFixed(p);   // v3.27: scan log
     readSel = null; readPick = null; readEdit = false;
     if (taught) { store.set('taught', state.taught); renderTaught(); }
     readChanged(p, msg);
@@ -5252,7 +5274,7 @@
     const files = [...(e.target.files || [])];
     e.target.value = '';
     if (files.length > 1) { openCam(false, files); return; }   // v2.17: several photos chosen: they go to "Your photos"
-    if (files[0]) loadPhoto(files[0]);
+    if (files[0]) { scanStart('photo'); loadPhoto(files[0]); }   // v3.27: scan log
   }
 
   // ---------- v2.17: in-app camera: photos (or a slow "sweep") are kept in "Your photos", then read together ----------
@@ -5281,13 +5303,16 @@
     $('partsSum').textContent = capMode ? t('qc.sum') : camSlot && !partsList.length ? t('parts.saving', { n: camSlot.n }) : [prev ? t('parts.kept', { n: prev }) : '', partsList.some(x => x.box) ? t('parts.boxRead') : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
     if (capMode) $('ocrRead').textContent = partsList.length ? tn('qc.save', partsList.length) : t('qc.saveNone');   // v2.91 quick capture
     $('checkBar').classList.toggle('cap', capMode);
-    $('checkBar').hidden = !(camUiOn() && partsList.length);
+    // v3.27 (user 12 Dec, shop: "no button for me to press … no info during the process"): the small picture of a phone photo is
+    // ready 1-3 s late; when that came after "Check", this line hid the bar with the progress and "Read my box" for the whole read.
+    if (!(partsBusy || ocrBusy)) $('checkBar').hidden = !(camUiOn() && partsList.length);
     $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : camMode === 'sweep' ? t('cam.hint.sweepStart') : camStatusText();
   }
   function addPart(file, read, box, cut, quiet) {
     if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return false; }
     const part = { file, read: read || null, box: box || null, cut: read ? cut || null : null, url: URL.createObjectURL(file) };
     partsList.push(part);
+    if (partsList.length === 1) scanStart('photo');   // v3.27: scan log (the first photo of a label)
     if (box) partThumb(file, box).then(u => { if (!u) return; if (partsList.includes(part)) { part.thumb = u; renderParts(); } else URL.revokeObjectURL(u); });   // v2.91
     renderParts();
     if (!quiet && navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
@@ -8867,6 +8892,7 @@
     renderAllergens();
     renderTaught();
     renderRules();
+    renderScanLog();   // v3.27
     renderFavs();
     renderHistory();
     if (state.current) renderResult(state.current.p);
@@ -9410,6 +9436,99 @@
     tt.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { tt.hidden = true; }, action ? 7000 : 3800);
+  }
+
+  // ---------- v3.27: scan log (user 12 Dec: "A, only in Settings", and "copy this automatically when I send to Claude") ----------
+  // One line per scan, only on this phone: barcode found or not, seconds from the scan or the first photo to the answer, names to
+  // fix on the answer and the names you fixed after it. It measures the 5-second goal (roadmap step 3). Remove it when the app is done.
+  const LOG_MAX = 300, LOG_DAYS = 7, LOG_GOAL = 5000;
+  let scanT = null, lastNf = null;
+  function scanStart(path, code) {
+    const nf = path === 'photo' && lastNf && Date.now() - lastNf.at < 5 * 60e3;   // a photo right after "barcode not found"
+    scanT = { t0: performance.now(), at: Date.now(), path: nf ? 'barcode+photo' : path, code: String(code || (nf ? lastNf.code : '')) };
+    if (nf) lastNf = null;
+  }
+  function scanLog() { const l = store.get('scanLog', []); return Array.isArray(l) ? l : []; }
+  function scanAdd(e) { store.set('scanLog', scanLog().concat([e]).slice(-LOG_MAX)); renderScanLog(); }
+  function scanDone(p, a) {
+    const s = scanT;
+    if (!s) return;
+    scanT = null;
+    // only the answer of this scan: the barcode it read, or a label read (not a saved product opened later)
+    if (s.path === 'barcode' ? p.code !== s.code : p.source !== 'label' || Date.now() - s.at > 10 * 60e3) return;
+    let fix = 0, v = a.verdict;
+    try { v = shownV(a); fix = fixOf(p, readItems(p, a)).length; } catch (e) { /* keep */ }
+    scanAdd({ at: s.at, path: s.path, code: s.path === 'barcode' ? p.code : s.code, name: String(p.name || '').slice(0, 60), found: true,
+      ms: Math.round(performance.now() - s.t0), v, fix, fixed: 0, pc: p.code });
+  }
+  function scanMiss(code, why) {   // a barcode with no result (not found / no connection)
+    const s = scanT;
+    if (!s || s.path !== 'barcode') return;
+    scanT = null;
+    lastNf = { at: Date.now(), code: String(code || '') };
+    scanAdd({ at: s.at, path: 'barcode', code: String(code || ''), name: '', found: false, ms: Math.round(performance.now() - s.t0), v: why, fix: 0, fixed: 0 });
+  }
+  function scanFixed(p) {   // a name you fixed on the answer of your last scan
+    const l = scanLog(), e = l[l.length - 1];
+    if (!p || !e || e.pc !== p.code || Date.now() - e.at > 30 * 60e3) return;
+    e.fixed = (e.fixed || 0) + 1;
+    store.set('scanLog', l);
+    renderScanLog();
+  }
+  function logStats(l) {
+    const since = Date.now() - LOG_DAYS * 864e5, w = l.filter(e => e.at >= since);
+    const bc = w.filter(e => e.path === 'barcode'), ph = w.filter(e => e.path !== 'barcode' && e.found);
+    const ms = ph.map(e => e.ms).sort((x, y) => x - y);
+    const mid = ms.length ? (ms.length % 2 ? ms[(ms.length - 1) / 2] : (ms[ms.length / 2 - 1] + ms[ms.length / 2]) / 2) : null;
+    return { n: w.length, bcFound: bc.filter(e => e.found).length, bcAll: bc.length, photoMid: mid, photos: ph.length,
+      fixPer: ph.length ? ph.reduce((x, e) => x + (e.fix || 0), 0) / ph.length : null };
+  }
+  const secs = ms => (ms / 1000).toFixed(1);
+  const fmtLogTime = d => { try { return d.toLocaleDateString(LOCALE[LANG], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(LOCALE[LANG], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  function logLine(e) {
+    const d = new Date(e.at), pad = n => String(n).padStart(2, '0');
+    return [d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()),
+      e.path, e.found ? 'found' : e.v, secs(e.ms) + ' s', e.found ? e.v : '', e.found ? 'to fix ' + (e.fix || 0) + ', fixed ' + (e.fixed || 0) : '',
+      e.code || '', e.name || ''].join(' | ');
+  }
+  function scanLogExport() {   // for "Send to Claude": the last 14 days
+    const l = scanLog().filter(e => e.at >= Date.now() - 14 * 864e5), st = logStats(l);
+    return { days: LOG_DAYS, stats: { scans: st.n, barcodeFound: st.bcFound, barcodeScans: st.bcAll, photoMedianMs: st.photoMid, photos: st.photos,
+      toFixPerPhoto: st.fixPer === null ? null : +st.fixPer.toFixed(2) }, lines: l.map(logLine) };
+  }
+  let logClearAt = 0;
+  function renderScanLog() {
+    const box = $('logBox');
+    if (!box) return;
+    const l = scanLog(), st = logStats(l);
+    $('logCount').textContent = l.length ? '(' + l.length + ')' : '';
+    if (!l.length) { box.replaceChildren(el('p', { class: 'empty', text: t('log.empty') })); return; }
+    const tile = (v, k, cls) => el('div', { class: 'logtile' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('small', { text: t(k) }));
+    const rows = l.slice(-30).reverse().map(e => {
+      const kind = !e.found ? 'nf' : e.path === 'barcode' ? 'bc' : 'ph', d = new Date(e.at);
+      return el('div', { class: 'logrow' },
+        el('span', { class: 'logic ' + kind, 'aria-hidden': 'true', text: kind === 'bc' ? '▮▮' : kind === 'ph' ? '◎' : '?' }),
+        el('span', { class: 'logn' }, el('span', { text: e.found ? e.name || e.code || t('g2.noName') : t(e.v === 'offline' ? 'log.offline' : 'log.notFound') + (e.code ? ' · ' + e.code : '') }),
+          el('small', { text: fmtLogTime(d) + ' · ' + t('log.path.' + e.path) +
+            (e.found && e.path !== 'barcode' ? ' · ' + tn('log.toFix', e.fix || 0) + (e.fixed ? ' · ' + tn('log.fixed', e.fixed) : '') : '') })),
+        el('span', { class: 'logs' + (e.ms > LOG_GOAL ? ' slow' : ' ok'), text: secs(e.ms) + ' s' }));
+    });
+    const copy = el('button', { type: 'button', class: 'btn', id: 'logCopy', text: t('log.copy'), onclick: async () => {
+      const x = scanLogExport(), text = 'Label Check scan log\n' + JSON.stringify(x.stats) + '\n' + x.lines.join('\n');
+      try { await navigator.clipboard.writeText(text); toast(t('log.copied')); } catch (e) { toast(t('log.copyFail')); }
+    } });
+    const clear = el('button', { type: 'button', class: 'btn ghost', id: 'logClear', text: t('log.clear'), onclick: e => {
+      if (Date.now() - logClearAt > 4000) { logClearAt = Date.now(); e.target.textContent = t('log.clearAgain'); return; }
+      logClearAt = 0; store.set('scanLog', []); renderScanLog(); toast(t('log.cleared'));
+    } });
+    box.replaceChildren(
+      el('div', { class: 'logtiles' },
+        tile(st.bcAll ? st.bcFound + '/' + st.bcAll : '–', 'log.tBarcode'),
+        tile(st.photoMid === null ? '–' : secs(st.photoMid) + ' s', 'log.tPhoto', st.photoMid !== null && st.photoMid > LOG_GOAL ? 'slow' : ''),
+        tile(st.fixPer === null ? '–' : st.fixPer.toFixed(1), 'log.tFix')),
+      el('p', { class: 'minor', id: 'logGoal', text: t('log.goal', { days: LOG_DAYS }) }),
+      el('div', { class: 'logrows' }, ...rows),
+      el('div', { class: 'logbtns' }, copy, clear));
   }
 
   // ---------- Start ----------
@@ -10189,7 +10308,8 @@
           from: p.source === 'label' ? (p.read && p.read.typed ? 'typed' : 'photo ✓') : (p.source || ''), verdict: a.verdict, text: p.ingredientsText || '',
           rows: a.rows.map(r => ({ text: r.text || r.label || '', group: r.group })) });   // v2.81: extra rows (liquorice …) have only a label
       }
-      const data = { app: 'Label Check', version: (document.querySelector('.ver') || {}).textContent || '', created: new Date().toISOString(), language: LANG, batch: products.length, products };
+      const data = { app: 'Label Check', version: (document.querySelector('.ver') || {}).textContent || '', created: new Date().toISOString(), language: LANG, batch: products.length, products,
+        scanLog: scanLogExport() };   // v3.27 (user 12 Dec): the scan log goes with every file
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const name = 'label-check-to-check-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.txt';
       const note = CLAUDE_BATCH_NOTE.replace('{n}', String(products.length)).replace('{a}', String(list.length)).replace('{b}', String(scans.length));
@@ -10392,7 +10512,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; } };
+    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog() };
 
   init();
 })();

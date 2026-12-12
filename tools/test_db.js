@@ -591,11 +591,34 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
       ['it "pieno"', 'Succo di frutta pieno di vitamine, zucchero.', '', ''],
       ['lt "pieno rūgštis"', 'Sudedamosios dalys: ryžiai, druska, rūgštis: pieno rūgštis.', '', ''],
       ['en "can be egg" (a misread "may contain")', 'Ingredients: starch, sugar, salt, can be egg, celery.', 'celery+eggs', ''],
+      ['ro fish words (v3.27)', 'Ingrediente: 15% somon sarat și afumat, file de macrou, hamsii marinate, păstrăv, sare.', 'fish', ''],
       ['de "Haselnüsse. FRI"', 'Zutaten: Zucker, Weizenmehl. Kann enthalten: Erdnüsse, Haselnüsse. FRI Biscuits avec', 'gluten', 'nuts+peanuts']];
     for (const [name, text, ing, tr] of C) {
       const al = LCDB.checkFood(text, 'en').allergens;
       const got = al.filter(a => !a.trace).map(a => a.id).sort().join('+'), gotTr = al.filter(a => a.trace).map(a => a.id).sort().join('+');
       ok(got === ing && gotTr === tr, name + ': ingredients "' + got + '" (want "' + ing + '"), may contain "' + gotTr + '" (want "' + tr + '")');
+    }
+  }
+
+  // v3.27 (shop photos 12 Dec, Kelly's Mini Fritts): a vegetable oil or fat named by its plants in brackets gives that plant's oil names
+  {
+    const has = (t, n) => LCDB.oilNames(t).includes(n);
+    const C = [
+      ['de Kelly\'s', 'pflanzliche Öle (Sonnenblume, Raps in veränderlichen Anteilen)', ['sonnenblumenöl', 'rapsöl'], []],
+      ['de colon', 'Pflanzenöl: Sonnenblume', ['sonnenblumenöl'], []],
+      ['en', 'vegetable oils (sunflower, rapeseed in varying proportions)', ['sunflower oil', 'rapeseed oil'], []],
+      ['bg', 'растително масло (слънчогледово)', ['слънчогледово масло'], []],
+      ['fr', 'huiles végétales (tournesol, colza)', ['sunflower oil', 'rapeseed oil'], []],
+      ['pl', 'oleje roślinne (słonecznikowy, rzepakowy)', ['sunflower oil', 'rapeseed oil'], []],
+      ['nested in chocolate', 'Schokolade (Zucker, Pflanzenfett (Palm, Raps), Kakao)', ['rapsöl'], ['sonnenblumenöl']],
+      ['palm and coconut only', 'Pflanzenöl (Palm, Kokos)', [], ['sunflower oil', 'rapsöl', 'sojaöl']],
+      ['palm, shea, sal, mango', 'vegetable fat (palm, shea, sal, mango)', [], ['sunflower oil', 'rapeseed oil']],
+      ['emulsifier is no oil', 'Emulgator (Sojalecithin)', [], ['sojaöl', 'soybean oil']],
+      ['trace sentence is no oil', 'Zitronengrasöl. Kann enthalten (Soja)', [], ['sojaöl']],
+      ['sauce is no oil', 'Sojasauce (Wasser, Soja)', [], ['sojaöl']]];
+    for (const [name, text, yes, no] of C) {
+      const got = LCDB.oilNames(text);
+      ok(yes.every(n => has(text, n)) && no.every(n => !has(text, n)), 'oil names (v3.27) ' + name + ': ' + JSON.stringify(got.slice(0, 4)));
     }
   }
 
