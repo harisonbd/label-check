@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.29</span></h1>
+    <h1>Label Check <span class="ver">v3.30</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -100,7 +100,7 @@
         </div>
 
         <!-- v2.58: while the camera runs, the tiles are hidden; these two links stay under the camera -->
-        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-primary" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button><button class="btn btn-ghost" id="camPick" type="button" hidden></button><button class="btn btn-ghost" id="camType" type="button" data-t="nf.typeList">Type the list</button></div>
+        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-ghost" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button><button class="btn btn-ghost" id="camPick" type="button" hidden></button><button class="btn btn-ghost" id="camType" type="button" data-t="nf.typeList">Type the list</button></div>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
           <div class="row">
@@ -151,7 +151,6 @@
           <!-- v2.64 (user 30 Nov, result screen A): "Add 2nd photo" moved here from the ⋯ menu -->
           <p class="againrow" id="addSecondRow" hidden><button class="linkbtn" id="addSecond" type="button" data-t="lbl.second">Add 2nd photo (round bottle)</button></p>
         </div>
-        <p class="againrow" id="againRow" hidden><button class="linkbtn" id="againPhoto" type="button" data-t="lbl.again">Another photo</button> <span class="dot" aria-hidden="true">·</span> <button class="linkbtn" id="secondPhoto" type="button" data-t="lbl.second">Add 2nd photo (round bottle)</button></p>
 
         <section id="photoCam" hidden>
           <div class="camview" id="camView">
@@ -186,31 +185,31 @@
           </div>
         </section>
         <div id="ocrArea" hidden>
-          <p class="minor" id="ocrMark" data-t="ocr.mark">Move the box over the ingredient list.</p>
           <!-- v2.93 (user 5 Dec: "before you start working give the user time … to adjust the edges … or an option AUTO"; mockup "edges A") -->
           <div class="edgetop" id="edgeTop" hidden><p><b id="edgeTitle"></b> <span class="autotag" id="edgeAuto" data-t="edge.auto">AUTO box</span></p><p class="minor" data-t="edge.hint">Drag the 4 corners so the box holds only the list. Less text = fewer mistakes.</p></div>
           <div class="cropwrap" id="cropWrap">
             <div class="cropinner" id="cropInner">
               <img id="cropImg" alt="">
               <div class="cropbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="draghint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 12V5.2a1.6 1.6 0 0 1 3.2 0V11m0-1.6a1.6 1.6 0 0 1 3.2 0V12m0-1a1.6 1.6 0 0 1 3.2 0v4.2A6.8 6.8 0 0 1 11.8 22h-.7a6.4 6.4 0 0 1-5.3-2.8l-2.3-3.4a1.6 1.6 0 0 1 2.6-1.9L9 16.4"/></svg></span></div>
+              <!-- v3.30 (mockup "reading, what you see is what you get", C): while the app finds the list there is no box, only a scan line -->
+              <i class="rdscan" id="rdScan" aria-hidden="true" hidden></i>
+              <p class="rdfind" id="rdFind" aria-hidden="true" hidden data-t="rdl.find">Finding the list…</p>
             </div>
-            <p class="ocrchip" id="ocrChip" role="status" hidden></p>
-            <!-- v2.85 (mockup "Reading a label" A): the real progress of the read -->
-            <div class="rring" id="readRing" role="progressbar" aria-label="Reading the text" hidden><svg viewBox="0 0 112 112" aria-hidden="true"><circle class="rr-bg" cx="56" cy="56" r="50"></circle><circle class="rr-fg" id="readRingFg" cx="56" cy="56" r="50"></circle></svg><b id="readRingPct">0 %</b></div>
           </div>
           <div class="edgebtns" id="edgeBtns" hidden><div class="edgerow"><button class="btn btn-ghost" id="edgeAutoBtn" type="button" data-t="edge.autoBtn">↺ AUTO box</button><button class="btn btn-primary" id="edgeNext" type="button"></button></div><button class="linkbtn" id="edgeAll" type="button" data-t="edge.all">AUTO for all · read now</button></div>
           <p class="minor" id="oneNote" data-t="ocr.oneNote" hidden>Reads and checks in one step. The text is under "Fix the text" on the result.</p>
-          <progress class="readbar" id="readBar" max="100" value="0" hidden></progress>
           <p class="ocrstatus" id="ocrStatus" aria-live="polite" hidden></p>
         </div>
         <div id="checkBar" hidden>
-        <div class="ocrlang">
-          <label for="ocrLang" data-t="ocr.lang">Label language</label>
-          <select id="ocrLang" class="ocrsel">
-            <option value="auto" data-t="ocr.auto">Auto</option><option value="eng">EN</option><option value="deu">DE</option><option value="bul">BG</option><option value="hun">HU</option><option value="ces">CZ</option><option value="slk">SK</option><option value="slv">SL</option>
-          </select>
-        </div>
+        <!-- v3.30 (mockup C): ONE steady bar: finding the list 0-25 %, reading 25-100 % (your box: 0-100 %) -->
+        <div class="rdline" id="rdLine" hidden><div class="rdt"><span id="rdText"></span><span id="rdPct"></span></div><div class="rdtr" id="rdBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="rdFill"></i></div></div>
         <button class="btn btn-primary wide" id="ocrRead" type="button" data-t="ocr.read">Check</button>
+        <div class="rd3" id="rd3" hidden>
+          <button class="btn btn-ghost" id="rdRetake" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z"/></svg><span data-t="rdb.retake">Retake</span></button>
+          <button class="btn btn-ghost" id="rdSecond" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span data-t="rdb.second">2nd photo</span></button>
+          <button class="btn btn-ghost" id="rdLang" type="button" aria-expanded="false" aria-controls="rdLangs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span data-t="rdb.lang">Language</span></button>
+        </div>
+        <div class="rdlangs" id="rdLangs" role="group" data-t-aria="ocr.lang" aria-label="Label language" hidden><button type="button" data-v="auto" data-t="ocr.auto">Auto</button><button type="button" data-v="eng">EN</button><button type="button" data-v="deu">DE</button><button type="button" data-v="bul">BG</button><button type="button" data-v="hun">HU</button><button type="button" data-v="ces">CZ</button><button type="button" data-v="slk">SK</button><button type="button" data-v="slv">SL</button></div>
         <p class="bghint" id="bgHint" hidden></p>
         </div>
 
@@ -262,7 +261,8 @@
           </section>
           <button class="srow tocheck" id="nfPickRow" type="button" aria-controls="pickBox" aria-expanded="false" hidden><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span><span class="lct"><strong data-t="pick.title">Is it one you checked before?</strong><small id="nfPickN"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
           <section class="pick" id="pickBox" hidden></section>
-          <p class="codelink nfsearch" id="nfSearchRow" hidden><button class="linkbtn" id="nfGallery" type="button" data-t="lbl.gallery">Gallery</button><button class="linkbtn" id="nfType" type="button" data-t="nf.typeList">Type the list</button><button class="linkbtn" id="nfSearch" type="button" data-t="search.byName">Search by name</button><button class="linkbtn" id="nfCap" type="button" data-t="qc.forClaude">⚡ Quick capture for Claude</button></p>
+          <!-- v3.30 (mockup "sharper and calmer", user line "Not found A · under message · words short · icons on"): 3 buttons, icon over word -->
+          <div class="nfbtns" id="nfSearchRow" hidden><button class="btn btn-ghost" id="nfGallery" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 18M15.5 9.5h.01"/></svg><span data-t="lbl.gallery">Gallery</span></button><button class="btn btn-ghost" id="nfType" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/></svg><span data-t="nfb.type">Type it</span></button><button class="btn btn-ghost" id="nfSearch" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17.5a6.5 6.5 0 1 1 0-13a6.5 6.5 0 0 1 0 13zM16 16l4 4"/></svg><span data-t="nfb.search">Search</span></button><button class="linkbtn" id="nfCap" type="button" data-t="qc.forClaude" hidden>⚡ Quick capture for Claude</button></div>
           <details class="textfold nftips" id="nfTips" hidden><summary data-t="tips.title">For a good photo</summary><div class="phototips"><div class="ptip"><span class="ptn">1</span><div><b data-t="tips.1"></b><span data-t="tips.1s"></span></div></div><div class="ptip"><span class="ptn">2</span><div><b data-t="tips.2"></b><span data-t="tips.2s"></span></div></div><div class="ptip"><span class="ptn">3</span><div><b data-t="tips.3"></b><span data-t="tips.3s"></span></div></div></div></details>
           <div class="qbar grey"><button class="btn btn-primary" id="nfMain" type="button"></button><button class="btn btn-ghost" id="nfNext" type="button"></button></div>
         </section>

@@ -928,11 +928,6 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .th .tn.done::after { content: '✓'; position: absolute; right: 3px; top: 0; color: #fff; font-weight: 800; text-shadow: 0 0 4px #000; }
 #labelPanel.reading #againRow { display: none; }
 #labelPanel.reading .cropinner img { max-height: max(150px, calc(100dvh - 500px)); }
-.readbar { display: block; width: 100%; height: 10px; margin: 8px 0 0; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); appearance: none; -webkit-appearance: none; }
-.readbar[hidden] { display: none; }
-.readbar::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
-.readbar::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .35s ease; }
-.readbar::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
 #labelPanel.reading .cropwrap { display: none; }
 #labelPanel.reading .ocrstatus { margin-top: 8px; }
 .againrow { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; white-space: nowrap; font-size: .92rem; overflow: hidden; }
@@ -1609,24 +1604,10 @@ details.rowfold[open] { padding-bottom: 12px; }
 /* v2.77: under the phone's status bar the page does not show through (only in the Android app; 0 px in a browser) */
 body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); background-color: var(--bg); z-index: 50; pointer-events: none; }
 
-/* v2.77 (user 3 Dec, chose A + B): while the label is read: the Check button shows the step with a moving bar (A), a chip
-   at the top of the photo shows it too (B); the small grey "busy" line under the photo is not needed then */
-#ocrRead.busy { position: relative; overflow: hidden; pointer-events: none; opacity: 1; font-size: 0.95rem; white-space: nowrap; text-overflow: ellipsis; }
-#ocrRead.busy::after { content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: 35%; border-radius: 999px;
-  background-color: color-mix(in srgb, var(--accent-ink) 40%, transparent); animation: lcslide 1.4s ease-in-out infinite; }
-@keyframes lcslide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 #ocrStatus.busy { display: none; }
 .cropwrap { position: relative; }
-.ocrchip { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0;
-  padding: 9px 16px 9px 14px; border-radius: 999px; background-color: rgba(18, 20, 23, .88); color: #fff; font-weight: 600; font-size: 0.92rem;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 12px rgba(0, 0, 0, .35); pointer-events: none; }
-.ocrchip[hidden] { display: none; }
-.ocrchip::before { content: ''; display: inline-block; width: 14px; height: 14px; margin: 0 8px -2px 0; border: 2px solid rgba(255, 255, 255, .35);
-  border-top-color: #fff; border-radius: 50%; animation: lcspin .8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { #ocrRead.busy::after { animation: none; width: 100%; opacity: .5; } .ocrchip::before { animation: none; } }
-/* v2.77: several photos are read: the Check bar stays (it shows the progress; v2.20.2 hid it); no language box then */
+/* v2.77: several photos are read: the Check bar stays (it shows the progress; v2.20.2 hid it) */
 #labelPanel.reading #checkBar { display: flex; }
-#labelPanel.reading #checkBar .ocrlang { display: none; }
 
 /* v2.79: "You can leave the app…" under the Check button while the Android app reads */
 #checkBar { flex-wrap: wrap; }
@@ -1727,19 +1708,13 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 .qrow .dot.acc { background: transparent; box-shadow: none; border: 2px solid var(--orange); color: var(--orange-ink); }
 .qy.one.acc { color: var(--orange-ink); font-weight: 650; }
 
-/* v2.85 (user 4 Dec, mockup "Reading a label": 1 = A ring, 2/3 = C row, colour #7aa2ff): the real progress of a label read */
-.rring { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; background: rgba(18, 20, 23, .78); z-index: 3; pointer-events: none; }
-.rring svg { position: absolute; inset: 0; width: 112px; height: 112px; transform: rotate(-90deg); }
-.rring circle { fill: none; stroke-width: 9; }
-.rring .rr-bg { stroke: rgba(255, 255, 255, .18); }
-.rring .rr-fg { stroke: var(--read, #7aa2ff); stroke-linecap: round; stroke-dasharray: 314.16; stroke-dashoffset: 314.16; transition: stroke-dashoffset .35s ease-out; }
-.rring b { position: relative; font-size: 1.45rem; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+/* v2.85 (user 4 Dec, mockup "Reading a label": 2/3 = C row, colour #7aa2ff): the real progress of a label read on the start screen */
 .readrow .lct { min-width: 0; }
 .readrow .rbar { display: block; height: 6px; margin-top: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
 .readrow .rbar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--read, #7aa2ff); transition: width .35s ease-out; }
 .readrow.done { border-color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); }   /* the row has no visible border of its own */
 .readrow.done .lci { color: var(--green); }
-@media (prefers-reduced-motion: reduce) { .rring .rr-fg, .readrow .rbar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .readrow .rbar i { transition: none; } }
 
 /* ---------- v2.91 (user 5 Dec feedback round, mockups 1-3) ---------- */
 /* 2: the "Fix N names" list: changed names stay as "✓ saved" rows */
@@ -2201,8 +2176,6 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
    dragged; your first touch makes it YOUR BOX (blue), the reading signs go away and "Read my box" reads it. Several photos: fixed (v3.18). */
 .cropbox.auto.drag { pointer-events: auto; cursor: move; touch-action: none; }
 .cropbox.auto.drag i { display: block; }
-.cropbox.auto.yours { border-color: #7AA2FF; }
-.cropbox.auto.yours::before { background: #7AA2FF; color: #0F1115; }
 .cropbox .draghint { display: none; position: absolute; right: 2px; bottom: 2px; width: 42px; height: 42px; border-radius: 50%; place-items: center; z-index: 2;
   background: #fff; color: #0F1115; border: 2px solid #5FD39F; box-shadow: 0 2px 10px rgba(0, 0, 0, .5); pointer-events: none; }
 .cropbox.hint .draghint { display: grid; animation: dragNudge 1.6s ease-in-out infinite; }
@@ -2257,3 +2230,38 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .odrow span { min-width: 0; overflow-wrap: anywhere; }
 .qa.nolist .qphoto { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .qa.nolist .qphoto svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* v3.30 (user 12 Dec, mockup "Label Check: reading, what you see is what you get", line "Reading C · progress line · help line on"):
+   while the app finds the list: no box, a scan line and a pill on the photo. Then the green box = exactly what is read; drag it and the
+   read stops ("Let go to read this box"); let go and your box is read from 0 %. ONE steady bar under the photo (finding 0-25 %,
+   reading 25-100 %), 3 buttons Retake · 2nd photo · Language (a short list), one help line. No links, no AUTO line, no ring. */
+.rdscan { position: absolute; left: 0; right: 0; top: 0; height: 3px; z-index: 4; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #5FD39F, transparent); box-shadow: 0 0 14px #5FD39F; animation: rdscan 1.4s linear infinite; }
+@keyframes rdscan { from { top: 0; } to { top: calc(100% - 3px); } }
+.rdfind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; margin: 0; max-width: calc(100% - 20px); pointer-events: none;
+  background: rgba(18, 20, 24, .82); color: #fff; font-weight: 700; font-size: .92rem; padding: 8px 14px; border-radius: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rdscan[hidden], .rdfind[hidden] { display: none; }
+.cropbox.auto.moving { border-color: #fff; }
+#labelPanel.rdmode #ocrRead, #labelPanel.rdmode #ocrStatus:not(.warn) { display: none; }
+#labelPanel.rdmode #checkBar { flex-direction: column; align-items: stretch; gap: 12px; }
+.rdline { display: grid; gap: 6px; width: 100%; }
+.rdline .rdt { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; font-size: .95rem; line-height: 1.3; }
+.rdline .rdt span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rdline .rdt span:last-child { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rdline .rdtr { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.rdline .rdtr i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .35s ease; }
+.rd3 { display: flex; gap: 8px; width: 100%; }
+.rd3 .btn { flex: 1 1 0; min-width: 0; min-height: 70px; padding: 8px 6px; border-radius: 12px; flex-direction: column; gap: 4px;
+  font-weight: 600; font-size: .86rem; line-height: 1.15; overflow-wrap: anywhere; }
+.rd3 .btn svg, .nfbtns .btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#rdLang[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.rdlangs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.rdlangs button { min-height: 44px; padding: 0 4px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink);
+  font: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; }
+.rdlangs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#labelPanel.rdmode .bghint { font-size: .9rem; }
+@media (prefers-reduced-motion: reduce) { .rdscan { animation: none; top: 50%; } .rdline .rdtr i { transition: none; } }
+/* v3.30 (mockup "sharper and calmer", line "Not found A · under message · words short · icons on"): 3 buttons in one row, icon over word */
+.nfbtns { display: flex; gap: 8px; margin: 16px 0 0; }
+.nfbtns .btn { flex: 1 1 0; min-width: 0; min-height: 72px; padding: 8px 6px; border-radius: 12px; flex-direction: column; gap: 4px;
+  font-weight: 600; font-size: .88rem; line-height: 1.15; overflow-wrap: anywhere; }
