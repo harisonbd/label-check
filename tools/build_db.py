@@ -251,11 +251,18 @@ TRANS_FAT_TERMS = {'en': ['partially hydrogenated*', 'partly hydrogenated*'],
 # Label languages for additive and allergen names (the app screens stay EN / DE / BG).
 NAME_LANGS = ('en', 'de', 'bg', 'hu', 'cs', 'sk', 'sl', 'ro',   # v2.35: + Romanian (labels in RO)
               'fr', 'it', 'es', 'nl', 'pl', 'hr', 'pt', 'sr', 'mk')   # v2.74: the label languages of names-food.json + NL, PT
+# v3.26 (user 11 Dec: all EU without Greece and Cyprus): allergen names also in Danish, Swedish, Finnish, Estonian, Latvian and
+# Lithuanian (additive names stay in NAME_LANGS). Measured on the offline pack before the build: see HANDOFF v3.26.
+ALLERGEN_LANGS = NAME_LANGS + ('da', 'sv', 'fi', 'et', 'lv', 'lt')
 # v2.74: names in the Open Food Facts lists that mean something else on a label (measured on 31,660 pack products).
 # Allergens: Croatian "sir" / Swedish "ost" = cheese but also other words, Polish "ostra" = spicy (not oyster), "lactique" =
 # lactic acid (not milk), "choco" = chocolate (not cuttlefish), "grano saraceno" = buckwheat, "bleu" = blue (E133 "bleu brillant").
 ALLERGEN_SKIP = {'ost', 'ser', 'sir', 'voi', 'room', 'creme', 'crème', 'valle', 'ovo', 'tun', 'kala', 'polvo', 'raž', 'lactique', 'lactiques',
-                 'bleu', 'ostra', 'choco', 'grano', 'cereales', 'céréales', 'fruits secs', 'łuskane', 'lieu'}
+                 'bleu', 'ostra', 'choco', 'grano', 'cereales', 'céréales', 'fruits secs', 'łuskane', 'lieu',
+                 # v3.26 (measured on 266,656 pack products): Estonian "oder" = German "or" (960 wrong gluten finds), Swedish "korn"
+                 # = German "Korn" (grain: "4-Korn"), Latvian "ola", Finnish "mäti", Estonian "seller", Lithuanian "manų" = mostly
+                 # other words or reader noise; Lithuanian "pieno" = Italian "pieno" (full). Their longer forms stay.
+                 'oder', 'korn', 'ola', 'mäti', 'seller', 'manų', 'pieno'}
 # Additives: a salt name alone is no additive ("Citrate", "Lactate" are often a mineral form: "magnésium citrate";
 # bare "Citrat" was E330 87 times in the sample, Open Food Facts agreed 4 times), Slovene "izvleček" = extract (not E306),
 # Romanian "țara de origine" is no tara gum, "cera" is any wax, "aromat karmelowy" is a flavour (not the colour E150a),
@@ -568,7 +575,7 @@ for b in al_blocks:
     if not en: continue
     aid = re.sub(r'[^a-z0-9]+', '-', en[0].lower()).strip('-')
     if aid in EU14:
-        nm = {l: [n for n in b['names'].get(l, []) if n.lower() not in ALLERGEN_SKIP][:40] for l in NAME_LANGS}
+        nm = {l: [n for n in b['names'].get(l, []) if n.lower() not in ALLERGEN_SKIP][:40] for l in ALLERGEN_LANGS}
         allergens.append({'id': aid, 'n': {l: v for l, v in nm.items() if v}})
 assert len(allergens) == 14, 'expected 14 EU allergens, got %d' % len(allergens)
 

@@ -83,43 +83,56 @@
   // v2.74: the data now has the Open Food Facts allergen names in FR IT ES NL PL HR PT SR MK (tools/build_db.py, with its
   // ALLERGEN_SKIP list); the names it already has were taken out here. What is left: cheese names, Nordic, words OFF lacks.
   const MORE_ALLERGEN_NAMES = {
-    milk: ['parmigiano', 'pecorino', 'feta', 'brie', 'halloumi', 'paneer', 'ghee', 'kefir', 'quark', 'curd', 'casein', 'caseinates', 'sodium caseinate',
+    milk: ['piimapulber', 'täispiimapulber', 'lõssipulber', 'vadak', 'vadakupulber', 'vadakuvalk', 'juust', 'juustupulber', 'hapukoor', 'kohupiim', 'sviests', 'siers', 'sūkalas', 'sūkalu', 'krējums', 'biezpiens', 'sūris', 'sūrio', 'išrūgos', 'grietinė', 'varškė',   // v3.26: ET / LV / LT label words
+      'parmigiano', 'pecorino', 'feta', 'brie', 'halloumi', 'paneer', 'ghee', 'kefir', 'quark', 'curd', 'casein', 'caseinates', 'sodium caseinate',
       'skyr', 'schlagobers', 'obers', 'kaffeeobers', 'schmand', 'laits', 'fromages', 'caséinates', 'yoghourt', 'crème liquide', 'crème entière',
       'crème légère', 'matière grasse lactique', 'burro', 'formaggio', 'formaggi', 'caseina', 'caseinato', 'siero di latte', 'yogur', 'caseinato',
       'roomboter', 'slagroom', 'zure room', 'wei', 'weipoeder', 'weiproduct', 'weiproducten', 'mlekiem', 'serwatki', 'kazeina', 'kazeinian',
       'mliječni', 'sirutke', 'kazein', 'mjölk', 'mjölkpulver', 'skummjölkspulver', 'grädde', 'smör', 'vassle', 'vasslepulver', 'laktos', 'mælk',
       'mælkepulver', 'skummetmælkspulver', 'fløde', 'vallepulver', 'melkepulver', 'fløte', 'myse', 'mysepulver', 'smør', 'maito', 'maitojauhe',
       'kerma', 'juusto', 'herajauhe', 'laktoosi'],
-    eggs: ['ovoproduits', 'tuorlo', 'albume', 'yema', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'żółtko', 'jajima', 'ägg', 'äggula', 'äggvita', 'æg',
+    eggs: ['munapulber', 'munakollane', 'munavalge', 'olu pulveris', 'olas dzeltenums', 'kiaušinių milteliai',   // v3.26: ET / LV / LT label words
+      'ovoproduits', 'tuorlo', 'albume', 'yema', 'eigeel', 'kippenei', 'kippeneieren', 'volei', 'żółtko', 'jajima', 'ägg', 'äggula', 'äggvita', 'æg',
       'æggeblomme', 'æggehvide', 'eggeplomme', 'eggehvite', 'kananmuna'],
-    gluten: ['oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
+    gluten: ['nisujahu', 'täisteranisujahu', 'nisutärklis', 'nisukliid', 'rukkijahu', 'täisterarukkijahu', 'odrajahu', 'odralinnased', 'kaerahelbed', 'kaerajahu', 'speltanisujahu', 'rudzu', 'rudzu milti', 'manų kruopos',   // v3.26: ET / LV / LT label words
+      'oat', 'oatmeal', 'rolled oats', 'semolina', 'durum', 'durum wheat', 'couscous', 'malt extract', 'barley malt', 'malz', 'malzextrakt',
       'bulgur', 'seitan', 'paniermehl', 'semmelbrösel', 'кус-кус', 'кускус', 'булгур', 'сейтан', 'галета',   // v3.08 (wheat products)
       'avoine', 'farina di grano', 'grano tenero', 'grano duro', 'semola di grano duro', 'avena', 'zob', 'vete', 'vetemjöl', 'vetegluten',
       'vetestärkelse', 'hvede', 'hvedemel', 'hvete', 'hvetemel', 'råg', 'havre', 'vehnä', 'vehnäjauho', 'ruis', 'ohra', 'kaura'],
-    nuts: ['шам фъстък', 'шам фъстъци', 'шамфъстък', 'шамфъстъци', 'кашу', 'бадеми', 'лешници', 'орехи', 'бразилски орех', 'бразилски ядки', 'индийски орех', 'макадамия',   // v2.84 Bulgarian
+    nuts: ['pähkleid', 'sarapuupähkleid', 'mandleid', 'india pähkleid', 'kreeka pähkleid', 'lazdu rieksti', 'mandeles',   // v3.26: ET / LV / LT label words
+      'шам фъстък', 'шам фъстъци', 'шамфъстък', 'шамфъстъци', 'кашу', 'бадеми', 'лешници', 'орехи', 'бразилски орех', 'бразилски ядки', 'индийски орех', 'макадамия',   // v2.84 Bulgarian
       'almond', 'hazelnut', 'walnut', 'pecans', 'brazil nut', 'macadamias', 'cashew nut', 'cashew nuts', 'noisette', 'amande', 'nocciola',
       'mandorla', 'noce', 'pistacchio', 'anacardi', 'avellana', 'almendra', 'anacardo', 'orzech', 'orzechów', 'nerkowca', 'hasselnöt',
       'hasselnötter', 'mandlar', 'mandler', 'valnöt', 'nötter', 'hasselnød', 'hasselnødder', 'nødder', 'nøtter', 'manteli', 'pähkinä', 'pähkinät'],
-    peanuts: ['maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
-    soybeans: ['sojowej', 'soija', 'soijalesitiini'],
-    fish: ['хек', 'anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
+    peanuts: ['maapähkleid', 'maapähkel',   // v3.26: ET / LV / LT label words
+      'maní', 'pindakaas', 'orzeszków ziemnych', 'jordnöt', 'jordnötter', 'jordnød', 'jordnødder', 'peanøtter', 'maapähkinä'],
+    soybeans: ['sojat', 'sojaletsitiin', 'sojas lecitīns', 'sojų lecitinas', 'sojų',   // v3.26: ET / LV / LT label words
+      'sojowej', 'soija', 'soijalesitiini'],
+    fish: ['kalast', 'kalaõli', 'zivju', 'lasis', 'tuncis',   // v3.26: ET / LV / LT label words
+      'хек', 'anchovy', 'anchovies', 'herring', 'pollock', 'hake', 'plaice', 'sprat', 'sprats', 'salmone', 'tonno', 'merluzzo', 'acciughe', 'alici',
       'sgombro', 'aringa', 'trota', 'bacalao', 'anchoas', 'caballa', 'arenque', 'trucha', 'merluza', 'zalm', 'tonijn', 'kabeljauw', 'ansjovis',
       'makreel', 'haring', 'forel', 'tuńczyk', 'dorsz', 'pstrąg', 'sardynki', 'riblji', 'bakalar', 'inćuni', 'srdela', 'srdele', 'haringa',
       'pastrva', 'fisk', 'lax', 'tonfisk', 'torsk', 'sill', 'makrill', 'sild', 'laks', 'makrel', 'ansjos', 'lohi', 'tonnikala', 'turska', 'silli',
       'silakka', 'anchova'],
-    crustaceans: ['prawns', 'shrimps', 'scampi', 'krill', 'langoustines', 'gamberi', 'gamberetti', 'granchio', 'aragosta', 'langostinos', 'camarones',
+    crustaceans: ['krevetid', 'koorikloomi', 'garneles', 'krevetės',   // v3.26: ET / LV / LT label words
+      'prawns', 'shrimps', 'scampi', 'krill', 'langoustines', 'gamberi', 'gamberetti', 'granchio', 'aragosta', 'langostinos', 'camarones',
       'garnalen', 'garnaal', 'krab', 'kreeft', 'krewetki', 'škampi', 'rakovi', 'kozice', 'räkor', 'kräftdjur', 'krabba', 'rejer', 'reker',
       'katkarapu', 'katkaravut', 'äyriäiset', 'раци'],
-    molluscs: ['calamars', 'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'calamares', 'pulpo', 'mosselen', 'oesters', 'inktvis', 'małże',
+    molluscs: ['molluskeid', 'rannakarbid', 'kalmaar', 'mīdijas', 'kalmāri', 'midijos', 'kalmarai',   // v3.26: ET / LV / LT label words
+      'calamars', 'cozze', 'vongole', 'ostriche', 'calamari', 'seppia', 'polpo', 'calamares', 'pulpo', 'mosselen', 'oesters', 'inktvis', 'małże',
       'ostrygi', 'kalmary', 'dagnje', 'kamenice', 'lignje', 'hobotnica', 'školjke', 'mekušci', 'musslor', 'ostron', 'bläckfisk', 'blötdjur',
       'muslinger', 'østers', 'blæksprutte', 'bløddyr', 'simpukka', 'osteri', 'mustekala', 'nilviäiset',
       // v3.08: octopus, oyster sauce, snails; BG mussels (not "Austern" alone: "Austern - pilze" on a mushroom mix)
       'octopus', 'oktopus', 'austernsauce', 'austernsoße', 'oyster sauce', 'oysters', 'snails', 'escargots', 'weinbergschnecken', 'миди', 'мида', 'мидите'],
-    celery: ['selder', 'knolselderij', 'selleri'],
-    mustard: ['musztarda', 'gorušica', 'senap', 'sennep', 'sinappi'],
-    'sesame-seeds': ['seesami', 'tahini', 'tahin', 'tahina'],   // BG "тахан" is not always sesame ("слънчогледов тахан", "лешников тахан")
+    celery: ['sellerit', 'sellerijuur',   // v3.26: ET / LV / LT label words
+      'selder', 'knolselderij', 'selleri'],
+    mustard: ['sinepit', 'sinepiseemned',   // v3.26: ET / LV / LT label words
+      'musztarda', 'gorušica', 'senap', 'sennep', 'sinappi'],
+    'sesame-seeds': ['seesamiseemneid', 'sezams', 'sezamai',   // v3.26: ET / LV / LT label words
+      'seesami', 'tahini', 'tahin', 'tahina'],   // BG "тахан" is not always sesame ("слънчогледов тахан", "лешников тахан")
     lupin: ['lupino', 'lupiini'],
-    'sulphur-dioxide-and-sulphites': ['sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi']
+    'sulphur-dioxide-and-sulphites': ['sulfitid', 'sēra dioksīds', 'sulfīti', 'sieros dioksidas', 'sulfitai',   // v3.26: ET / LV / LT label words
+      'sumporov dioksid', 'svaveldioxid', 'svovldioxid', 'rikkidioksidi']
   };
   // v2.67: æ ø œ are no accent marks: "mælk" -> "maelk", "smør" -> "smor", "œuf" -> "oeuf" (before norm, allergen check only)
   const lig = t => String(t || '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae').replace(/Æ/g, 'AE').replace(/[øØ]/g, 'o').replace(/ł/g, 'l').replace(/Ł/g, 'L');
@@ -191,7 +204,7 @@
     return null;
   }
   // "May contain traces" (v2.9): the part of a label after these words lists traces, not ingredients.
-  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s*(?:also\s*)?c[oóòö0]ntain|traces\s+of|can\s+contain\s+traces|може\s*(?:също\s*)?да\s*с\S{0,3}ржа|следи\s+от|nyomokban|tartalmazhat|(?<!\p{L})(?:art|rt|t)?almazhat|m\S{1,2}[žz]e\s+(?:\S\s+)?obsahova[tťf]|mo\S{1,2}e\s*da\s*sadr|lahko\s+vsebuje|sledi|poate\s*con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s*sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+)/iu;   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI; v3.16: "Může" read as "Muže" / "Müže" (cs sk), "može da sadrži" (hr sr), as the app's list rules; v3.17 (gold 1000): a missing space ("Можеда съдържа", "Možesadržavati", "POATECONTINE"), "MAY CÓNTAIN", "Möže obsahovaf", a stray letter ("Müže X obsahovat"), "tartalmazhat" read without its start ("almazhat") and "Може също да съдържа" (may also contain)
+  const TRACES_RE = /(kann\s+spuren|kann\s+[^.;]{0,40}?spuren|kann\s+(?=[^.;]{0,300}?\benthalten\b)|spuren\s+von|may\s*(?:also\s*)?c[oóòö0]ntain|traces\s+of|can\s+contain\s+traces|може\s*(?:също\s*)?да\s*с\S{0,3}ржа|следи\s+от|nyomokban|tartalmazhat|(?<!\p{L})(?:art|rt|t)?almazhat|m\S{1,2}[žz]e\s+(?:\S\s+)?obsahova[tťf]|mo\S{1,2}e\s*da\s*sadr|lahko\s+vsebuje|sledi|poate\s*con[tțţ]ine|urme\s+de|pu\S?\s+contenere|tracce\s+di|peut\s+contenir|traces?\s+(?:[ée]ventuelles?\s+|possibles?\s+)?(?:de|d['’]|du|des)(?=[\s\p{L}])|puede\s+contener|trazas\s+de|pode\s+conter|kan\s+sporen|sporen\s+van|kan\s+[^.;]{0,40}?bevatten|mo\S{1,2}e\s+zawiera|\S?ladowe\s+ilo|mo\S{1,2}e\s*sadr|tragove|kan\s+inneh\S{1,2}lla|kan\s+indeholde|kan\s+inneholde|sp\S{1,2}r\s+a[fv]\b|voi\s+sis\S+|saattaa\s+sis\S+|v\S?ib\s+sisaldada|var\s+satur\S*|gali\s+(?:b\S{1,2}ti|tur\S*))/iu;   // v3.26: + FI "saattaa sisältää", ET "võib sisaldada", LV "var saturēt", LT "gali būti / turėti"   // v2.35: + Romanian; v2.63: + Italian ("Può contenere", also read as "Puc"); v2.67: + FR ES PT NL PL HR Nordic FI; v3.16: "Může" read as "Muže" / "Müže" (cs sk), "može da sadrži" (hr sr), as the app's list rules; v3.17 (gold 1000): a missing space ("Можеда съдържа", "Možesadržavati", "POATECONTINE"), "MAY CÓNTAIN", "Möže obsahovaf", a stray letter ("Müže X obsahovat"), "tartalmazhat" read without its start ("almazhat") and "Може също да съдържа" (may also contain)
   // v2.51: words split off "Lycopene (synthetic, tomato, …)" in the data are no names of E160d ("tomato powder" is no colour)
   const BAD_ADDITIVE_NAMES = new Set(['tomato', 'synthetic']);
   const additiveNames = (a, lang) => (a.n[lang] || []).concat((EXTRA_ADDITIVE_NAMES[a.e] || {})[lang] || []).filter(n => !BAD_ADDITIVE_NAMES.has(String(n).trim().toLowerCase()));
@@ -218,8 +231,9 @@
   // "senza glutine", "ne contient pas de lait", "nie zawiera mleka"; after it: "gluten free", "gluten frei", "gluten mentes".
   const NEG_BEFORE = new RegExp('(?:^| )(?:senza|sans|sin|sem|bez|brez|без|ohne|without|zonder|fara|no|free from|frei von|does not contain|not manufactured with|manufactured without|made without|' +
     'do not contain|contains no|non contiene|no contiene|nao contem|ne contient pas(?: de| d)?|nie zawiera|ne sadrzi|не съдържа|не садржи|' +
+    'be(?= (?:glitimo|laktozes|pieno|kiausiniu|riesutu|zemes riesutu|soju|sezamo|garstyciu|salieru) )|utan|uden|ilma|ei sisalla|ei sisalda|nesatur|' +   // v3.26: LT "be glitimo" (only before a Lithuanian allergen word: English "can be egg" stays egg), SV "utan", DA "uden", ET "ilma", FI / ET "ei sisällä / sisalda", LV "nesatur"
     'не содржи|nu contine|neobsahuje|ne vsebuje|bevat geen|enthalt keine?n?) (?=[^ |])', 'g');
-  const NEG_AFTER = /^ (?:free|frei|vrij|mentes|nem tartalmaz)(?= )/;
+  const NEG_AFTER = /^ (?:free|frei|vrij|mentes|nem tartalmaz|vaba)(?= )/;   // v3.26: ET "gluteeni vaba" (not "fri": "Haselnüsse. FRI Biscuits" on a FR/IT label)
   const NEG_CONJ = new Set(['and', 'und', 'e', 'et', 'y', 'i', 'и', 'a', 'es', 'en', 'oraz', 'si', 'ili', 'or', 'oder', 'o', 'ou', 'nor', 'или']);
   const LACTOSE_RE = /^(?:lact|lakt|latto|лакт)/;   // lactose-free is not milk-free: "burro senza lattosio" is still milk
   const FREE_END_RE = /(?:frei|free|vrij|mentes)$/;
@@ -237,7 +251,7 @@
         p += 1 + nx.length;
       }
     }
-    if (/ (?:free|frei|vrij|mentes|nem tartalmaz) /.test(s)) {
+    if (/ (?:free|frei|vrij|mentes|nem tartalmaz|vaba) /.test(s)) {
       for (const [t] of allergenNames) {
         if (LACTOSE_RE.test(t)) continue;
         for (let j = s.indexOf(' ' + t + ' '); j >= 0; j = s.indexOf(' ' + t + ' ', j + 1)) if (NEG_AFTER.test(s.slice(j + t.length + 1))) out.push([j + 1, j + 1 + t.length]);

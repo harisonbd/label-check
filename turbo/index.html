@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Label Check · speed test</title>
+<style>
+  body { font: 16px/1.45 system-ui, sans-serif; background: #0f1419; color: #e6e6e6; margin: 0 auto; padding: 16px; max-width: 640px; }
+  h1 { font-size: 20px; margin: 4px 0 8px; }
+  p { margin: 6px 0; color: #b8c0c8; }
+  .card { background: #1a2129; border-radius: 10px; padding: 12px; margin: 12px 0; }
+  button { font: inherit; padding: 12px 16px; border-radius: 8px; border: 0; background: #3b82f6; color: #fff; margin: 4px 8px 4px 0; }
+  button:disabled { opacity: .45; }
+  pre { white-space: pre-wrap; font: 13px/1.45 ui-monospace, monospace; margin: 8px 0 0; }
+  .ok { color: #4ade80; } .no { color: #f87171; } .dim { color: #8a949e; }
+  input[type=file] { color: #b8c0c8; max-width: 100%; }
+</style>
+</head>
+<body>
+<h1>Label Check · speed test</h1>
+<p>This page measures the photo reader on this phone: 1 core (the app today) and several cores ("turbo").
+  Nothing leaves your phone. The app does not change.</p>
+<p>The test uses the reader files that the app already keeps on this phone. If the app has not kept them yet,
+  the first run loads them (about 30 MB): use Wi-Fi.</p>
+<div class="card" id="info">Checking this phone…</div>
+<div class="card">
+  <label>Test photo (optional): <input type="file" id="pic" accept="image/*"></label>
+  <div id="picnote" class="dim">No photo picked: the test uses a drawn label.</div>
+</div>
+<button id="go" disabled>Start test (1–3 minutes)</button>
+<button id="copy" disabled>Copy results</button>
+<div class="card"><div id="status">Waiting.</div><pre id="out"></pre></div>
+<canvas id="cv" hidden></canvas>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const CORES = navigator.hardwareConcurrency || 1;
+let swNote = '', picFile = null;
+
+// 1. Threads need an "isolated" page. Our service worker (coi-sw.js, this folder only) adds the headers; one reload is needed.
+(async () => {
+  if (!self.crossOriginIsolated && 'serviceWorker' in navigator && !sessionStorage.getItem('lcTurboReload')) {
+    try {
+      await navigator.serviceWorker.register('coi-sw.js', { scope: './' });
+      await navigator.serviceWorker.ready;
+      sessionStorage.setItem('lcTurboReload', '1');
+      location.reload();
+      return;
+    } catch (e) { swNote = 'service worker: ' + (e && e.message || e); }
+  }
+  if (!('serviceWorker' in navigator)) swNote = 'no service worker in this browser';
+  showInfo();
+  $('go').disabled = false;
+})();
+
+function phoneLine() {
+  const ua = navigator.userAgent, a = ua.match(/Android [\d.]+/), b = ua.match(/(Chrome|Firefox|Version)\/[\d]+/);
+  return (a ? a[0] : 'not Android') + ' · ' + (b ? b[0].replace('Version', 'Safari') : 'browser ?') + ' · ' + CORES + ' cores';
+}
+function showInfo() {
+  const iso = !!self.crossOriginIsolated;
+  $('info').innerHTML = phoneLine() + '<br>Turbo possible: ' + (iso ? '<span class="ok">yes</span>' :
+    '<span class="no">no</span> <span class="dim">(page not isolated' + (swNote ? '; ' + swNote : '') + ')</span>') +
+    (iso ? '' : '<br><span class="dim">The test still measures 1 core.</span>');
+}
+
+$('pic').onchange = () => {
+  picFile = $('pic').files[0] || null;
+  $('picnote').textContent = picFile ? 'Your photo is used. It stays on this phone.' : 'No photo picked: the test uses a drawn label.';
+};
+
+// 2. Test image: a drawn label (always the same), or the user's photo.
+const LABEL = 'Zutaten: Weizenmehl, Zucker, Palmöl, Haselnüsse (8 %), Magermilchpulver, Kakaobutter, Emulgator: Lecithine (Soja), ' +
+  'Backtriebmittel: Natriumhydrogencarbonat, Salz, Aroma. Kann Spuren von Erdnüssen enthalten. ' +
+  'Ingredients: wheat flour, sugar, palm oil, hazelnuts (8%), skimmed milk powder, cocoa butter, emulsifier: lecithins (soy), ' +
+  'raising agent: sodium bicarbonate, salt, flavouring. May contain traces of peanuts.';
+async function testImage() {
+  if (picFile) return { bytes: new Uint8Array(await picFile.arrayBuffer()), what: 'your photo' };
+  const W = 1500, H = 1000, cv = $('cv'), cx = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
+  cx.fillStyle = '#111'; cx.font = '34px Arial, sans-serif'; cx.textBaseline = 'top';
+  let line = '', y = 60;
+  for (const w of LABEL.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (cx.measureText(t).width > W - 120) { cx.fillText(line, 60, y); y += 48; line = w; } else line = t;
+  }
+  if (line) cx.fillText(line, 60, y);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.92));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), what: 'drawn label ' + W + 'x' + H };
+}
+
+// 3. One reader (worker) per setting; first read = with loading, then 2 timed reads.
+function readOnce(w, bytes, id, helpers) {
+  return new Promise((ok, fail) => {
+    const t0 = performance.now(), tm = setTimeout(() => fail(new Error('no answer in 180 s')), 180000);
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.id !== id || m.step) return;
+      clearTimeout(tm);
+      if (m.error) fail(new Error(m.error)); else ok(Object.assign(m, { wall: performance.now() - t0 }));
+    };
+    w.onerror = e => { clearTimeout(tm); fail(new Error(e.message || 'reader error')); };
+    const copy = bytes.slice();
+    // helpers: 0 = one reader; not set = the app's helper readers (up to 2 more)
+    w.postMessage(Object.assign({ id, image: copy, lang: 'deu', layout: false }, helpers === 0 ? { helpers: 0 } : {}), [copy.buffer]);
+  });
+}
+const s = ms => (ms / 1000).toFixed(1);
+const out = [];
+const say = (line, status) => { if (line != null) { out.push(line); $('out').textContent = out.join('\n'); } if (status) $('status').textContent = status; };
+
+async function runSetting(cfg, bytes, base) {
+  const w = new Worker('reader-13t.js?t=' + cfg.t);
+  let id = 0;
+  const send = () => readOnce(w, bytes, ++id, cfg.helpers);
+  try {
+    say(null, cfg.name + ': loading and first read…');
+    const first = await send();
+    const runs = [];
+    for (let k = 1; k <= 2; k++) { say(null, cfg.name + ': read ' + k + ' of 2…'); runs.push(await send()); }
+    const avg = f => runs.reduce((a, r) => a + f(r), 0) / runs.length;
+    const r = { name: cfg.name, first: first.wall, wall: avg(x => x.wall), det: avg(x => x.tDet || 0), samp: avg(x => x.tSamp || 0),
+      ms: avg(x => x.ms || 0), helpers: runs[0].helpers, boxes: runs[0].boxes, text: runs[0].text || '' };
+    const rest = Math.max(0, r.ms - r.det - r.samp);
+    say(cfg.name + ': first read ' + s(r.first) + ' s · then ' + runs.map(x => s(x.wall)).join(' / ') + ' s' +
+      ' (find text ' + s(r.det) + ' · alphabet ' + s(r.samp) + ' · letters ' + s(rest) + ' · other ' + s(Math.max(0, r.wall - r.ms)) + ')' +
+      ' · ' + r.boxes + ' lines · ' + (1 + (r.helpers || 0)) + (r.helpers ? ' readers' : ' reader') +
+      (base ? ' · text ' + (r.text === base.text ? 'same' : 'DIFFERENT') : ''));
+    return r;
+  } finally { w.terminate(); }
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('copy').disabled = true; out.length = 0;
+  const iso = !!self.crossOriginIsolated, N = Math.min(4, CORES);
+  const cfgs = [{ name: '1 core (app today)', t: 1 }];
+  if (iso && CORES > 1) {
+    cfgs.push({ name: '2 threads + helpers', t: 2 });
+    if (N > 2) cfgs.push({ name: N + ' threads + helpers', t: N });
+    cfgs.push({ name: N + ' threads, no helpers', t: N, helpers: 0 });
+  }
+  try {
+    const img = await testImage();
+    say('Label Check speed test · ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+    say(phoneLine() + ' · isolated: ' + (iso ? 'yes' : 'no' + (swNote ? ' (' + swNote + ')' : '')));
+    say('Photo: ' + img.what);
+    let base = null, best = null;
+    for (const c of cfgs) {
+      const r = await runSetting(c, img.bytes, base);
+      if (!base) base = r;
+      if (!best || r.wall < best.wall) best = r;
+    }
+    if (base && best && best !== base) say('Best: ' + best.name + ' · ' + Math.round(100 * (1 - best.wall / base.wall)) + ' % faster than today');
+    else if (iso) say('Best: 1 core (turbo was not faster here)');
+    say(null, 'Done. Tap "Copy results" and paste them in the chat.');
+  } catch (e) {
+    say('ERROR: ' + (e && e.message || e), 'Stopped with an error. Tap "Copy results" and paste them in the chat.');
+  }
+  $('go').disabled = false; $('copy').disabled = false;
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(out.join('\n')); $('status').textContent = 'Copied.'; }
+  catch (e) { $('status').textContent = 'Copy did not work: select the text and copy it by hand.'; }
+};
+</script>
+</body>
+</html>

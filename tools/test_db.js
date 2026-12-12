@@ -575,6 +575,30 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(!wrong.length, 'no wrong allergens: ' + (wrong.length ? wrong.map(x => x[0]).join(', ') : no.length + ' right'));
   }
 
+  console.log('\nv3.26 Allergens in Danish, Swedish, Finnish, Estonian, Latvian, Lithuanian (all EU without Greece and Cyprus)');
+  {
+    const C = [
+      ['et', 'Koostisosad: nisujahu, suhkur, piim, munad, sool. Võib sisaldada pähkleid.', 'eggs+gluten+milk', 'nuts'],
+      ['lv', 'Sastāvdaļas: kviešu milti, cukurs, piens, olas, sāls. Var saturēt riekstus.', 'eggs+gluten+milk', 'nuts'],
+      ['lt', 'Sudedamosios dalys: kvietiniai miltai, cukrus, pienas, kiaušiniai, druska. Gali būti riešutų.', 'eggs+gluten+milk', 'nuts'],
+      ['fi', 'Ainesosat: vehnäjauho, sokeri, maitoa, kananmunaa, suola. Saattaa sisältää pähkinöitä.', 'eggs+gluten+milk', 'nuts'],
+      ['sv', 'Ingredienser: vetemjöl, socker, mjölk, ägg, salt. Kan innehålla spår av nötter.', 'eggs+gluten+milk', 'nuts'],
+      ['da', 'Ingredienser: hvedemel, sukker, mælk, æg, salt. Kan indeholde spor af nødder.', 'eggs+gluten+milk', 'nuts'],
+      ['lt free', 'Ryžių trapučiai. Be glitimo.', '', ''],
+      ['et free', 'Riisigaletid, gluteeni vaba.', '', ''],
+      ['de "oder"', 'Zutaten: Reis, Zucker oder Glukosesirup, Salz.', '', ''],
+      ['de "Korn"', 'Zutaten: 4-Korn-Mischung (Reis, Mais, Hirse), Salz.', '', ''],
+      ['it "pieno"', 'Succo di frutta pieno di vitamine, zucchero.', '', ''],
+      ['lt "pieno rūgštis"', 'Sudedamosios dalys: ryžiai, druska, rūgštis: pieno rūgštis.', '', ''],
+      ['en "can be egg" (a misread "may contain")', 'Ingredients: starch, sugar, salt, can be egg, celery.', 'celery+eggs', ''],
+      ['de "Haselnüsse. FRI"', 'Zutaten: Zucker, Weizenmehl. Kann enthalten: Erdnüsse, Haselnüsse. FRI Biscuits avec', 'gluten', 'nuts+peanuts']];
+    for (const [name, text, ing, tr] of C) {
+      const al = LCDB.checkFood(text, 'en').allergens;
+      const got = al.filter(a => !a.trace).map(a => a.id).sort().join('+'), gotTr = al.filter(a => a.trace).map(a => a.id).sort().join('+');
+      ok(got === ing && gotTr === tr, name + ': ingredients "' + got + '" (want "' + ing + '"), may contain "' + gotTr + '" (want "' + tr + '")');
+    }
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();
