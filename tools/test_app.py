@@ -742,7 +742,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.32' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.33' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1235,7 +1235,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v150')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v151')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1898,16 +1898,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v150'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v151'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v150' not in keys: break
+        if 'label-check-v151' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v150' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v151' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -5490,8 +5490,11 @@ with sync_playwright() as p:
        'v3.03: 2 photos of one list: "Reismehl / Maismehl" = 2 readings, "Salz" = 1 photo (spot after "Emulgator"), "Aroma" after the cut list goes in at the end (%s)' % r[0])
     ok(r[1]['text'] == 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse, Kakaobutter, Vollmilchpulver, Salz, Aroma' and sorted(r[1]['marks']) == ['Haselnüsse', 'Palmfett'],
        'v3.03: 2 photos of 2 parts: one list in order; names only one photo could see get no mark (%s)' % r[1])
-    ok(r[2] is None and r[3]['text'] == 'Zutaten: Wasser, Zucker, Salz, Essig, Senfsaat' and r[4]['text'] == 'Zutaten: Weizenmehl, Zucker, Salz' and r[4]['marks']['Weizenmehl'][0] == 'two',
-       'v3.03: no shared names -> no merge (old way); "Zucker Salz" = 2 names; "Welzenmehl" read once is the same name (%s)' % r[2:])
+    # v3.33 (join study): no shared names -> one list in photo order (was: None, the old consensusNames way, which could drop names of the
+    # best photo); a name both photos read twice stays twice (was: the 2nd "Weizenmehl" dropped)
+    ok(r[2] is not None and r[2]['text'] == 'Zutaten: Weizenmehl, Zucker, Kakaobutter, Vollmilchpulver, Salz' and r[3]['text'] == 'Zutaten: Wasser, Zucker, Salz, Essig, Senfsaat'
+       and r[4]['text'] == 'Zutaten: Weizenmehl, Zucker, Weizenmehl, Salz' and r[4]['marks']['Weizenmehl'][0] == 'two',
+       'v3.03/v3.33: no shared names -> one list in photo order; "Zucker Salz" = 2 names; "Welzenmehl" read once is the same name, a name twice stays twice (%s)' % r[2:])
     ok(r[5]['text'].startswith('ZUTATEN: Mais, Zucker') and ', Glukosesirup, Salz. Kann enthalten:' in r[5]['text'], 'v3.03: "Salz. Kann enthalten: …" stays one piece, no dot before "Salz" (%s)' % r[5]['text'])
     SETUP303 = """async ([t1, t2]) => {
       const am = LC.alignMerge([t1, t2]);
@@ -7275,6 +7278,65 @@ with sync_playwright() as p:
         ok(c2['done'] and W[5] in c2['done'][0] and no_side_scroll(pg), '%s: after a tap "%s" (%s)' % (tag, W[5], c2['done']))
         ctx.close()
     b332.close()
+
+    # ---------- v3.33 (join study 13 Dec, user 13 Dec "yes": "first measure joining on the gold photos and then fix it, so that a 2nd photo
+    # never loses names"; gold 1000 photos cut into 2 overlapping halves): alignMerge keeps the best photo's names (a photo that does not
+    # line up keeps its new names before / after by photo order, its "may contain" part at the end); a cut bracket is split at its commas;
+    # a name twice stays twice; "E476" / "B12" stay; "Ingrediente:" is a heading; "only 1 photo read it" only between 2 names both
+    # photos read; "Kept from before: N names" counts the names of the answer (was: bracket groups)
+    print('\nv3.33: a 2nd photo never loses names, questions only where both photos saw the label, "Kept from before" counts names')
+    b333 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    def ctx333(loc, dark=False, w=390):
+        ctx = b333.new_context(viewport={'width': w, 'height': 844}, device_scale_factor=2, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
+        ctx.route('https://world.openfoodfacts.org/**', fake_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.wait_for_function("() => window.LC && LC.nameKnown('Zucker')", timeout=20000)
+        return ctx, pg
+    AM333 = """cs => cs.map(c => { const m = LC.alignMerge(c), K = s => LC.crossKey(s) || s.toLowerCase();
+      return m && { text: m.text, names: LCDB.labelSegments(m.text).segs, keys: LCDB.labelSegments(m.text).segs.map(K), trace: LCDB.labelSegments(m.text).traceFrom,
+        k1: LCDB.labelSegments(c[0]).segs.map(K), marks: m.marks.map(x => [x.n, x.st]), loose: m.loose }; })"""
+    J1 = 'Zutaten: Wasser, Zucker, Säureregulator: Citronensäure, Mineralstoffe (Magnesiumcarbonat, Zinkgluconat, Natriumselenit'
+    J2 = 'gnesiumcarbonat, Zinkgluconat, Natriumselenit), Vitamine (Niacin, Folsäure, Vitamin B12), Aroma'
+    RB1 = 'Zutaten: Wasser, Zucker, Glukosesir Citronensäure, Aroma, Farbst'                  # round bottle: the left part of each line
+    RB2 = 'Zucker, Glukosesirup, Salz, Aroma, Farbstoff: Beta-Carotin, Vitamin C'               # the right part of each line
+    IN1 = 'Zutaten: Wasser, Zucker, Glukosesirup, Salz, Aroma, Vitamin C'
+    IN2 = 'Zucker, Glukosesirup, Aroma, Vitamin C, Farbstoff: Beta-Carotin'                     # both photos see the middle; photo 2 missed "Salz"
+    TR1 = 'Zutaten: Weizenmehl, Zucker, Salz. Kann Spuren von Soja enthalten.'
+    TR2 = 'Hefe, Palmfett, Gerstenmalzextrakt'                                                  # no shared names: photo 2 is another part of the list
+    ctx, pg = ctx333('en-GB')
+    r = pg.evaluate(AM333, [[J1, J2], [RB1, RB2], [IN1, IN2], [TR1, TR2], ['Ingrediente: apă, zahăr, sare, ulei', 'zahăr, sare, ulei'], ['Zutaten: Weizenmehl, Zucker, E476, Salz', 'Zucker, E476, Salz, Hefe']])
+    ok(r[0] and all(n in r[0]['text'] for n in ('Wasser', 'Zucker', 'Säureregulator: Citronensäure', 'Mineralstoffe (Magnesiumcarbonat', 'Zinkgluconat', 'Natriumselenit', 'Vitamine (Niacin, Folsäure, Vitamin B12)', 'Aroma'))
+       and len(r[0]['names']) == 8 and r[0]['text'].count('(') == r[0]['text'].count(')') and ['Zinkgluconat', 'two'] in r[0]['marks'],
+       'v3.33: a bracket cut at the photo edge: the 2 photos line up, every name of photo 1 stays, photo 2 adds Vitamine (Niacin, Folsäure, Vitamin B12) and Aroma, each name keeps its own brackets (was: no line-up, names lost) (%s)' % (r[0] and r[0]['names']))
+    ok(r[1] and [m for m in r[1]['marks'] if m[1] != 'two'] == [] and all(k in r[1]['keys'] for k in ('glukosesirup', 'salz', 'beta carotin', 'vitamin c', 'wasser')),
+       'v3.33: round bottle (left / right part of each line): names only 1 photo could see are no questions ("only 1 photo read it" was asked 3 times), all names kept (%s)' % (r[1] and r[1]['marks']))
+    ok(r[2] and ['Salz', 'one'] in r[2]['marks'] and len([m for m in r[2]['marks'] if m[1] == 'one']) == 1,
+       'v3.33: both photos saw the middle and photo 2 missed "Salz": "only 1 photo read it" is still asked there (%s)' % (r[2] and r[2]['marks']))
+    ok(r[3] and r[3]['text'].rstrip('.') == 'Zutaten: Weizenmehl, Zucker, Salz, Hefe, Palmfett, Gerstenmalzextrakt. Kann Spuren von Soja enthalten' and r[3]['trace'] == 7 and r[3]['loose'] == 1,
+       'v3.33: 2 photos with no shared name: one list in photo order, the "may contain" sentence at the end (was: the fallback join) (%s)' % (r[3] and r[3]['text']))
+    ok(r[4] and r[4]['names'][0] == 'apă' and r[5] and 'E476' in r[5]['names'],
+       'v3.33: "Ingrediente:" is a heading (no "e: apă"); "E476" alone stays a name in a join (%s / %s)' % (r[4] and r[4]['names'][:2], r[5] and r[5]['names']))
+    # the check card on a joined answer: the round bottle asks only about the names the app does not know (no "only 1 photo read it")
+    pg.evaluate(SETUP303, [RB1, RB2]); pg.wait_for_selector('#fixBtn'); pg.wait_for_timeout(300)
+    d = pg.evaluate("() => { const p = LC.state.current.p, a = LC.analyze(p), it = LC.readItems(p, a); return it.map(x => LC.doubtOf(p, x)).filter(Boolean); }")
+    ok(d == ['unk'] and fix_head(pg) == 'Check 1 name',
+       'v3.33: joined round-bottle answer: "%s" = only the name the app does not know ("Glukosesir Citronensäure"), no "only 1 photo read it" rows (was 4 names) (%s)' % (fix_head(pg), d))
+    pg.evaluate(SETUP303, [IN1, IN2]); pg.wait_for_selector('#fixBtn'); pg.wait_for_timeout(300)
+    d = pg.evaluate("() => { const p = LC.state.current.p, a = LC.analyze(p), it = LC.readItems(p, a); return it.map(x => LC.doubtOf(p, x)).filter(Boolean); }")
+    ok(d == ['one'] and fix_head(pg) == 'Check 1 name', 'v3.33: "Salz" that photo 2 missed in the part both photos saw: "Check 1 name" (%s)' % d)
+    ctx.close()
+    # "Kept from before: N names" = the names of the answer (12), not the bracket groups (5)
+    V333 = 'Zutaten: Wasser, Zucker, Säureregulator: Citronensäure, Vitamine (Vitamin C, Niacin, Vitamin E, Pantothensäure, Vitamin B6, Folsäure, Biotin, Vitamin B12), Aroma'
+    SHOW333 = """([code, t]) => LC.showProduct({ code, kind: 'food', source: 'label', name: '', ingredientsText: t, texts: [t], read: { photo: true, list: true, conf: 50, photos: 1 }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() })"""
+    for loc, dark, w, want in (('en-GB', False, 390, 'Kept from before: 12 names'), ('en-GB', True, 360, 'Kept from before: 12 names'), ('de-AT', False, 360, 'Von vorher behalten: 12 Namen'), ('bg-BG', False, 360, 'Запазени отпреди: 12 имена')):
+        tag = 'v3.33 %s %d %s' % (loc[:2], w, 'dark' if dark else 'light')
+        ctx, pg = ctx333(loc, dark, w)
+        pg.evaluate(SHOW333, ['label-333k', V333]); pg.wait_for_selector('#ask2Btn'); pg.wait_for_timeout(300)
+        n = pg.evaluate("ringN => document.querySelector('#qCount .g2c b').textContent", None)
+        pg.click('#ask2Btn'); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000); pg.wait_for_timeout(800)
+        s = pg.evaluate("({ sum: document.getElementById('partsSum').textContent, side: document.documentElement.scrollWidth - innerWidth })")
+        ok(s['sum'].startswith(want) and n.endswith('/12') and s['side'] <= 0, '%s: "2nd photo": "%s" = the 12 names of the answer (ring %s; was "5 names"), no side scroll' % (tag, s['sum'], n))
+        ctx.close()
+    b333.close()
 
 srv.shutdown()
 

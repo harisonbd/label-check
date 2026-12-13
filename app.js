@@ -5522,11 +5522,14 @@
     if (!/[,;.:]$/.test(last)) A[A.length - 1] = last + ',';
     return [...A, ...B].join(' ');
   }
+  // v3.33 (several-photos mockup 13 Dec: "Kept from before: 4 names" when the answer showed 12): the names the answer shows (the ring)
+  function shownNames(p) { try { return readItems(p, analyze(p)).length; } catch (e) { return 0; } }
+  const namesIn = text => LCDB.labelSegments(String(text || '')).segs.filter(s => /\p{L}/u.test(s)).length;
   function secondPhoto(p) {                    // from the result card or the Check bar: take more photos of the same list
     if (p) {
       openLabel(p);
       $('labelText').value = p.ingredientsText || '';
-      prevPart = { text: p.ingredientsText || '', list: !!(p.read && p.read.list), conf: p.read && p.read.conf };
+      prevPart = { text: p.ingredientsText || '', list: !!(p.read && p.read.list), conf: p.read && p.read.conf, n: shownNames(p) };
     } else {
       prevPart = { text: $('labelText').value.trim(), list: !!(lastRead && lastRead.list), conf: lastRead && lastRead.conf };
     }
@@ -5661,7 +5664,7 @@
     rdRender();                                                     // v3.30: the camera has only "Check" in this bar
   }
   function renderParts() {
-    const th = $('thumbs'), prev = prevPart && prevPart.text ? LCDB.splitIngredients(prevPart.text).length : 0;
+    const th = $('thumbs'), prev = prevPart && prevPart.text ? prevPart.n || namesIn(prevPart.text) : 0;   // v3.33: names, not bracket groups
     th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') },
       el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 }) }),
       el('s', { text: String(i + 1) }),
@@ -6231,21 +6234,34 @@
   // place; an unknown one only before or after the main list (the part the main photo did not see). Marks per name: 'two' = 2+ photos
   // read it, 'one' = 1 photo read it but another photo covers that part of the list, 'dis' = the photos read 2 different known names.
   // A name outside the part another photo covers gets no mark. null when no other list shares 2+ names with the main list.
-  const MERGE_HEAD = /^\s*(?:sonstige\s+)?(?:bestandteile|inhaltsstoffe|zutaten|zutat|ingredients?|ingr[eé]dients?|съставки|състав)\s*[:：]?\s*/i;
+  // v3.33 (join study 13 Dec, user 13 Dec "yes": gold photos cut into 2 overlapping halves): a join keeps every name of the main photo
+  // (the most known names). A photo that shares fewer than 2 names keeps its new names before / after the main list (was: the old
+  // consensusNames way, which could drop names of the best photo); a cut bracket is split at its commas; a name the list has twice stays
+  // twice; 'one' only between 2 names both photos read, with nothing else between them in the other photo.
+  // v3.33: + Romanian / Italian / Spanish ("Ingrediente:" left "e:" in front of the 1st name)
+  const MERGE_HEAD = /^\s*(?:sonstige\s+)?(?:bestandteile|inhaltsstoffe|zutaten|zutat|ingredientes|ingrediente|ingredienti|ingredients?|ingr[eé]dients?|съставки|състав)\s*[:：]?\s*/i;
   function alignMerge(texts) {
     const kOf = s => crossKey(s) || String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const near = (a, b) => { if (!a || !b) return false; if (a === b) return true; const L = Math.max(a.length, b.length), m = Math.floor(L * 0.25); return Math.min(a.length, b.length) >= 4 && m >= 1 && lev2(a, b, m) <= m; };
     const glue = (a, b) => !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 6 && lev2(a, b, 1) <= 1));   // one name read as two: almost the same letters
+    // v3.33 (join study 13 Dec): a bracket cut at the photo edge never closes ("Vitamine (Vitamin C, Niacin, Folsäure" + no ")"), so the
+    // whole rest of the photo was one long piece and the photos shared too few names to line up. Such a piece is split at its commas,
+    // like the shown names (db.js labelSegments rule A); a comma before a digit stays ("6,5%").
+    const openSeg = s => { const o = (s.match(/[(\[]/g) || []).length, c = (s.match(/[)\]]/g) || []).length; if (o <= c || !/[,;]/.test(s)) return [s]; const p = s.split(/[,;](?!\d)/).map(x => x.trim()).filter(Boolean); return p.length > 1 ? p : [s]; };
+    // v3.33: "Salz. Kann Spuren von Soja enthalten." = a name + the "may contain" sentence (so new names of another photo go before it)
+    const trSeg = s => { const p = s.split(/\.\s+(?=\p{L})/u); return p.length > 1 && TRACE_LINE.test(p.slice(1).join('. ')) && !TRACE_LINE.test(p[0]) ? [p[0], p.slice(1).join('. ')] : [s]; };
     const L = texts.map(tx => {
       const s0 = String(tx || ''), hm = s0.match(MERGE_HEAD);
-      const segs = LCDB.splitIngredients(s0.replace(MERGE_HEAD, '')).map(s => s.trim().replace(/^[,;]\s*|\s*[,;]$/g, '')).filter(s => /\p{L}{2}/u.test(s));
+      const segs = LCDB.splitIngredients(s0.replace(MERGE_HEAD, '')).flatMap(openSeg).flatMap(trSeg).map(s => s.trim().replace(/^[,;]\s*|\s*[,;]$/g, '')).filter(s => /\p{L}{2}|\p{L}\s?\d/u.test(s));   // v3.33: + "E476", "B12" (1 letter + digits)
       return { head: hm ? hm[0] : '', segs, keys: segs.map(kOf), kn: segs.map(s => nameKnown(s)) };
     });
     if (L.filter(x => x.segs.length).length < 2) return null;
-    let bi = -1; L.forEach((x, i) => { if (x.segs.length && (bi < 0 || x.kn.filter(Boolean).length > L[bi].kn.filter(Boolean).length)) bi = i; });
+    // v3.33: the main list = the photo with the most known names as the answer shows them (labelSegments: big bracket groups are split)
+    const shown = texts.map(tx => LCDB.labelSegments(String(tx || '').replace(MERGE_HEAD, ''))), knS = shown.map(x => x.segs.filter(s => nameKnown(LCDB.unHead(s))).length);
+    let bi = -1; L.forEach((x, i) => { if (x.segs.length && (bi < 0 || knS[i] > knS[bi])) bi = i; });
     const B = L[bi], n = B.segs.length;
     const slots = B.segs.map((s, i) => ({ v: [{ s, k: B.keys[i], f: bi, kn: B.kn[i] }], ins: [], cov: new Set(), split: null }));
-    const pre = [];
+    const pre = [], loose = [];
     let shared = 0;
     L.forEach((O, oi) => {
       if (oi === bi || !O.segs.length) return;
@@ -6264,35 +6280,70 @@
         if (j) { const v = H[i][j - 1] - 0.5; if (v > h) { h = v; tt = 5; } }
         H[i][j] = h; T[i][j] = tt;
       }
-      const hit = [], ins = [];
+      const hit = [], ins = [], hj = new Map();                  // hj: B slot -> the place (index) of its name in this photo's list
       let i = n, j = m;
       while (i > 0 || j > 0) {
-        const tt = T[i][j], x = j ? { s: O.segs[j - 1], k: O.keys[j - 1], f: oi, kn: O.kn[j - 1] } : null;
-        if (tt === 1) { if (near(x.k, B.keys[i - 1])) { slots[i - 1].v.push(x); hit.push(i - 1); } else ins.push([i - 1, x]); i--; j--; }
-        else if (tt === 2) { (slots[i - 1].split = slots[i - 1].split || []).push([O.segs[j - 2], O.segs[j - 1], oi]); hit.push(i - 1); i--; j -= 2; }
-        else if (tt === 3) { slots[i - 1].v.push(Object.assign({}, x, { glued: true })); slots[i - 2].v.push(Object.assign({}, x, { glued: true })); hit.push(i - 1, i - 2); i -= 2; j--; }
+        const tt = T[i][j], x = j ? { s: O.segs[j - 1], k: O.keys[j - 1], f: oi, kn: O.kn[j - 1], j: j - 1 } : null;
+        if (tt === 1) { if (near(x.k, B.keys[i - 1])) { slots[i - 1].v.push(x); hit.push(i - 1); hj.set(i - 1, j - 1); } else ins.push([i - 1, x]); i--; j--; }
+        else if (tt === 2) { (slots[i - 1].split = slots[i - 1].split || []).push([O.segs[j - 2], O.segs[j - 1], oi]); hit.push(i - 1); hj.set(i - 1, j - 1); i--; j -= 2; }
+        else if (tt === 3) { slots[i - 1].v.push(Object.assign({}, x, { glued: true })); slots[i - 2].v.push(Object.assign({}, x, { glued: true })); hit.push(i - 1, i - 2); hj.set(i - 1, j - 1); hj.set(i - 2, j - 1); i -= 2; j--; }
         else if (tt === 4) i--;
         else if (tt === 5) { ins.push([i - 1, x]); j--; }
         else break;
       }
-      if (hit.length < 2) return;
+      // v3.33: too few shared names to line up this photo: its new names are kept (loose), before or after the main list
+      if (hit.length < 2) { loose.push({ O, oi }); return; }
       shared += hit.length;
+      // v3.33: "only 1 photo read it" is asked only where BOTH photos saw that part of the label: between 2 names both photos read,
+      // with nothing else between them in the other photo (a name outside the other photo's view, e.g. the start or the end of a
+      // line on a round bottle, has other names of that photo around it: no question)
+      const hs = [...hj.keys()].sort((a, b) => a - b);
+      for (let q = 0; q + 1 < hs.length; q++) {
+        const a = hs[q], b = hs[q + 1];
+        if (b - a > 1 && hj.get(b) === hj.get(a) + 1) for (let s = a + 1; s < b; s++) slots[s].cov.add(oi);   // only this photo missed it
+      }
       const lo = Math.min(...hit), hi = Math.max(...hit);
-      for (let s = lo; s <= hi; s++) slots[s].cov.add(oi);
-      for (const [at, x] of ins) { if (at < 0) pre.push(x); else slots[at].ins.unshift(Object.assign(x, { inside: at >= lo && at < hi })); }
+      const tight = (at, x) => { if (at < lo || at >= hi || !hj.has(at)) return false; const b = hs.find(s => s > at); return b === at + 1 && x.j > hj.get(at) && x.j < hj.get(b); };   // the other photo read only names there
+      for (const [at, x] of ins) { if (at < 0) pre.push(x); else slots[at].ins.unshift(Object.assign(x, { inside: tight(at, x) })); }
     });
-    if (shared < 2) return null;
-    const out = [], have = new Set(), kn = s => nameKnown(s);
+    if (!shared && !loose.length) return null;
+    const most = new Map(); L.forEach(x => { const c = new Map(); x.keys.forEach(k => c.set(k, (c.get(k) || 0) + 1)); c.forEach((v, k) => most.set(k, Math.max(most.get(k) || 0, v))); });
+    const out = [], have = new Map(), kn = s => nameKnown(s);
     const reads = vs => { const r = texts.map(() => null); for (const x of vs) if (r[x.f] == null && !x.glued) r[x.f] = x.s; return r; };
-    const add = (name, st, r, a) => { const k = kOf(name); if (!k || have.has(k)) return; have.add(k); out.push({ n: name, st, r, a }); };
+    // v3.33: a name the list has twice ("Zucker" in the chocolate and in the list) stays twice, as with 1 photo
+    // v3.33: each name keeps its own brackets: a bracket the photo edge cut is closed, a lone ")" goes ("biljna ulja (repičino" + ", … ," +
+    // "n-mononitrat)" of the other photo became one long name)
+    const bal = s => { const st = []; let t = ''; for (const ch of String(s)) { if (ch === '(' || ch === '[') { st.push(ch === '(' ? ')' : ']'); t += ch; } else if (ch === ')' || ch === ']') { if (st.length) { st.pop(); t += ch; } } else t += ch; }
+      return (t.replace(/\s+$/, '') + st.reverse().join('')).replace(/\(\s*\)|\[\s*\]/g, '').trim(); };
+    const add = (name0, st, r, a) => { const name = bal(name0), k = kOf(name); if (!k || (have.get(k) || 0) >= (most.get(k) || 1)) return; have.set(k, (have.get(k) || 0) + 1); out.push({ n: name, st, r, a }); };
+    const flat = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     const prevOn = f => { for (let q = out.length - 1; q >= 0; q--) if (out[q].r && out[q].r[f]) return out[q].r[f]; return null; };
-    const insert = (x, inside, end) => {
+    const insert = (x, inside, end, at) => {
       if (!(x.kn || end) || B.keys.includes(x.k)) return;
+      const f = flat(x.s), nb = [B.segs[at], B.segs[at + 1]].filter(Boolean).map(flat);
+      if (f.length >= 3 && nb.some(t => t.length > f.length && (t.startsWith(f) || t.endsWith(f)))) return;   // v3.33: the start / end of the name next to it, cut at the photo edge
       const r = texts.map(() => null); r[x.f] = x.s;
       add(x.s, inside ? 'one' : '', r, inside ? texts.map((_, f) => (f === x.f ? null : prevOn(f))) : null);
     };
-    for (const x of pre.reverse()) insert(x, false, true);
+    // v3.33: the new names of a photo that did not line up: not a name of the list already (same or near letters, or a piece of a
+    // longer name cut at the photo edge), and not a long run of label text
+    const isNew = (s, k, known) => !out.some(o => { const ok = kOf(o.n), on = flat(o.n), f = flat(s); return ok === k || near(ok, k) || (!known && f.length >= 4 && on.length > f.length && (on.startsWith(f) || on.endsWith(f))); });
+    const clean = s => { const l = (s.match(/\p{L}/gu) || []).length; return l >= 4 && !/[©®™@“”‘’"«»|\\<>=+~^_*#]/.test(s) && l / s.replace(/\s/g, '').length >= 0.5 && (s.match(/[(\[]/g) || []).length === (s.match(/[)\]]/g) || []).length
+      && /^[\p{L}\p{N}(\[]/u.test(s) && s.replace(/\([^)]*\)|\[[^\]]*\]/g, '').trim().split(/\s+/).length <= 7 && !/\.\s+\p{L}/u.test(s); };
+    // its names (part 'main') go before or after the main list, by photo order; its "may contain" part ('tr') at the very end. A sentence of
+    // label text after a name ("Salz. Store in a dry place") is left out, a "may contain" sentence after it is kept ("Salz. Kann Spuren …")
+    const looseOf = (O, oi, part) => { let inT = false;
+      shown[oi].segs.forEach((s0, j) => { if (j >= shown[oi].traceFrom - 1) inT = true; LCDB.unHead(s0).split(/\.\s+(?=\p{L})/u).forEach((s1, q) => {
+        const s = s1.trim().replace(/[\s.]+$/, ''), t = (s.match(TRACE_LINE) || {}).index === 0; if (t) inT = true;
+        if ((inT ? 'tr' : 'main') !== part || (q && !inT)) return;
+        const k = kOf(s), known = nameKnown(s);
+        if (!k || !(known || t || clean(s)) || !isNew(s, k, known)) return;
+        const r = texts.map(() => null); r[oi] = s; add(s, '', r, null); }); }); };
+    for (const x of loose) if (x.oi < bi) looseOf(x.O, x.oi, 'main');
+    for (const x of pre.reverse()) insert(x, false, true, -1);
+    const tr = slots.findIndex((z, si) => si > 0 && (z.v[0].s.match(TRACE_LINE) || {}).index === 0);   // the "may contain" part of the main list
     slots.forEach((sl, si) => {
+      if (si === tr) for (const x of loose) if (x.oi > bi) looseOf(x.O, x.oi, 'main');   // new names go before "may contain"
       const sp = (sl.split || []).find(([a, b]) => kn(a) && kn(b));
       if (sp && !B.kn[si]) { const r = texts.map(() => null); r[sp[2]] = sp[0]; add(sp[0], 'two', r); add(sp[1], 'two', r.map(x => (x ? sp[1] : null))); }
       else {
@@ -6300,15 +6351,21 @@
         const cnt = new Map(); pool.forEach(x => cnt.set(x.k, (cnt.get(x.k) || 0) + 1));
         let best = pool.find(x => x.f === bi) || pool[0];
         for (const x of pool) if (cnt.get(x.k) > cnt.get(best.k)) best = x;
+        // v3.33: never a reading with fewer names than the main photo's ("18% voćni pripravak (50% višnja)" in place of the main photo's
+        // "18 % voćni pripravak (50% višnja i sok višnje …, šećer, …, aroma)")
+        const mine = sl.v[0];
+        if (best !== mine && LCDB.labelSegments(best.s).segs.length < LCDB.labelSegments(mine.s).segs.length) best = mine;
         const knownKeys = new Set(sl.v.filter(x => x.kn && !x.glued).map(x => x.k));
         const st = knownKeys.size >= 2 ? 'dis' : sl.v.length >= 2 || sl.split ? 'two' : sl.cov.size ? 'one' : '';
         add(best.s, st, reads(sl.v), st === 'one' ? texts.map((_, f) => (f === bi ? null : prevOn(f))) : null);
       }
-      for (const x of sl.ins) insert(x, x.inside && si < n - 1, si === n - 1);
+      for (const x of sl.ins) insert(x, x.inside && si < n - 1, si === n - 1, si);
     });
+    if (tr < 0) for (const x of loose) if (x.oi > bi) looseOf(x.O, x.oi, 'main');
+    for (const x of loose) looseOf(x.O, x.oi, 'tr');
     const names = out.map(x => x.n);
     const text = (B.head || (L.find(x => x.head) || {}).head || '') + names.map((x, i) => (i && (x.match(TRACE_LINE) || {}).index === 0 ? '. ' : i ? ', ' : '') + x).join('');   // a "may contain" sentence of its own after a dot
-    return { text, names, marks: out.filter(x => x.st), bi };
+    return { text, names, marks: out.filter(x => x.st), bi, loose: loose.length };
   }
   const bigramDice = (a, b) => {
     const g = k => { const m = new Map(); for (let i = 0; i < k.length - 1; i++) m.set(k.slice(i, i + 2), (m.get(k.slice(i, i + 2)) || 0) + 1); return m; };
@@ -6528,9 +6585,10 @@
     if (use.length + (base && base.text ? 1 : 0) > 1) {
       text = dedupeNames(text);                                 // fallback
       // v3.03: the lists are lined up by order (alignMerge); consensusNames only when the photos share no names (other parts of a list)
+      // v3.33: alignMerge keeps the best photo's names and adds the others' new names; consensusNames only when it gives < 3 names
       const ins = (base && base.text ? [{ text: base.text, ph: rep.photos.length - nw === 1 ? 0 : -1 }] : []).concat(use.map(x => ({ text: x.text, ph: rep.photos.length - nw + x.idx })));
       const am = alignMerge(ins.map(x => x.text));
-      if (am && am.names.length >= 3) {
+      if (am && am.names.length >= Math.max(1, Math.min(3, Math.max(...ins.map(x => namesIn(x.text)))))) {   // v3.33: a short list (1-2 names) too
         text = am.text;
         merged = am.marks.length ? { ph: ins.map(x => x.ph), m: am.marks } : null;
         rep.merge = { used: use.length, of: got.length, names: am.names, joined: true, aligned: true };
