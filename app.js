@@ -521,6 +521,66 @@
     return open || /[,;(\[:\-–]$/.test(tx) ? 'Cut' : '';
   }
 
+  // ---------- v3.31 (user 13 Dec "go with that plan and build it"; curve + blur measure on gold 1000, 12 Dec; mockup "Ask for a 2nd photo") ----------
+  // Words cut off at the edges of the list box (a round pack, or a photo too close). A read line inside the list box (its middle inside)
+  // whose FIRST word touches the left edge of the box (within 1 line height), has 3+ letters, no digit, does not end with "-" (a word split
+  // at the line end) and is not a known word = cut left; the LAST word at the right edge = cut right. EDGE_K or more cut lines on BOTH sides
+  // = the answer asks for a 2nd photo (gold 1000: 106 photos = 10.6 %, names right 67.6 % against 76.3 % on the rest).
+  // Known = in data/lexicon.txt (LEXALL, after the app's accent folding), a small word of the label languages (EDGE_SMALL), 2-3 lexicon
+  // parts glued ("schokoladenfettglasur"), every part of a word with "-" or "." known, or a known ingredient name (nameKnown).
+  const EDGE_K = 3;
+  let EDGE_SMALL = null;
+  const EDGE_SMALL_TX = 'and the for may can not are has its per from with this that some made also been into than one use see best before keep store ' +
+    'contain contains trace traces product und mit aus von der die das den dem des ein eine einer eines zum zur bei bis für auf ist nur pro hat ' +
+    'wie als oder sowie mehr kann können enthält enthalten spur spuren durch nach über unter ohne siehe mindestens haltbar les des une aux avec ' +
+    'pour par sur dans sans peut contenir est con per del della dei delle gli che può contenere tracce senza los las por para sin puede contener ' +
+    'trazas van het een met voor bevatten sporen zonder może zawierać śladowe ilości oraz bez dla jest może obsahovat stopy nebo môže obsahovať ' +
+    'pre alebo lahko vsebuje sledi brez ali može sadržavati sadrži tragove din pentru poate conține contine urme fără sau care és vagy ' +
+    'tartalmazhat nyomokban със при без или към най може следи съдържа добър срок годност';
+  const edgeSmall = () => EDGE_SMALL || (EDGE_SMALL = new Set(EDGE_SMALL_TX.split(' ').map(w => LCDB.norm(w).replace(/ /g, '')).filter(Boolean)));
+  function edgeParts(k, n) {   // k = 2 or 3 known words of 4+ letters glued together
+    for (let i = 4; i <= k.length - 4; i++) if (LEXALL.has(k.slice(0, i)) && (LEXALL.has(k.slice(i)) || (n > 2 && edgeParts(k.slice(i), n - 1)))) return true;
+    return false;
+  }
+  const edgeLex = k => edgeSmall().has(k) || LEXALL.has(k) || edgeParts(k, 3);
+  function edgeKnown(w) {
+    const n = LCDB.norm(w), k = n.replace(/ /g, '');
+    if (!k || edgeLex(k)) return true;
+    const ps = n.split(' ').filter(x => x.length >= 3);
+    if (ps.length > 1 && ps.every(edgeLex)) return true;
+    return nameKnown(w);
+  }
+  function edgeCut(raw) {      // a word at the edge that looks cut off
+    const t = String(raw || '');
+    if (/\d/.test(t) || /-$/.test(t)) return false;
+    const w = t.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+    if (!/^[\p{L}'’.\-]+$/u.test(w) || (w.match(/\p{L}/gu) || []).length < 3) return false;
+    return !edgeKnown(w);
+  }
+  // lines = the reader's lines (words {t, x, y, w, h}); box = [x0, y0, x1, y1] of the list in the same pixels -> { l, r, n } (n = lines in the box)
+  function edgeCuts(lines, box) {
+    let l = 0, r = 0, n = 0;
+    if (!LEXALL || !box) return null;                  // no word list yet (offline before the first visit): no count
+    for (const line of lines) {
+      const ws = line.filter(w => w && isFinite(w.x) && isFinite(w.w)).sort((a, b) => a.x - b.x);
+      if (!ws.length) continue;
+      const x0 = Math.min(...ws.map(w => w.x)), x1 = Math.max(...ws.map(w => w.x + w.w)), y0 = Math.min(...ws.map(w => w.y)), y1 = Math.max(...ws.map(w => w.y + w.h));
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      if (cx < box[0] || cx > box[2] || cy < box[1] || cy > box[3]) continue;
+      n++;
+      const hs = ws.map(w => w.h).sort((a, b) => a - b), lh = hs[hs.length >> 1], a = ws[0], z = ws[ws.length - 1];
+      if (a.x - box[0] <= lh && edgeCut(a.t)) l++;
+      if (box[2] - (z.x + z.w) <= lh && edgeCut(z.t)) r++;
+    }
+    return { l, r, n };
+  }
+  // the ask on the answer: 'cut' (EDGE_K+ cut lines on both sides), 'blur' (the reader was unsure: READ_SURE, the "Blur" weak read) or ''
+  function askOf(p) {
+    const rd = p.read || {}, e = rd.edge;
+    const cut = navigator.webdriver && window.LC_CUT != null ? !!window.LC_CUT : !!(e && e.l >= EDGE_K && e.r >= EDGE_K);   // tests: LC_CUT
+    return cut ? 'cut' : typeof rd.conf === 'number' && rd.conf < READ_SURE ? 'blur' : '';
+  }
+
   function matchAvoidItem(item, texts) {
     const hay = texts.map(nrm);
     for (const term of termsOf(item)) {
@@ -1527,6 +1587,9 @@
     // the same list; the two lists are then lined up and the check card asks only about the names they do not agree on
     const orangeN = rc && !okedBy(p) ? readItems(p, a).filter(unkState).length : 0;
     const ask2 = photo && p.source === 'label' && known && !marksOn(p) && !((p.read && p.read.photos) >= 2) && (orangeN > 0 || a.weak === 'Cut');
+    // v3.31 (user 13 Dec, mockup "Ask for a 2nd photo"): a list read from ONE photo with words cut off at both edges, or read with low
+    // confidence, gets a card "2nd photo" in place of the small link (never instead of the answer); not for a list you or Claude checked
+    const askK = photo && p.source === 'label' && known && !typedP && !marksOn(p) && !((p.read && p.read.photos) >= 2) && !okedBy(p) ? askOf(p) : '';
     // v2.70 (user 30 Nov: "If it's all clear and checked why do we need the photo the label option?"; chose "Hide on Clear"):
     // a Clear result from a database or our list shows only "Next product"; "Photo the label" is in the ⋯ menu.
     r.replaceChildren(...[
@@ -1534,7 +1597,7 @@
       // v3.07 (G2): the top bar has the product (thumb, name, brand · kind) and the ⋯ menu; under it the ring, the word and the tiles.
       // "Fix N names" is the "✎ N names to fix" line and tile; "Ingredients" and the Open Food Facts line are in the ⋯ menu.
       g2Bar(p),
-      known ? g2Card(p, a, rc, ask2) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
+      known ? g2Card(p, a, rc, ask2, askK) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
       rc && readShown.has(p.code) ? rc : null,   // v2.33: "What the app read" (v3.07: from the ⋯ menu or "See all N names")
       photo && p.source === 'label' && a.weak && !typedP ? edgeAgainRow(p) : null,   // v3.15
       (grey && photo && !a.unrec && !known) ? el('div', { class: 'qtip', id: 'capHint' }, icon(ICON.scan), el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) })) : null,
@@ -1833,7 +1896,7 @@
       el('button', { class: 'iconbtn morebtn', type: 'button', id: 'moreBtn', 'aria-haspopup': 'dialog', 'aria-label': t('more.title'), title: t('more.title'),
         onclick: () => openMore(p) }, icon(ICON.dots)));
   }
-  function g2Card(p, a, rc, ask2) {
+  function g2Card(p, a, rc, ask2, askK) {
     const v = shownV(a), word = t('v.' + v), items = readItems(p, a), fx = fixOf(p, items), seg = ringOf(items, fx);
     const nOf = c => seg.filter(x => x === c).length, fixN = fx.length, go = () => fixOpen(p, a, rc);
     // the ring: one part per name; "done/n checked" inside (done = the names not to fix)
@@ -1912,8 +1975,9 @@
     tileRow.style.gridTemplateColumns = 'repeat(' + tiles.length + ', minmax(0, 1fr))';   // CSP: set through the style object
     // the 2nd photo: the v3.04 rule (orange or cut names) = a link; a photo with no list or a weak read keeps its reason as a small line
     const photo = !!(p.read && p.read.photo), grey2 = (a.verdict === 'partial') && photo && !a.unrec && !ask2;
-    const why2 = !photo || a.verdict !== 'partial' ? null : a.noList ? t('qa.recheckLine') : a.weak ? t('cap.' + a.weak) : grey2 ? t('cap.' + (a.unknown ? 'Glare' : 'Few')) : null;
-    const second = ask2 || why2 ? el('button', { class: 'linkbtn g2link', id: 'secondBtn', type: 'button', text: t(ask2 ? 'g2.second' : 'btn.second'), onclick: () => secondPhoto(p) }) : null;
+    const why2 = askK || !photo || a.verdict !== 'partial' ? null : a.noList ? t('qa.recheckLine') : a.weak ? t('cap.' + a.weak) : grey2 ? t('cap.' + (a.unknown ? 'Glare' : 'Few')) : null;
+    // v3.31: the ask card holds the reason and the button (the small reason line and the link are not shown then)
+    const second = askK ? ask2Card(p, askK) : ask2 || why2 ? el('button', { class: 'linkbtn g2link', id: 'secondBtn', type: 'button', text: t(ask2 ? 'g2.second' : 'btn.second'), onclick: () => secondPhoto(p) }) : null;
     // what you accepted in this product, with "Undo" (as before)
     const accRows = a.rows.filter(r => r.accepted);
     const acc = accRows.length ? el('ul', { class: 'qlist qacc', id: 'qAcc' }, accRows.map(r => el('li', { class: 'qacc-li' },
@@ -1933,6 +1997,13 @@
       acc,
       p.ingredientsText && kindUnsure(p) ? typeChip(p) : null
     ].filter(Boolean));
+  }
+  // v3.31: "Words cut off at the edges" / "Hard to read" + "2nd photo" (= the 2nd photo of the reading screen: the camera opens and
+  // keeps photo 1; the app joins both)
+  function ask2Card(p, k) {
+    return el('div', { class: 'g2ask', id: 'ask2Card', role: 'group', 'aria-labelledby': 'ask2T', 'data-k': k },
+      el('div', { class: 'g2askx' }, el('strong', { id: 'ask2T', text: t('ask2.' + k + 'T') }), el('span', { id: 'ask2B', text: t('ask2.' + k + 'B') })),
+      el('button', { class: 'btn btn-primary g2askb', id: 'ask2Btn', type: 'button', onclick: () => secondPhoto(p) }, icon(ICON.plus), el('span', { text: t('rdb.second') })));
   }
   // the sheet of the product: Name / Product photo / Barcode / Kind
   function sheetOpen(sheet) {
@@ -6157,7 +6228,7 @@
     if (!r2 || !same() || listKnown(r2).known < L.k1.known + 1) { end(); return; }
     const R = await readOut(r2, r_lang(r2, L.used), { switched: L.switched, cleaned: true });
     const words = boxWords(r2.tsv);
-    const item = { text: R.text, conf: r2.conf, list: R.lr.list, single: R.single, fr: R.frame, words, idx: L.idx, blocks: R.blocks, cross: R.cross };
+    const item = { text: R.text, conf: r2.conf, list: R.lr.list, single: R.single, fr: R.frame, words, idx: L.idx, blocks: R.blocks, cross: R.cross, edge: R.lr.edge };
     const J = L.direct ? { text: R.text, lr: R.lr } : await joinReads([item], null, 1, 1);   // one photo read alone, or from the camera (readParts)
     if (!same() || J.text.replace(/[^\p{L}]/gu, '').length < 12) { end(); return; }
     behind = null;
@@ -6246,6 +6317,7 @@
       lang: lw && lw.fr ? lw.fr.lang : undefined, head: lw && lw.fr && lw.fr.head ? lw.fr.head : undefined };   // v2.92: the language and the word that told it
     if (crossLangs.size) lr.cross = { langs: [...crossLangs], fixes: crossFix };
     if (merged) lr.marks = merged;                          // v3.03: which photo read each name
+    if (use.length === 1 && nFiles === 1 && !(base && base.text) && use[0].edge) lr.edge = use[0].edge;   // v3.31: one photo
     return { text, lr };
   }
   // v2.51 (user's rule: the English list first, then the Cyrillic one, other languages left out): when the photos of one
@@ -6379,7 +6451,7 @@
   const LIST_HEAD = /^(ingredients?|ingr[eé]dients?|zutaten|inhaltsstoffe|bestandteile|sastojci|съставки|състав|inci|skład|składniki|összetevők|osszetevok|složení|slozeni|zloženie|zlozenie|sestavine|ingrediente|ingredienti|ingredientes|ingrediënten|sastav)$/i;
   const isListHead = w => String(w || '').split(/[\/:|,.;]+/).some(p => LIST_HEAD.test(p.trim()));
   const NOT_NAME = /zutaten|ingredient|inhaltsstoff|nährwert|nahrwert|nutrition|energie|energy|brennwert|хранителна|съставки|mindestens|haltbar|verpackung|recycl|hergestellt|made in|www\.|@|фолио|пластмас|хартия|стъкло|изхвърля|нетно|опаковано|партида|произведено|folie|kunststoff|papier|glas\b|plastic|paper|glass|net\s*(?:wt|weight|quantity)|(?:^|[^\p{L}\p{N}])\d+[.,]?\d*\s?(?:g|kg|ml|l|cl|г|кг|мл|л)\s?℮?(?:e|е)?(?![\p{L}\p{N}])/iu;   // v2.47: recycling signs and the net weight are never the name ("Фолио 200ge")
-  let cropTouched = false, nameHint = '', findTask = null, lastFind = null, foundScript = null;   // v2.27: the alphabet the find step saw (the crop read does not ask again)
+  let cropTouched = false, nameHint = '', findTask = null, lastFind = null, foundScript = null, findBox = null;   // v3.31: findBox = { file, b } the list box (0..1)   // v2.27: the alphabet the find step saw (the crop read does not ask again)
 
   // TSV from the reader -> pieces (paragraphs) with their lines, words and box (pixels of the image that was read).
   function tsvPieces(tsv) {
@@ -6611,6 +6683,7 @@
     const latin = store.get('ocrLastLatin', LANG === 'en' ? 'eng' : 'deu');
     const langs = ocrChoice() === 'auto' ? [OCR_ALL.includes(latin) && latin !== 'bul' ? latin : 'deu', 'bul'] : [ocrChoice()];
     let pieces = [], list = null;
+    if (findBox && findBox.file === file) findBox = null;
     // v3.30: the finder's share of the bar: the 1st read 0-80 %, the bigger 2nd read (small print) 80-100 %
     const findProg = (a, b) => (s, m) => a + (b - a) * (s === 'boxes' && m.total ? 0.4 + 0.6 * m.done / m.total : s === 'sample' ? 0.3 : s === 'read' ? 0.15 : 0.03);
     const nl = paddleOK() ? 1 : langs.length;                    // Paddle reads once (it chooses the alphabet itself)
@@ -6637,7 +6710,15 @@
     findAll = { file, text: pieces.map(p => p.text).join('\n') };   // v2.94: all text of the photo (the lists in the other languages too)
     nameHint = nameFromPieces(pieces, list || []);
     lastFind = { W, H, list: (list || []).map(p => ({ box: p.box, text: p.text.slice(0, 60) + ' … ' + p.text.slice(-25) })), box: list ? listOnly(list).length : 0 };   // for tests
-    if (!list) { ocrStatus(t('ocr.notFound'), ''); return null; }
+    if (!list) {
+      // v3.31: no list found: the words cut off at the edges of all the text, counted on this read of the whole photo (the box read
+      // then is not around the text)
+      const ws = pieces.flatMap(p => p.words);
+      if (ws.length) findBox = { file, all: edgeCuts(pieces.flatMap(p => p.lines), [Math.min(...ws.map(w => w.x)), Math.min(...ws.map(w => w.y)), Math.max(...ws.map(w => w.x + w.w)), Math.max(...ws.map(w => w.y + w.h))]) };
+      ocrStatus(t('ocr.notFound'), ''); return null;
+    }
+    { const hb = headBox(list);                                 // v3.31: the list box itself (no edge), for the words cut off at its edges
+      findBox = { file, b: [Math.min(...hb.map(p => p.box[0])) / W, Math.min(...hb.map(p => p.box[1])) / H, Math.max(...hb.map(p => p.box[2])) / W, Math.max(...hb.map(p => p.box[3])) / H] }; }
     if (!cropTouched) {
       // all pieces of the list (a short line can end a piece early): one box around them (v3.20: only the list itself, listOnly)
       const box = headBox(list);
@@ -8056,7 +8137,7 @@
         // v3.30: what the one-photo read from the phone said before it went through here (readParts): the status line, and "little text"
         const sec = ((performance.now() - t0) / 1000).toFixed(1).replace('.', LANG === 'en' ? '.' : ',');
         const st = { bad: r.conf < OCR_BAD, done: t('ocr.done', { s: sec }) + (auto ? ' ' + t('ocr.readAs', { lang: OCR_NAMES[used] }) : switched ? ' ' + t('ocr.switched', { lang: OCR_NAMES[used] }) : '') };
-        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross, later, st });
+        collect.push({ text, conf: r.conf, list: lastRead.list, single, fr: frame, words, idx: partIdx, blocks, cross, later, st, edge: lastRead.edge });
         return;
       }
       if (!prevPart || !rep) rep = { frames: [], photos: [], boxes: [] };          // v2.21: the report keeps every photo of this product
@@ -8125,7 +8206,19 @@
     if (cross) lr.cross = { langs: cross.langs, fixes: cross.fixes };
     const frame = { engine: r.engine, lang: used, head: head.slice(0, 30) || undefined, switched: how.switched, turned: how.turned || undefined, cleaned: how.cleaned || undefined, conf: Math.round(r.conf), list: lr.list, boxed: !!fromList, read: String(r.text || '').slice(0, 3000), clean: text.slice(0, 3000) };
     if (how.turned) lr.turned = how.turned;
+    const edge = readEdge(r, how); if (edge) lr.edge = edge;   // v3.31
     return { text, blocks, cross, single, lr, frame };
+  }
+  // v3.31: the words cut off at the edges of the list box the finder found, counted on this read of the box; no list found: the
+  // finder's count on the whole photo (all the text). Not for a turned read, not for a box you set (then the edges are yours).
+  function readEdge(r, how) {
+    const fb = findBox, d = ocrDims;
+    if (!fb || fb.file !== ocrFile || cropTouched || (how && how.turned)) return null;
+    if (!fb.b) return fb.all ? { l: fb.all.l, r: fb.all.r } : null;
+    if (!d || !d.crop.w || !d.crop.h || !r || !r.tsv) return null;
+    const c = d.crop, X = v => (v - c.x) / c.w * d.W, Y = v => (v - c.y) / c.h * d.H;
+    const e = edgeCuts(tsvPieces(r.tsv).flatMap(p => p.lines), [X(fb.b[0]), Y(fb.b[1]), X(fb.b[2]), Y(fb.b[3])]);
+    return e ? { l: e.l, r: e.r } : null;
   }
   // Option 2: send the same photo to Claude (old way).
   async function shareToClaude(file) {
@@ -8562,8 +8655,10 @@
     camNf.card = false;
     nfCardOn(false);
     renderCamNf();
+    autoStart();                                                         // v3.31: the label camera opens: auto-shot after AUTO_WAIT
   }
   function camNfOff() {
+    autoStop();                                                          // v3.31
     if (!camNf) return;
     camNf = null;
     $('scanTitle').textContent = t(scanTitleKey());                     // v3.30
@@ -8598,6 +8693,7 @@
   // the shutter: the sharpest of up to 3 pictures, read at once (no Check, no edges screen); the result is a sheet over the camera
   async function camNfShoot() {
     if (!camNf || !stream || nfShooting) return;
+    autoHalt();                                                          // v3.31: one photo per opening (a tap, or the auto-shot)
     nfShooting = true;
     const b = $('vfShut'); b.classList.add('busy');
     if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { /* ignore */ } }
@@ -8611,12 +8707,71 @@
         if (sc >= CAM_MIN) break;
       }
     } finally { nfShooting = false; b.classList.remove('busy'); }
-    if (!best || !camNf) return;
+    if (!best || !camNf) { if (camNf) autoShow(''); return; }          // v3.31: no photo: the camera stays, the auto-shot signs go
     const code = camNf.code;
     camReadFor = code;
     openLabel({ code });                                                 // the camera stops; Back from the result = the camera
     addPart(new File([best.blob], 'part1.jpg', { type: 'image/jpeg' }), null, null, null, true);
     readParts();
+  }
+  // ---------- v3.31 (user 13 Dec "go with that plan and build it"; mockup "Auto-shot label camera"; level from the curve + blur measure) ----------
+  // The label camera ("Photo of the list", not the barcode camera, not the "Your photos" camera) takes the photo by itself when the view
+  // is sharp and still. Every AUTO_TICK ms: the live score (camScore, the middle of the picture, as the "Your photos" camera) is CAM_MIN+
+  // AND at least AUTO_PEAK of the best score of the last AUTO_WIN ms AND the small grey picture (sweepFrame) moved less than the sweep's
+  // "same view" limit SWEEP_MOVE from the first frame of the hold. All true for AUTO_HOLD ms in a row: "Hold still…", green corners and a
+  // green ring that fills around the shutter; then exactly the shutter's path (camNfShoot) and "Photo taken · reading". One check that
+  // fails = the ring starts again. Decided by default: no ring before AUTO_WAIT ms after the camera opens (time to aim), so the earliest
+  // auto-shot is at AUTO_WAIT + AUTO_HOLD; one auto-shot per opening (a tap counts too); the shutter stays for a tap.
+  const AUTO_HOLD = 500, AUTO_WAIT = 1000, AUTO_PEAK = 0.8, AUTO_WIN = 2000, AUTO_TICK = 100;
+  let autoCam = null;                                                    // { t0, timer, samples [[t, score]], hold { t, th }, st, done }
+  const autoOn = () => !navigator.webdriver || !!window.LC_AUTO;         // tests: on with LC_AUTO (the older tests tap the shutter themselves)
+  function autoStart() {
+    autoStop();
+    if (!camNf || camNf.card) return;
+    autoCam = { t0: Date.now(), samples: [], hold: null, st: '', done: false, timer: setInterval(autoTick, AUTO_TICK) };
+  }
+  function autoStop() {
+    if (autoCam) clearInterval(autoCam.timer);
+    autoCam = null;
+    autoShow('');
+  }
+  function autoHalt() {                                                  // the photo is taken (tap or auto): no more auto-shots in this opening
+    const a = autoCam;
+    if (!a) return;
+    a.done = true; clearInterval(a.timer);
+    if (a.st !== 'shot') autoShow('');
+  }
+  function autoShow(st) {                                                // '' | 'hold' | 'shot'
+    const ring = $('vfRing'), pill = $('vfAuto'), vf = $('viewfinder');
+    if (autoCam) autoCam.st = st;
+    vf.classList.toggle('autohold', !!st);
+    if (!st) { ring.hidden = true; ring.classList.remove('on', 'full'); pill.hidden = true; pill.classList.remove('shot'); if (camNf) $('vfShutL').textContent = t('cam.shut'); return; }
+    if (st === 'hold') { ring.classList.remove('on', 'full'); ring.hidden = false; void ring.offsetWidth; ring.classList.add('on'); }   // fills in AUTO_HOLD (reduced motion: at once)
+    else { ring.classList.remove('on'); ring.classList.add('full'); ring.hidden = false; }
+    pill.classList.toggle('shot', st === 'shot'); pill.hidden = false;
+    $('vfAutoT').textContent = t(st === 'shot' ? 'auto.taken' : 'auto.hold');
+    $('vfShutL').textContent = t(st === 'hold' ? 'auto.orTap' : 'cam.shut');
+  }
+  function autoTick() {
+    const a = autoCam, v = $('video');
+    if (!a || a.done) return;
+    const reset = () => { a.hold = null; if (a.st) autoShow(''); };
+    if (!camNf || camNf.card || !stream || !autoOn() || nfShooting || document.hidden || v.readyState < 2 || !v.videoWidth) { reset(); return; }
+    const now = Date.now();
+    let sc, th;
+    try { sc = camTestScore('auto', camScore(v, v.videoWidth, v.videoHeight).sc); th = sweepFrame(v).th; } catch (e) { return; }
+    a.samples.push([now, sc]);
+    while (a.samples.length && now - a.samples[0][0] > AUTO_WIN) a.samples.shift();
+    const peak = Math.max(...a.samples.map(x => x[1]));
+    if (now - a.t0 < AUTO_WAIT || !(sc >= CAM_MIN && sc >= AUTO_PEAK * peak)) { reset(); return; }
+    const move = !a.hold ? 0 : navigator.webdriver && typeof window.LC_MOVE === 'number' ? window.LC_MOVE : thumbDiff(th, a.hold.th);   // tests: LC_MOVE
+    if (!a.hold || move >= SWEEP_MOVE) { a.hold = { t: now, th }; autoShow('hold'); return; }   // a new view: the ring starts again
+    if (now - a.hold.t < AUTO_HOLD) return;
+    a.done = true; clearInterval(a.timer);
+    autoShow('shot');
+    const f = $('vfFlash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    if (navigator.webdriver) window.LC_AUTO_SHOT = (window.LC_AUTO_SHOT || 0) + 1;   // tests
+    camNfShoot();
   }
   function camNfTo(fn) {                                                 // "Checked it before?" / "Type the list": the v3.13 screen does it
     if (!camNf) return;
@@ -9671,7 +9826,7 @@
     $('nfcPick').addEventListener('click', () => camNfTo(nfOpenPick));
     $('nfcType').addEventListener('click', () => camNfTo(() => { nfToLabel(); openType(labelFor); }));
     $('result').addEventListener('click', e => {                         // a tap on the card in a sheet = the whole result
-      if (!$('result').classList.contains('rsheet') || e.target.closest('#rsBar')) return;
+      if (!$('result').classList.contains('rsheet') || e.target.closest('#rsBar, #ask2Btn')) return;   // v3.31: "2nd photo" opens the camera at once
       e.preventDefault(); e.stopPropagation(); sheetDetails();
     }, true);
     let rsY = null, rsDy = 0;                                            // swipe down = next product
@@ -10612,7 +10767,8 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog() };
+    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
+    edgeCuts, edgeCut, askOf, readEdge: () => lastRead && lastRead.edge, findBox: () => findBox, autoState: () => (autoCam ? { st: autoCam.st, done: autoCam.done, hold: !!autoCam.hold, age: Date.now() - autoCam.t0 } : null) };   // v3.31
 
   init();
 })();

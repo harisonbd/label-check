@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.30</span></h1>
+    <h1>Label Check <span class="ver">v3.31</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -79,6 +79,10 @@
           <!-- v3.15 (scan flow, "shutter in camera on"): not found = the same camera takes a photo of the list -->
           <button class="vf-shut" id="vfShut" type="button" hidden aria-label="Photo of the list"><i aria-hidden="true"></i></button>
           <span class="vf-shutl" id="vfShutL" aria-hidden="true" hidden>Photo of the list</span>
+          <!-- v3.31 (mockup "Auto-shot label camera"): sharp + still for 0.5 s = the photo is taken by itself; the shutter stays for a tap -->
+          <span class="vf-ring" id="vfRing" aria-hidden="true" hidden><svg viewBox="0 0 100 100"><circle class="rb" cx="50" cy="50" r="46"/><circle class="rf" cx="50" cy="50" r="46"/></svg></span>
+          <p class="vf-auto" id="vfAuto" role="status" aria-live="polite" hidden><i aria-hidden="true"></i><span id="vfAutoT"></span></p>
+          <i class="vf-flash" id="vfFlash" aria-hidden="true"></i>
           <!-- v3.18 (user 10 Dec, market test; mockup line "1=A · button "Check the label" · dim 60%"): not found = first this card over
                the dimmed camera; "Check the label" = the camera for a photo of the list (amber line, tall frame, shutter) -->
           <div class="nfc" id="nfCard" role="dialog" aria-labelledby="nfcTitle" hidden>

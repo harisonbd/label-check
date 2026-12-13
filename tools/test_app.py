@@ -738,7 +738,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.30' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.31' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1231,7 +1231,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v148')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v149')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1894,16 +1894,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v148'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v149'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v148' not in keys: break
+        if 'label-check-v149' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v148' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v149' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -6654,6 +6654,190 @@ with sync_playwright() as p:
        'v3.30: the barcode camera: "Type the numbers" and "Search by name" are both grey (the camera is the main thing); title "Scan barcode"')
     ctx.close()
     b330.close()
+
+    # ---- v3.31 (user 13 Dec "go with that plan and build it"; mockups "Ask for a 2nd photo" + "Auto-shot label camera" from the curve + blur
+    #      measure on gold 1000). 1: one photo with words cut off at both edges of the list box (3+ lines each side) or read with low confidence
+    #      (< 66, the "Blur" rule): a card with "2nd photo" in place of the small link. 2: the label camera takes the photo by itself when sharp
+    #      and still for 0.5 s (not in the first 1.0 s, one per opening; the shutter stays). ----
+    print('v3.31: the 2nd-photo card (cut edges / hard to read); the label camera takes the photo by itself when sharp and still')
+    b331 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    def ctx331(loc, w, h, dark, rm=False):
+        ctx = b331.new_context(viewport={'width': w, 'height': h}, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'], reduced_motion='reduce' if rm else 'no-preference')
+        ctx.add_init_script(("if (!sessionStorage.getItem('v331')) { sessionStorage.setItem('v331', '1'); sessionStorage.setItem('lc.camDefault', '1'); localStorage.removeItem('lc.camStart'); localStorage.setItem('lc.products', %s); }" % json.dumps(json.dumps(P315)))
+                            + " window.__code = ''; window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } };")
+        net315['mode'] = 'none'
+        ctx.route('https://world.openfoodfacts.org/**', api315); ctx.route('https://world.openbeautyfacts.org/**', api315)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
+        return ctx, pg
+    T331 = {'en-GB': ('Words cut off at the edges', 'Turn the pack a little and add a 2nd photo. The app joins both and reads more names.', 'Hard to read',
+                      'Move closer, hold still in good light, and add a 2nd photo. The app joins both and reads more names.', '2nd photo', 'Hold still…', 'Photo taken · reading', 'or tap', 'Photo of the list'),
+            'de-AT': ('Wörter am Rand abgeschnitten', 'Dreh die Packung etwas und mach ein 2. Foto. Die App fügt beide zusammen und liest mehr Namen.', 'Schwer lesbar',
+                      'Geh näher heran, halt still bei gutem Licht und mach ein 2. Foto. Die App fügt beide zusammen und liest mehr Namen.', '2. Foto', 'Nicht bewegen …', 'Foto gemacht · wird gelesen', 'oder tippen', 'Foto der Liste'),
+            'bg-BG': ('Думи, отрязани по краищата', 'Завърти малко опаковката и добави 2-ра снимка. Приложението съединява двете и чете повече съставки.', 'Трудно се чете',
+                      'Приближи се, стой неподвижно при добра светлина и добави 2-ра снимка. Приложението съединява двете и чете повече съставки.', '2-ра снимка', 'Не мърдай…', 'Снимката е направена · чета', 'или докосни', 'Снимка на списъка')}
+    # 1a. the count: a line inside the list box whose first word touches the left edge, 3+ letters, no digit, no "-" at the end, not known
+    ctx, pg = new_page(b331, base, 'en-GB'); pg.wait_for_function("() => LC.nameKnown('Zucker') && LC.edgeCuts([], [0, 0, 1, 1])", timeout=20000)
+    g = pg.evaluate("""() => { const W = (t, x, y) => ({ t, x, y, w: 60, h: 20 }), box = [100, 0, 500, 400];
+        const L = (y, a, z) => [W(a, 100, y), W('Zucker,', 220, y), W(z, 440, y)];
+        const cut = [L(0, 'itronensaft*,', 'Weizenm'), L(30, 'ndestens', 'Sonnenbl'), L(60, 'ATIDE:', 'Haselnusskr')];
+        const kn = [L(0, 'Zucker,', 'Salz,'), L(30, 'und', 'Haselnüsse.'), L(60, 'Sonnenblumenöl', 'Weizenmehl')];
+        const no = [L(0, 'E322,', 'Sonnen-'), L(30, 'Ei,', '20%'), L(60, 'xq', 'Glukose-')];
+        const far = [[W('itronensaft', 150, 0), W('Salz', 300, 0)], L(500, 'ndestens', 'Weizenm'), [W('Zucker', 100, 90), W('Weizenm', 300, 90)]];
+        const ask = r => LC.askOf({ read: Object.assign({ photo: true }, r) });
+        return [LC.edgeCuts(cut, box), LC.edgeCuts(kn, box), LC.edgeCuts(no, box), LC.edgeCuts(far, box), LC.edgeCuts(cut.slice(0, 2), box),
+          ask({ edge: { l: 3, r: 3 } }), ask({ edge: { l: 3, r: 2 } }), ask({ conf: 65 }), ask({ conf: 66 }), ask({ conf: 40, edge: { l: 4, r: 5 } })]; }""")
+    ok(g[0] == {'l': 3, 'r': 3, 'n': 3} and g[1] == {'l': 0, 'r': 0, 'n': 3} and g[2] == {'l': 0, 'r': 0, 'n': 3} and g[3] == {'l': 0, 'r': 0, 'n': 2} and g[4] == {'l': 2, 'r': 2, 'n': 2}
+       and g[5:] == ['cut', '', 'blur', '', 'cut'],
+       'v3.31: cut words at the list box edges: unknown first / last words count; known words, small words, digits, "-" at the end, 2 letters, a word away from the edge and a line outside the box do not; 3 lines on BOTH sides = "cut", confidence under 66 = "blur", both = "cut" (%s)' % g)
+    # 1b. which answers show the card
+    SHOW331 = """([code, read, src]) => { const t = 'Zutaten: Wasser, Zucker, Zitronensaft, Säureregulator Citronensäure, Vitamin C, Zink';
+        LC.showProduct(Object.assign({ code, kind: 'food', source: src || 'label', name: '', ingredientsText: t, texts: [t], tags: [], allergens: [], analysis: [], fetchedAt: Date.now() }, read ? { read } : {})); }"""
+    ASK331 = """() => { const a = document.getElementById('ask2Card'), s = document.getElementById('secondBtn'), c = document.getElementById('capHint'), an = document.getElementById('answer'), q = id => document.getElementById(id);
+        return { k: a ? a.dataset.k : '', t: a ? q('ask2T').textContent : '', b: a ? q('ask2B').textContent : '', btn: a ? q('ask2Btn').innerText.trim() : '', primary: a ? q('ask2Btn').className : '',
+          link: s ? s.textContent : '', hint: c ? c.textContent : '', ans: !!an && !!an.offsetParent && !!q('qTiles'), after: a && a.previousElementSibling ? a.previousElementSibling.id : '',
+          side: document.documentElement.scrollWidth - innerWidth, fit: a ? (() => { const r = a.getBoundingClientRect(), br = q('ask2Btn').getBoundingClientRect(); return br.left >= r.left && br.right <= r.right + 0.5 && [...a.querySelectorAll('strong, span')].every(x => x.scrollWidth <= x.clientWidth + 1); })() : null }; }"""
+    T = T331['en-GB']
+    for code, read, src, want, why in (('label-331a', {'photo': True, 'list': True, 'conf': 90, 'edge': {'l': 3, 'r': 4}}, None, 'cut', 'words cut off at both edges (3 / 4 lines)'),
+                                      ('label-331b', {'photo': True, 'list': True, 'conf': 50}, None, 'blur', 'reader confidence 50 (under 66)'),
+                                      ('label-331c', {'photo': True, 'list': True, 'conf': 50, 'edge': {'l': 4, 'r': 3}}, None, 'cut', 'both: the cut-edges text'),
+                                      ('label-331d', {'photo': True, 'list': True, 'conf': 90, 'edge': {'l': 2, 'r': 6}}, None, '', 'a normal read (2 lines cut on the left only)'),
+                                      ('label-331e', {'photo': True, 'list': True, 'conf': 50, 'photos': 2, 'edge': {'l': 5, 'r': 5}}, None, '', '2 photos already joined'),
+                                      ('label-331f', {'photo': True, 'list': True, 'conf': 50, 'edge': {'l': 5, 'r': 5}}, 'off', '', 'a database answer'),
+                                      ('label-331g', {'typed': True}, None, '', 'a typed list'),
+                                      ('label-331h', {'photo': True, 'list': True, 'conf': 50, 'edge': {'l': 5, 'r': 5}, 'marks': {'ph': [0, 1], 'm': [{'n': 'Zucker', 'st': 'one', 'r': ['Zucker', None], 'a': [None, 'Wasser']}]}}, None, '', 'a list lined up from 2 photos')):
+        pg.evaluate(SHOW331, [code, read, src]); pg.wait_for_selector('#answer'); pg.wait_for_timeout(250)
+        a = pg.evaluate(ASK331)
+        if want:
+            ok(a['k'] == want and a['t'] == (T[0] if want == 'cut' else T[2]) and a['b'] == (T[1] if want == 'cut' else T[3]) and a['btn'] == T[4] and 'btn-primary' in a['primary']
+               and a['ans'] and a['after'] == 'qTiles' and a['link'] == '' and a['hint'] == '' and a['fit'] and a['side'] <= 0,
+               'v3.31: %s: the card "%s" under the tiles, the answer stays, the small link and line are gone (%s)' % (why, a['t'], a))
+        else:
+            ok(a['k'] == '' and a['ans'], 'v3.31: %s: no card (%s)' % (why, a))
+    pg.evaluate("window.LC_CUT = true")
+    pg.evaluate("LC.lookup('9001234567890')"); pg.wait_for_function("() => LC.state.current && LC.state.current.p.code === '9001234567890' && !!document.getElementById('answer')", timeout=15000); pg.wait_for_timeout(300)
+    ok(pg.evaluate(ASK331)['k'] == '', 'v3.31: a barcode answer never shows the card (even with the cut test forced)')
+    pg.evaluate("window.LC_CUT = undefined")
+    pg.evaluate(SHOW331, ['label-331i', {'photo': True, 'list': True, 'conf': 50}, None]); pg.wait_for_selector('#answer')
+    pg.evaluate("LC.saveProduct(Object.assign(LC.state.current.p, { readOk: true }))"); pg.evaluate("LC.showProduct(LC.state.current.p)"); pg.wait_for_timeout(300)
+    ok(pg.evaluate(ASK331)['k'] == '', 'v3.31: a list you checked ("All correct") does not ask')
+    ctx.close()
+    # 1c. the real flow: the label camera, the answer sheet with the card, "2nd photo" = the camera keeps photo 1, the 2 photos are joined
+    ctx, pg = ctx331('en-GB', 390, 844, True)
+    code315(pg, '4000000331001', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300)
+    pg.evaluate("window.LC_CUT = true; window.LC_CAM_SCORE = (k, sc, i) => 900"); pg.click('#vfShut')
+    pg.wait_for_selector('#result.rsheet #ask2Card', timeout=120000); pg.wait_for_timeout(500)
+    e = pg.evaluate("LC.state.current.p.read")
+    ok(pg.evaluate(ASK331)['k'] == 'cut' and isinstance(e.get('edge'), dict) and isinstance(e['edge'].get('l'), int) and isinstance(e['edge'].get('r'), int) and e.get('photos') == 1,
+       'v3.31: a photo from the label camera keeps its cut-edge count with the answer (%s); the card shows on the answer sheet' % e.get('edge'))
+    pg.screenshot(path=os.path.join(SHOTS, 'v331-ask-sheet.png'))
+    pg.evaluate("window.LC_CUT = undefined")
+    pg.click('#ask2Btn'); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000); pg.wait_for_timeout(1200)
+    s = pg.evaluate("({ sum: document.getElementById('partsSum').textContent, st: history.state && history.state.view, cam: !!document.getElementById('camVideo').srcObject })")
+    ok(s['sum'].startswith('Kept from before: ') and s['st'] == 'cam' and s['cam'], 'v3.31: "2nd photo" on the sheet opens the camera at once and keeps photo 1 (%s)' % s)
+    pg.click('#shutter'); pg.wait_for_timeout(1200); check_parts(pg)
+    pg.wait_for_selector('#result:not([hidden]) #answer', timeout=120000); pg.wait_for_timeout(500)
+    e = pg.evaluate("({ read: LC.state.current.p.read, code: LC.state.current.p.code, n: LC.state.history.filter(h => h.code === LC.state.current.p.code).length })")
+    ok(e['read'].get('photos') == 2 and e['code'] == '4000000331001' and e['n'] == 1 and pg.evaluate(ASK331)['k'] == '', 'v3.31: the app joins both photos of the same product; no card after 2 photos (%s)' % {k: e['read'].get(k) for k in ('photos', 'conf')})
+    ctx.close()
+    # 1d. the texts EN / DE / BG at 360 px, light and dark (and EN 390 for the picture)
+    for loc, dark, w in (('en-GB', False, 390), ('en-GB', True, 390), ('en-GB', False, 360), ('de-AT', False, 360), ('de-AT', True, 360), ('bg-BG', False, 360), ('bg-BG', True, 360)):
+        T = T331[loc]; tag = 'v3.31 %s %d %s' % (loc[:2], w, 'dark' if dark else 'light')
+        ctx, pg = new_page(b331, base, loc, dark=dark, width=w); pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+        for code, read, k in (('label-331t1', {'photo': True, 'list': True, 'conf': 88, 'edge': {'l': 3, 'r': 3}}, 'cut'), ('label-331t2', {'photo': True, 'list': True, 'conf': 52}, 'blur')):
+            pg.evaluate(SHOW331, [code, read, None]); pg.wait_for_selector('#ask2Card'); pg.wait_for_timeout(250)
+            a = pg.evaluate(ASK331)
+            ok(a['k'] == k and a['t'] == (T[0] if k == 'cut' else T[2]) and a['b'] == (T[1] if k == 'cut' else T[3]) and a['btn'] == T[4] and a['fit'] and a['side'] <= 0,
+               '%s: "%s" + "%s", the button inside the card, no cut text, no side scroll' % (tag, a['t'], a['btn']))
+            if w == 390: pg.screenshot(path=os.path.join(SHOTS, 'v331-ask-%s-%s.png' % (k, 'dark' if dark else 'light')))
+        ctx.close()
+    # 2. auto-shot. A recorder notes the ring, the line over the shutter, its label and the shots, from the tap on "Check the label" (= opening)
+    REC331 = """() => { const R = window.__rec = { t0: performance.now(), ev: [] }, q = id => document.getElementById(id), add = (k, v) => R.ev.push([Math.round(performance.now() - R.t0), k, v]);
+        new MutationObserver(() => add('pill', q('vfAuto').hidden ? '' : (q('vfAuto').classList.contains('shot') ? 'shot:' : 'hold:') + q('vfAutoT').textContent)).observe(q('vfAuto'), { attributes: true, childList: true, subtree: true, characterData: true });
+        new MutationObserver(() => add('ring', q('vfRing').hidden ? '' : q('vfRing').className)).observe(q('vfRing'), { attributes: true });
+        new MutationObserver(() => add('shutl', q('vfShutL').textContent)).observe(q('vfShutL'), { childList: true, characterData: true, subtree: true });
+        let n = 0; setInterval(() => { const s = window.LC_AUTO_SHOT || 0; if (s !== n) { n = s; add('shot', s); } }, 5);
+        if (!q('nfCard').hidden) q('nfcGo').click(); return 1; }"""
+    def rec331(pg): return pg.evaluate("window.__rec.ev")
+    def first331(ev, k, f=lambda v: True):
+        x = [t for t, kk, v in ev if kk == k and f(v)]
+        return x[0] if x else None
+    # 2a. not in the barcode camera, not on the "Not in the database" card
+    ctx, pg = ctx331('en-GB', 390, 844, True)
+    pg.wait_for_selector('#vfPill:not([hidden])', timeout=8000)
+    pg.evaluate("window.LC_AUTO = true; window.LC_CAM_SCORE = (k, sc, i) => 900"); pg.wait_for_timeout(2600)
+    g = pg.evaluate("({ a: LC.autoState(), ring: !document.getElementById('vfRing').hidden, shots: window.LC_AUTO_SHOT || 0, label: !document.getElementById('labelPanel').hidden, view: history.state && history.state.view })")
+    ok(g['a'] is None and not g['ring'] and g['shots'] == 0 and not g['label'] and g['view'] == 'scan', 'v3.31: the barcode camera never takes a photo by itself (%s)' % g)
+    code315(pg, '4000000331002', '#nfCard:not([hidden])'); pg.wait_for_timeout(1800)
+    ok(pg.evaluate("LC.autoState()") is None and pg.evaluate("window.LC_AUTO_SHOT || 0") == 0, 'v3.31: nor while the "Not in the database" card is open')
+    # 2b. the label camera: nothing in the first 1.0 s; then "Hold still…", green corners, the ring fills in 0.5 s, "or tap"; then the photo is taken by itself
+    pg.evaluate(REC331); pg.wait_for_timeout(900)
+    g = pg.evaluate("({ a: LC.autoState(), ring: !document.getElementById('vfRing').hidden, pill: !document.getElementById('vfAuto').hidden })")
+    ok(g['a'] and g['a']['st'] == '' and not g['ring'] and not g['pill'], 'v3.31: in the first second of the label camera: no ring, no "Hold still…" (time to aim) (%s)' % g)
+    pg.wait_for_timeout(450); pg.screenshot(path=os.path.join(SHOTS, 'v331-auto-hold.png'))
+    pg.wait_for_function("() => (window.LC_AUTO_SHOT || 0) >= 1", timeout=8000); pg.wait_for_timeout(100)
+    ev = rec331(pg); h0 = first331(ev, 'pill', lambda v: v.startswith('hold:')); s0 = first331(ev, 'shot')
+    holds = [t for t, k, v in ev if k == 'ring' and v == 'vf-ring on']
+    T = T331['en-GB']
+    ok(h0 is not None and h0 >= 1000 and s0 is not None and 500 <= s0 - h0 <= 1000 and len(holds) == 1
+       and ['pill', 'hold:' + T[5]] in [[k, v] for t, k, v in ev] and ['pill', 'shot:' + T[6]] in [[k, v] for t, k, v in ev]
+       and ['shutl', T[7]] in [[k, v] for t, k, v in ev] and ['ring', 'vf-ring full'] in [[k, v] for t, k, v in ev],
+       'v3.31: sharp and still: "%s" at %s ms (after 1.0 s), the ring fills, "%s" under the shutter; %s ms later the photo is taken by itself: "%s" (%s)' % (T[5], h0, T[7], (s0 or 0) - (h0 or 0), T[6], ev[:12]))
+    pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(400)
+    g = pg.evaluate("({ code: LC.state.current.p.code, photo: !!(LC.state.current.p.read && LC.state.current.p.read.photo), n: LC.state.history.filter(h => h.code === '4000000331002').length, shots: window.LC_AUTO_SHOT })")
+    ok(g['code'] == '4000000331002' and g['photo'] and g['n'] == 1 and g['shots'] == 1, 'v3.31: the auto-shot goes the shutter\'s way: one photo, read at once, the answer sheet for this code (%s)' % g)
+    ctx.close()
+    # 2c. a move resets the ring (no photo while it moves); still again = the photo after 0.5 s
+    ctx, pg = ctx331('en-GB', 390, 844, False)
+    code315(pg, '4000000331003', '#nfCard:not([hidden])')
+    pg.evaluate("window.LC_AUTO = true; window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_MOVE = 40"); pg.evaluate(REC331); pg.wait_for_timeout(2800)
+    ev = rec331(pg); starts = len([1 for t, k, v in ev if k == 'ring' and v == 'vf-ring on'])
+    ok(pg.evaluate("window.LC_AUTO_SHOT || 0") == 0 and starts >= 5 and pg.evaluate("LC.autoState().st") == 'hold', 'v3.31: the picture moves (more than the sweep\'s "same view" limit): the ring starts again each time (%d), no photo' % starts)
+    pg.evaluate("window.LC_MOVE = 0; window.__t331 = performance.now()")
+    pg.wait_for_function("() => (window.LC_AUTO_SHOT || 0) >= 1", timeout=5000)
+    dt = pg.evaluate("Math.round(performance.now() - window.__t331)")
+    ok(500 <= dt <= 1300, 'v3.31: still again: the photo is taken %d ms later' % dt)
+    pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+    ctx.close()
+    # 2d. the level: 80 % of the best score of the last 2 s (a drop to 600 after 900 resets; when 900 is older than 2 s, 600 is enough)
+    ctx, pg = ctx331('en-GB', 390, 844, False)
+    code315(pg, '4000000331004', '#nfCard:not([hidden])')
+    pg.evaluate("window.SC331 = 900; window.LC_AUTO = true; window.LC_CAM_SCORE = (k, sc, i) => (k === 'auto' ? window.SC331 : 900); window.LC_MOVE = 40"); pg.evaluate(REC331); pg.wait_for_timeout(1500)
+    a1 = pg.evaluate("LC.autoState().st")
+    pg.evaluate("window.SC331 = 600; window.LC_MOVE = 0; window.__t331 = performance.now()"); pg.wait_for_timeout(400)
+    g = pg.evaluate("({ st: LC.autoState().st, ring: !document.getElementById('vfRing').hidden, pill: !document.getElementById('vfAuto').hidden, shots: window.LC_AUTO_SHOT || 0 })")
+    ok(a1 == 'hold' and g == {'st': '', 'ring': False, 'pill': False, 'shots': 0}, 'v3.31: the score drops under 80 %% of the best of the last 2 s: the ring and "Hold still…" go, no photo (%s)' % g)
+    pg.wait_for_function("() => (window.LC_AUTO_SHOT || 0) >= 1", timeout=6000)
+    dt = pg.evaluate("Math.round(performance.now() - window.__t331)")
+    ok(2000 <= dt <= 3300, 'v3.31: when the 900 is older than 2 s, 600 is the best: the photo is taken %d ms after the drop' % dt)
+    pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+    ctx.close()
+    # 2e. under CAM_MIN (300): never; the shutter still works with the auto-shot on
+    ctx, pg = ctx331('en-GB', 390, 844, True)
+    code315(pg, '4000000331005', '#nfCard:not([hidden])')
+    pg.evaluate("window.LC_AUTO = true; window.LC_CAM_SCORE = (k, sc, i) => (k === 'auto' ? 250 : 900)"); pg.evaluate(REC331); pg.wait_for_timeout(2600)
+    ok(pg.evaluate("window.LC_AUTO_SHOT || 0") == 0 and first331(rec331(pg), 'pill', lambda v: v.startswith('hold')) is None, 'v3.31: a score under 300 (CAM_MIN): no ring, no photo')
+    pg.click('#vfShut'); pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+    g = pg.evaluate("({ code: LC.state.current.p.code, shots: window.LC_AUTO_SHOT || 0, a: LC.autoState() })")
+    ok(g['code'] == '4000000331005' and g['shots'] == 0 and g['a'] is None, 'v3.31: a tap on the shutter takes the photo as before (%s)' % g)
+    ctx.close()
+    # 2f. reduced motion: the ring shows full at once (no animation); texts DE / BG at 360 px light / dark
+    for loc, w, dark, rm in (('en-GB', 390, False, True), ('de-AT', 360, False, False), ('bg-BG', 360, True, False)):
+        T = T331[loc]; tag = 'v3.31 %s %d %s%s' % (loc[:2], w, 'dark' if dark else 'light', ' reduced motion' if rm else '')
+        ctx, pg = ctx331(loc, w, 844, dark, rm)
+        code315(pg, '4000000331006', '#nfCard:not([hidden])')
+        pg.evaluate("window.LC_AUTO = true; window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_MOVE = 40"); pg.evaluate(REC331); pg.wait_for_timeout(1500)
+        g = pg.evaluate("""() => { const rf = document.querySelector('#vfRing .rf'), cs = getComputedStyle(rf), vf = document.getElementById('viewfinder').getBoundingClientRect(), pl = document.getElementById('vfAuto').getBoundingClientRect();
+            return { st: LC.autoState().st, pill: document.getElementById('vfAuto').innerText.trim(), shutl: document.getElementById('vfShutL').textContent, dur: cs.transitionDuration, off: cs.strokeDashoffset,
+              green: document.getElementById('viewfinder').classList.contains('autohold'), inside: pl.left >= vf.left && pl.right <= vf.right && pl.top >= vf.top, side: document.documentElement.scrollWidth - innerWidth }; }""")
+        ok(g['st'] == 'hold' and g['pill'] == T[5] and g['shutl'] == T[7] and g['green'] and g['inside'] and g['side'] <= 0 and (g['dur'] == '0s' and g['off'] == '0px' if rm else g['dur'] == '0.5s'),
+           '%s: "%s", "%s" under the shutter, green corners, the line inside the camera; ring %s (%s)' % (tag, T[5], T[7], 'full at once, no animation' if rm else 'fills in 0.5 s', g))
+        if loc != 'en-GB': pg.screenshot(path=os.path.join(SHOTS, 'v331-auto-hold-%s.png' % loc[:2]))
+        pg.evaluate("window.LC_MOVE = 0"); pg.wait_for_function("() => (window.LC_AUTO_SHOT || 0) >= 1", timeout=5000); pg.wait_for_timeout(50)
+        ev = rec331(pg)
+        ok(['pill', 'shot:' + T[6]] in [[k, v] for t, k, v in ev], '%s: then "%s"' % (tag, T[6]))
+        pg.wait_for_selector('#result.rsheet', timeout=120000); pg.wait_for_timeout(300)
+        ctx.close()
+    b331.close()
 
     # ---- v3.25 (user 11 Dec, "ok go" after the v3.25 study: "Fixes teach the app", "Mixed-alphabet labels", "2 labels v3.24 made worse") ----
     print('v3.25: a food fix teaches the app; a Cyrillic list on a Latin label is read; a list stops at the next language; the AUTO box starts at the heading')

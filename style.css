@@ -2265,3 +2265,38 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .nfbtns { display: flex; gap: 8px; margin: 16px 0 0; }
 .nfbtns .btn { flex: 1 1 0; min-width: 0; min-height: 72px; padding: 8px 6px; border-radius: 12px; flex-direction: column; gap: 4px;
   font-weight: 600; font-size: .88rem; line-height: 1.15; overflow-wrap: anywhere; }
+/* ---------- v3.31 (user 13 Dec "go with that plan and build it"; mockups "Ask for a 2nd photo" and "Auto-shot label camera") ---------- */
+/* 1. One photo with words cut off at both edges, or hard to read: an orange card with "2nd photo" in place of the small link */
+.g2ask { margin: 14px 0 2px; padding: 12px 12px 12px 14px; border-radius: 14px; display: flex; gap: 12px; align-items: center;
+  background: color-mix(in srgb, var(--orange) 14%, var(--card)); border: 1.5px solid color-mix(in srgb, var(--orange) 60%, transparent); }
+.g2askx { flex: 1; min-width: 0; }
+.g2askx strong { display: block; font-size: .98rem; color: var(--ink); line-height: 1.25; }
+.g2askx span { display: block; margin-top: 3px; font-size: .86rem; color: var(--muted); line-height: 1.3; }
+.g2ask .g2askb { flex: none; min-height: 60px; width: 92px; padding: 6px 8px; border-radius: 12px; flex-direction: column; gap: 3px; font-size: .86rem; line-height: 1.15; overflow-wrap: anywhere; }
+.g2askb svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+/* 2. The label camera: sharp and still = "Hold still…", a green ring fills around the shutter in 0.5 s, then the photo is taken */
+.vf-ring { position: absolute; left: 50%; bottom: 18px; z-index: 5; translate: -50% 0; width: 88px; height: 88px; pointer-events: none; }
+.vf-ring svg { display: block; width: 100%; height: 100%; rotate: -90deg; overflow: visible; }
+.vf-ring circle { fill: none; }
+.vf-ring .rb { stroke: rgba(255, 255, 255, .35); stroke-width: 6; }
+.vf-ring .rf { stroke: #22C27A; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 289.03; stroke-dashoffset: 289.03; }
+.vf-ring.on .rf { stroke-dashoffset: 0; transition: stroke-dashoffset .5s linear; }
+.vf-ring.full .rf { stroke-dashoffset: 0; transition: none; }
+.vf-auto { position: absolute; left: 50%; bottom: 114px; z-index: 6; translate: -50% 0; margin: 0; padding: 7px 14px; border-radius: 999px; display: flex; gap: 8px; align-items: center;
+  background: rgba(15, 20, 28, .82); color: #fff; font-weight: 700; font-size: .95rem; line-height: 1.3; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); pointer-events: none; }
+.vf-auto i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #22C27A; flex: none; }
+.vf-auto.shot { background: #22A06B; }
+.vf-auto.shot i { display: none; }
+.vf-auto.shot::before { content: '✓'; font-weight: 800; }
+#viewfinder.nflist.autohold .vf-box {
+  background:
+    linear-gradient(#5CCB8E, #5CCB8E) top left / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) top left / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) top right / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) top right / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) bottom left / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) bottom left / 5px 32px,
+    linear-gradient(#5CCB8E, #5CCB8E) bottom right / 32px 5px, linear-gradient(#5CCB8E, #5CCB8E) bottom right / 5px 32px;
+  background-repeat: no-repeat; }
+.vf-flash { position: absolute; inset: 0; z-index: 4; background: #fff; opacity: 0; pointer-events: none; }
+.vf-flash.on { animation: vfflash .5s ease-out; }
+@keyframes vfflash { 0% { opacity: .7; } 100% { opacity: 0; } }
+#viewfinder.nfcard :is(#vfRing, #vfAuto) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .vf-ring.on .rf { transition: none; } .vf-flash.on { animation: none; } }
