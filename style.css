@@ -911,12 +911,31 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .parts .sum { margin: 6px 0 0; font-size: .82rem; color: var(--muted); }
 #photoCam.nolive .camview { display: none; }
 /* v3.34 (idea B): the right 25 % of the last photo, faint (35 %), on the left of the live view, a dashed edge, "⇤ Line up with photo N" */
-.camghost { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
-.camghost i { position: absolute; right: 0; display: block; background-size: 100% 100%; background-repeat: no-repeat; opacity: .35; }
-.camghost::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; border-right: 2px dashed rgba(255,255,255,.85); }
-.lineup { position: absolute; left: 10px; top: 104px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); margin: 0; padding: 5px 11px; box-sizing: border-box; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: .8rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.lineup svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.camghost[hidden], .lineup[hidden], #photoCam.sweepmode .camghost, #photoCam.sweepmode .lineup, #photoCam.reading .camghost, #photoCam.reading .lineup { display: none; }
+/* v3.35 (user 13 Dec "B · Circle"): photo 2+ = a white ring in the middle of the box and an orange dot that moves with the turn (where
+   the right edge of the last photo is now). Dot in the ring = both green; the ring round the shutter fills, then the photo is taken. */
+.camline { position: absolute; left: 0; right: 0; top: 49.5%; height: 0; z-index: 3; pointer-events: none; }
+.camline .lring { position: absolute; left: 50%; top: 0; width: 52px; height: 52px; margin: -26px 0 0 -26px; box-sizing: border-box; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.4); transition: border-color .15s, box-shadow .15s, opacity .2s; }
+.camline .ldot { position: absolute; left: 50%; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #F0A11A; box-shadow: 0 0 0 2px rgba(0,0,0,.35); opacity: 0; transition: transform .14s linear, opacity .2s, background-color .15s; }
+.camline:not(.found) .lring { opacity: .55; }
+.camline.found .ldot { opacity: 1; }
+.camline.lost .ldot { background: #9AA3AF; }
+.camline.in .lring { border-color: #22C27A; box-shadow: 0 0 0 4px rgba(34,194,122,.35), inset 0 0 0 1px rgba(0,0,0,.3); }
+.camline.in .ldot { background: #22C27A; }
+.camline[hidden], #photoCam.sweepmode .camline, #photoCam.reading .camline, #photoCam.nolive .camline { display: none; }
+#camRing { bottom: 3px; }
+#photoCam.sweepmode #camRing, #photoCam.reading #camRing { display: none; }
+/* v3.35 text-light camera for photo 2+: no hint line (only for a problem: dark, glare, too close), the card = the photos only */
+#photoCam.lite:not([data-st="dark"]):not([data-st="glare"]):not([data-st="far"]) .camhint, #photoCam.lite .parts h4, #photoCam.lite .parts .sum { display: none; }
+.throw { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.throw .th { display: contents; }
+.th .tk, .th .ts, .throw .tk, .throw .ts { position: relative; width: 52px; height: 52px; box-sizing: border-box; border-radius: 10px; }
+.throw .tk { border: 2px solid var(--green); background: #000; }
+.throw .tk img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; display: block; }
+.throw .tk s { position: absolute; left: 3px; bottom: 2px; padding: 0 4px; border-radius: 6px; background: rgba(0,0,0,.62); text-decoration: none; font-weight: 800; font-size: .72rem; line-height: 1.35; color: #fff; white-space: nowrap; }
+.throw .ts { display: flex; align-items: center; justify-content: center; border: 2px dashed var(--muted); color: var(--muted); }
+.throw .ts s { text-decoration: none; font-weight: 800; font-size: .9rem; }
+.throw .tk[hidden], .throw .ts[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .camline .ldot, .camline .lring { transition: none; } }
 #secondBtn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .camlight { position: absolute; left: 14px; bottom: 22px; width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
 .camlight svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

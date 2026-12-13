@@ -5530,9 +5530,15 @@
       openLabel(p);
       $('labelText').value = p.ingredientsText || '';
       prevPart = { text: p.ingredientsText || '', list: !!(p.read && p.read.list), conf: p.read && p.read.conf, n: shownNames(p),
-        strip: stripBy.get(p.code) || (photoRecNow.get(p.code) || {}).strip || null };    // v3.34: the faint edge of photo 1
+        strip: stripBy.get(p.code) || (photoRecNow.get(p.code) || {}).strip || null,      // v3.34: the edge of photo 1 (v3.35: for the line-up)
+        thumb: ((photoRecNow.get(p.code) || {}).list || [])[0] || null };                  // v3.35: photo 1 in the card
       const pp = prevPart;
-      if (!pp.strip && p.code) getPhotoRec(p.code).then(r => { if (r && r.strip && prevPart === pp && !pp.strip) { pp.strip = r.strip; ghostRender(); } });
+      if (p.code && !(pp.strip && pp.thumb)) getPhotoRec(p.code).then(r => {
+        if (!r || prevPart !== pp) return;
+        if (r.strip && !pp.strip) pp.strip = r.strip;
+        if (r.list && r.list[0] && !pp.thumb) pp.thumb = r.list[0];
+        renderParts();
+      });
     } else {
       prevPart = { text: $('labelText').value.trim(), list: !!(lastRead && lastRead.list), conf: lastRead && lastRead.conf, strip: (rep && rep.strip) || null };
     }
@@ -5666,7 +5672,8 @@
   // in the frame (fx0 / fx1), the frame shape (ar) and the zoom (z). Shown only with the same zoom and frame shape (so off after 2× / Wide
   // unless both photos use the same zoom), in Photo mode with a live view: not in Sweep, not while reading, not in quick capture. Photo 1
   // of an answer ("2nd photo"): the strip goes with the product (rep.strip -> stripBy and the photo record), so it is there after a restart.
-  const STRIP_PART = 0.25, STRIP_MAX = 0.4;
+  // v3.35: the strip is not shown any more (no faint text, no pill): the line-up ring and dot (below) match it with the live view.
+  const STRIP_PART = 0.25;
   const stripBy = new Map();                                        // code -> strip of the last photo read for it
   function camZoomOf(st) {
     if (navigator.webdriver && typeof window.LC_ZOOM === 'number') return window.LC_ZOOM;   // tests: the fake camera has no zoom
@@ -5684,31 +5691,196 @@
       return { url: cv.toDataURL('image/jpeg', 0.7), fx0: x0 / vw, fx1: x1 / vw, ar: vw / vh, z: camZoomOf(st) };
     } catch (e) { return null; }
   }
+  function keptOff() { return prevPart && prevPart.text ? 1 : 0; }     // v3.35: photo 1 kept from before counts as photo 1
   function ghostSrc() {                                            // the last photo: in the strip, else the one kept from before
-    if (partsList.length) { const p = partsList[partsList.length - 1]; return p.strip ? { e: p.strip, i: partsList.length } : null; }
+    if (partsList.length) { const p = partsList[partsList.length - 1]; return p.strip ? { e: p.strip, i: partsList.length + keptOff() } : null; }
     return prevPart && prevPart.strip ? { e: prevPart.strip, i: 1 } : null;
   }
-  function ghostRender() {
-    const g = $('camGhost'), pill = $('camLineUp');
-    if (!g) return;
-    const pc = $('photoCam'), v = $('camVideo'), src = ghostSrc(), e = src && src.e;
-    let on = !!(e && camUiOn() && camStream && camMode === 'photo' && !sweep && !capMode && !pc.classList.contains('nolive') && !pc.classList.contains('reading') && v.videoWidth && v.videoHeight);
-    const z = on ? camZoomOf(camStream) : 0;
-    if (on && (Math.abs(z - e.z) > 0.05 * Math.max(z, e.z) || Math.abs(v.videoWidth / v.videoHeight - e.ar) > 0.02 * e.ar)) on = false;
-    const r = on ? $('camView').getBoundingClientRect() : null;
-    if (on && !(r.width && r.height)) on = false;
-    g.hidden = pill.hidden = !on;
-    if (!on) return;
-    const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(r.width / vw, r.height / vh), Fh = vh * s, gw = (e.fx1 - e.fx0) * vw * s;
-    g.style.width = Math.min(gw, STRIP_MAX * r.width) + 'px';
-    const im = g.firstElementChild;
-    if (im._u !== e.url) { im.style.backgroundImage = 'url("' + e.url + '")'; im._u = e.url; }
-    Object.assign(im.style, { width: gw + 'px', height: Fh + 'px', top: -(Fh - r.height) / 2 + 'px' });
-    g.setAttribute('aria-label', t('cam.ghostAria', { i: src.i }));
-    $('camLineUpT').textContent = t('cam.lineUp', { i: src.i });
-    ghostPill();
+
+  // ---------- v3.35 (user 13 Dec "B · Circle": "I like the aligning option, it is easy to understand and feels like a game … something
+  // easy, like a circle or a line, not text over text"; mockups _proposals\lineup-ways-2026-12; measure _proposals\lineup-circle-2026-12) ----------
+  // Photo 2+ in the "Your photos" camera: a white ring in the middle of the box and an orange dot. The dot = where the right edge of the
+  // last photo is in the live view now: LINE_GAIN x its distance from the target (STRIP_PART = 25 % of the view, so the photos overlap by
+  // 25 %) near the ring (LINE_NEAR); farther out the dot moves slower, so it moves all through the turn and stays in the view. The app
+  // finds the edge by matching the v3.34 strip of the last photo with the live picture: small grey pictures (LINE_W px wide), only the
+  // detail along the text lines (light, shade and the lines themselves drop out), the strip at 3 sizes (the phone a bit nearer / farther
+  // than for photo 1), every side shift and a small up / down shift; half size first, then full size at the 4 best places.
+  // Found = the best place is clearly better than any other place (LINE_OK). Green = a stricter test (LINE_GREEN) and the dot in the ring.
+  // Measure (191 gold photos, photo 1's edge at 13 places + no overlap + another product, 3 kinds of picture, 17,184 looks; note
+  // _proposals\lineup-circle-2026-12\measure.md): no wrong green; lined up = green in 88 % (clean) / 83 % (light change, tilt, size, blur) /
+  // 37 % (hard: shine, dark, 10 % size change; denser text 100 / 90 / 40 %); the dot at the right place in the middle of the turn 96 / 95 /
+  // 44 %, at a wrong place in 0.2-0.6 % of the looks; 12 ms a look on the PC.
+  // Green + sharp for AUTO_HOLD ms (as the v3.31 label camera): the ring round the shutter fills, then the shutter's own path takes the photo
+  // (one per line-up; a tap always works). No match for a while (shine, low light, turned too far): the dot goes grey, later away.
+  // Text-light camera for photo 2+ ("lite"): no hint line (only for a problem: dark, glare, too close), no 15 cm tip, the card = the photos.
+  const LINE_W = 144, LINE_TICK = 150, LINE_GAIN = 2.2, LINE_NEAR = 0.1, LINE_IN = 22, LINE_OUT = 30, LINE_KEEP = 350, LINE_LOST = 700, LINE_GONE = 3000;
+  const LINE_SCALES = [0.92, 1, 1.08], LINE_OK = { fine: 0.45, gap: 0.10, fr: 0.6 }, LINE_GREEN = { fine: 0.55, gap: 0.15 };
+  let line = null;                     // { key, e, i, img, tpl, edge, seen, last, green, dx, hold, done, timer, aria, ms, avg }
+  function lineGrey(src, sx, sy, sw, sh, W, H) {
+    const cv = lineGrey.cv || (lineGrey.cv = document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    // 'medium' = an even shrink (mipmaps), no flicker of thin letters; 'high' from a 4K camera frame took 65 ms a look, 'medium' 0.2 ms
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.imageSmoothingQuality = 'medium';
+    cx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+    const d = cx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114;
+    return g;
   }
-  function ghostPill() { const h = $('camHint'), p = $('camLineUp'); if (p && !p.hidden) p.style.top = (h.offsetTop + h.offsetHeight + 8) + 'px'; }   // under the hint line
+  // only the detail ALONG the lines: the mean of 3 rows x (2 r1 + 1) columns minus the mean of 3 rows x (2 r2 + 1) columns. The text lines
+  // themselves (stripes that look the same at every side shift) drop out, so a dense list does not match at the wrong place (measure:
+  // synthetic dense list, best other place 0.92 -> 0.25)
+  function lineBand(g, w, h, r1, r2) {
+    const W1 = w + 1, S = new Float64Array(W1 * (h + 1)), o = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += g[y * w + x]; S[(y + 1) * W1 + x + 1] = S[y * W1 + x + 1] + row; } }
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - 1), y1 = Math.min(h, y + 2), box = (x, r) => { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1); return (S[y1 * W1 + x1] - S[y0 * W1 + x1] - S[y1 * W1 + x0] + S[y0 * W1 + x0]) / ((y1 - y0) * (x1 - x0)); };
+      for (let x = 0; x < w; x++) o[y * w + x] = box(x, r1) - box(x, r2);
+    }
+    return { d: o, w, h };
+  }
+  function linePrep(g, w, h) {                                       // full size + half size
+    const W = w >> 1, H = h >> 1, hg = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 2 * y * w + 2 * x; hg[y * W + x] = (g[k] + g[k + 1] + g[k + w] + g[k + w + 1]) / 4; }
+    return { f: lineBand(g, w, h, 1, 4), c: lineBand(hg, W, H, 0, 3) };
+  }
+  function lineScan(T, I, x0, x1, dy0, dy1, ty0, ty1, minFrac, out, s) {   // match T at every place: [score, x, dy, size, part of T in view]
+    const tw = T.w, iw = I.w, ih = I.h, td = T.d, id = I.d;
+    for (let dy = dy0; dy <= dy1; dy++) for (let x = x0; x <= x1; x++) {
+      const c0 = Math.max(0, -x), c1 = Math.min(tw, iw - x);
+      if (c1 - c0 < minFrac * tw) continue;
+      let st = 0, stt = 0, sii = 0;
+      for (let ty = ty0; ty < ty1; ty++) {
+        const iy = ty + dy; if (iy < 0 || iy >= ih) continue;
+        const to = ty * tw, io = iy * iw + x;
+        for (let c = c0; c < c1; c++) { const a = td[to + c], b = id[io + c]; st += a * b; stt += a * a; sii += b * b; }
+      }
+      out.push(st / Math.sqrt(stt * sii + 1e-6), x, dy, s, (c1 - c0) / tw);
+    }
+  }
+  function lineTpl(img, e, vw, K, Hg) {                              // the strip at 3 sizes, in the scale of the live picture (K = px per video px)
+    const t = {}, tw0 = (e.fx1 - e.fx0) * vw * K, iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    for (const s of LINE_SCALES) {
+      const tw = Math.max(6, Math.round(tw0 * s)), th = Math.max(8, Math.round(Hg * s)), P = linePrep(lineGrey(img, 0, 0, iw, ih, tw, th), tw, th);
+      t[s] = { f: P.f, c: P.c, offF: Math.round((Hg - th) / 2), offC: Math.round(((Hg >> 1) - P.c.h) / 2) };
+    }
+    return { K, Hg, t };
+  }
+  function lineFind(T, L) {                                          // where is the right edge of the strip in the live picture (0..1 of the view)?
+    const Ic = L.c, dyr = Math.round(Ic.h * 0.06), res = [], rows = (h, a) => Math.round(h * (a ? 0.8 : 0.2));   // the middle 60 % of the rows
+    for (const s of LINE_SCALES) { const q = T.t[s]; lineScan(q.c, Ic, -Math.floor(0.6 * q.c.w), Ic.w - Math.ceil(0.4 * q.c.w), q.offC - dyr, q.offC + dyr, rows(q.c.h), rows(q.c.h, 1), 0.4, res, s); }
+    if (!res.length) return null;
+    // the 4 best places at half size that lie apart (more than 6 % of the view), each checked again at full size (the letters themselves:
+    // at half size the lines of a dense list look the same everywhere); the answer = the best full-size match, sure = far better than the next
+    const ex = Math.max(4, 0.06 * Ic.w), order = [], cand = [];
+    for (let i = 0; i < res.length; i += 5) order.push(i);
+    order.sort((a, b) => res[b] - res[a]);
+    for (const i of order) { const e = res[i + 1] + T.t[res[i + 3]].c.w; if (cand.every(c => Math.abs(c - e) > ex)) cand.push(e, i); if (cand.length >= 8) break; }
+    const fine = [];
+    for (let k = 1; k < cand.length; k += 2) {
+      const i = cand[k], s = res[i + 3], q = T.t[s], Tf = q.f, If = L.f, dyF = 2 * (res[i + 2] - q.offC) + q.offF, r2 = [];
+      lineScan(Tf, If, 2 * res[i + 1] - 2, 2 * res[i + 1] + 2, dyF - 2, dyF + 2, rows(Tf.h), rows(Tf.h, 1), 0.35, r2, s);
+      let f = -2, fx = 2 * res[i + 1];
+      for (let j = 0; j < r2.length; j += 5) if (r2[j] > f) { f = r2[j]; fx = r2[j + 1]; }
+      fine.push({ fine: f, edge: (fx + Tf.w) / If.w, sc: res[i], fr: res[i + 4], size: s });
+    }
+    fine.sort((a, b) => b.fine - a.fine);
+    const r = fine[0], gap = r.fine - (fine[1] ? fine[1].fine : 0);
+    return { edge: r.edge, sc1: r.sc, fine: r.fine, gap, fr: r.fr, size: r.size,
+      ok: r.fine >= LINE_OK.fine && gap >= LINE_OK.gap && r.fr >= LINE_OK.fr, green: r.fine >= LINE_GREEN.fine && gap >= LINE_GREEN.gap };
+  }
+  function lineView() {                                              // the part of the video you see (object-fit: cover): its columns, all rows
+    const v = $('camVideo'), r = $('camView').getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh || !r.width || !r.height) return null;
+    const s = Math.max(r.width / vw, r.height / vh), visW = Math.min(vw, r.width / s), K = LINE_W / visW;
+    return { v, vw, vh, x0: (vw - visW) / 2, visW, K, Hg: Math.max(16, Math.round(vh * K)) };
+  }
+  function liteOn() {                                                // photo 2+ in the live camera
+    const pc = $('photoCam');
+    return !!(camUiOn() && camMode === 'photo' && !sweep && !capMode && !pc.classList.contains('nolive') && !pc.classList.contains('reading') && (partsList.length || keptOff()));
+  }
+  function lineRender() {                                            // line-up on / off (was ghostRender, v3.34)
+    const box = $('camLine');
+    if (!box) return;
+    const pc = $('photoCam'), v = $('camVideo'), src = ghostSrc(), e = src && src.e;
+    let on = !!(e && camUiOn() && camStream && camMode === 'photo' && !sweep && !capMode && !pc.classList.contains('nolive') && !pc.classList.contains('reading') && v.videoWidth && v.videoHeight && partsList.length < MAX_PARTS);
+    const z = on ? camZoomOf(camStream) : 0;
+    if (on && (Math.abs(z - e.z) > 0.05 * Math.max(z, e.z) || Math.abs(v.videoWidth / v.videoHeight - e.ar) > 0.02 * e.ar)) on = false;   // same zoom and frame shape
+    pc.classList.toggle('lite', liteOn());
+    box.hidden = !on;
+    if (!on) { lineStop(); return; }
+    const key = e.url.length + ':' + e.url.slice(-48) + '|' + src.i;
+    if (line && line.key === key) return;
+    lineStop();
+    const l = line = { key, e, i: src.i, img: null, tpl: null, edge: null, seen: 0, last: null, green: false, dx: 0, hold: 0, done: false, aria: '', ms: 0, avg: 0 };
+    const im = new Image();
+    im.onload = () => { if (line === l) l.img = im; };
+    im.src = e.url;
+    // every LINE_TICK ms; a slow phone looks less often (at most a third of the time goes to the line-up)
+    const loop = () => { if (line !== l) return; lineTick(); l.timer = setTimeout(loop, Math.min(600, Math.max(LINE_TICK, 3 * l.avg))); };
+    l.timer = setTimeout(loop, LINE_TICK);
+    lineDraw(Date.now());
+  }
+  function lineStop() {
+    if (line) clearTimeout(line.timer);
+    line = null;
+    lineRing('');
+    const box = $('camLine');
+    if (box) box.classList.remove('found', 'lost', 'in');
+  }
+  function lineTick() {
+    const l = line;
+    if (!l || document.hidden || camShooting || !camStream) return;
+    const now = Date.now(), force = navigator.webdriver && 'LC_LINE' in window ? window.LC_LINE : undefined;   // tests: a number = found there; null = no match
+    let r = null;
+    if (force !== undefined) r = typeof force === 'number' ? { edge: force, sc1: 1, fine: 1, gap: 1, fr: 1, ok: true, green: !window.LC_LINE_WEAK } : null;
+    else {
+      const w = lineView();
+      if (!w || !l.img || $('camVideo').readyState < 2) return;
+      const t0 = performance.now();
+      try {
+        if (!l.tpl || Math.abs(l.tpl.K - w.K) > 0.01 * w.K || l.tpl.Hg !== w.Hg) l.tpl = lineTpl(l.img, l.e, w.vw, w.K, w.Hg);
+        r = lineFind(l.tpl, linePrep(lineGrey(w.v, w.x0, 0, w.visW, w.vh, LINE_W, w.Hg), LINE_W, w.Hg));
+      } catch (err) { r = null; }
+      l.ms = performance.now() - t0;
+      l.avg = l.avg ? 0.8 * l.avg + 0.2 * l.ms : l.ms;
+    }
+    l.last = r;
+    if (r && r.ok) { l.edge = l.edge == null || Math.abs(r.edge - l.edge) > 0.12 ? r.edge : (l.edge + r.edge) / 2; l.seen = now; }   // a little smoothing
+    lineDraw(now);
+  }
+  function lineDx(edge, w) {                                         // px of the dot right (+) / left (-) of the ring
+    const d = edge - STRIP_PART, ad = Math.abs(d), lim = w / 2 - 14, a = Math.min(LINE_GAIN * LINE_NEAR * w, 0.7 * lim);
+    if (ad <= LINE_NEAR) return d * a / LINE_NEAR;
+    return Math.sign(d) * Math.min(lim, a + (ad - LINE_NEAR) * (lim - a) / ((d > 0 ? 1 - STRIP_PART : STRIP_PART) - LINE_NEAR));
+  }
+  function lineDraw(now) {
+    const l = line, box = $('camLine');
+    if (!l || !box) return;
+    const w = $('camView').clientWidth || 1, age = l.seen ? now - l.seen : Infinity, show = l.edge != null && age < LINE_GONE;
+    const dx = show ? lineDx(l.edge, w) : 0, r = l.last;
+    // green: starts on a strict match with the dot in the ring; stays while the dot is in a slightly wider ring and a match was seen just now
+    l.green = l.green ? age < LINE_KEEP && Math.abs(dx) <= LINE_OUT : !!(r && r.ok && r.green && age < LINE_KEEP && Math.abs(dx) <= LINE_IN);
+    l.dx = dx;
+    box.classList.toggle('found', show); box.classList.toggle('lost', show && age >= LINE_LOST); box.classList.toggle('in', l.green);
+    $('lineDot').style.transform = 'translateX(' + dx.toFixed(1) + 'px)';
+    const aria = t(l.green ? 'cam.lineIn' : 'cam.lineAria', { i: l.i });
+    if (aria !== l.aria) { box.setAttribute('aria-label', aria); l.aria = aria; }
+    if (l.done) { if (!camShooting) lineRing(''); return; }
+    const can = l.green && autoOn() && camMeter && camMeter.st === 'ok' && !camShooting && !sweep && camMode === 'photo' && partsList.length < MAX_PARTS && $('blurSheet').hidden;
+    if (!can) { if (l.hold) { l.hold = 0; lineRing(''); } return; }
+    if (!l.hold) { l.hold = now; lineRing('hold'); return; }
+    if (now - l.hold < AUTO_HOLD) return;
+    l.done = true; lineRing('shot');
+    if (navigator.webdriver) window.LC_LINE_SHOT = (window.LC_LINE_SHOT || 0) + 1;   // tests
+    onShutter();
+  }
+  function lineRing(st) {                                            // '' | 'hold' (fills in AUTO_HOLD) | 'shot': the ring round the shutter
+    const ring = $('camRing');
+    if (!ring) return;
+    if (!st) { ring.hidden = true; ring.classList.remove('on', 'full'); return; }
+    if (st === 'hold') { ring.classList.remove('on', 'full'); ring.hidden = false; void ring.offsetWidth; ring.classList.add('on'); }
+    else { ring.classList.remove('on'); ring.classList.add('full'); ring.hidden = false; }
+  }
 
   function setCamUi(on, keepBar) {
     $('photoCam').hidden = !on;
@@ -5717,14 +5889,15 @@
     if (on) { photoShown = false; $('ocrArea').hidden = true; $('textFold').hidden = true; $('labelLead').hidden = true; }
     $('checkBar').hidden = !(on ? partsList.length > 0 : keepBar);
     rdRender();                                                     // v3.30: the camera has only "Check" in this bar
-    ghostRender();                                                  // v3.34
+    lineRender();                                                   // v3.34 / v3.35
   }
   function renderParts() {
     const th = $('thumbs'), prev = prevPart && prevPart.text ? prevPart.n || namesIn(prevPart.text) : 0;   // v3.33: names, not bracket groups
+    const off = keptOff();                                          // v3.35: photo 1 kept from before = photo 1, the new ones 2, 3 …
     th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') },
-      el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 }) }),
-      el('s', { text: String(i + 1) }),
-      el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))),
+      el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 + off }) }),
+      el('s', { text: String(i + 1 + off) }),
+      el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 + off }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))),
       ...(camSlot ? [el('div', { class: 'tn wait', id: 'camSlot', role: 'status', 'aria-label': t('parts.saving', { n: camSlot.n }) }, camSlot.cv, el('i', { class: 'slotspin' }), el('s', { text: String(camSlot.n) }))] : []));   // v3.08
     const shown = partsList.length + (camSlot ? 1 : 0);
     $('partsHead').textContent = shown ? tn('parts.head', shown) : t('parts.none');
@@ -5735,7 +5908,20 @@
     // ready 1-3 s late; when that came after "Check", this line hid the bar with the progress and "Read my box" for the whole read.
     if (!(partsBusy || ocrBusy)) $('checkBar').hidden = !(camUiOn() && partsList.length);
     $('camHint').textContent = sweep ? t('cam.hint.sweep', { n: partsList.length }) : camMode === 'sweep' ? t('cam.hint.sweepStart') : camStatusText();
-    ghostRender();                                                  // v3.34: the faint edge follows the last photo
+    // v3.35 text-light card for photo 2+: photo 1 kept from before ("✓ 12" = its names), the new photos, a dashed slot for the next
+    const lite = liteOn(), kept = $('partsKept'), nx = $('partsNext');
+    kept.hidden = !(lite && off);
+    if (!kept.hidden) {
+      const im = kept.firstElementChild, u = prevPart.thumb || (prevPart.strip && prevPart.strip.url) || '';
+      if (im.getAttribute('src') !== u) { if (u) im.src = u; else im.removeAttribute('src'); }
+      im.hidden = !u;
+      kept.lastElementChild.textContent = '✓ ' + prev;
+      kept.setAttribute('aria-label', t('parts.keptTn', { n: prev }));
+    }
+    const nextN = partsList.length + off + 1;
+    nx.hidden = !(lite && !camSlot && partsList.length < MAX_PARTS);
+    if (!nx.hidden) { nx.lastElementChild.textContent = String(nextN); nx.setAttribute('aria-label', t('parts.nextTn', { n: nextN })); }
+    lineRender();                                                   // v3.34 / v3.35: the line-up follows the last photo
   }
   function addPart(file, read, box, cut, quiet, strip) {
     if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return false; }
@@ -5791,7 +5977,7 @@
       const sz = camStartZoom(caps);                                // v2.87: start at 2x (small print stays sharp from ~15 cm)
       if (sz) { try { await tr.applyConstraints({ advanced: [{ zoom: sz }] }); if (!z.hidden) z.value = sz; $('camWide').setAttribute('aria-pressed', 'false'); } catch (e) { /* stays 1x */ } }
     } catch (e) { $('camWide').hidden = true; $('camZoom').hidden = true; $('camTorch').hidden = true; }
-    if (camOpen && camStream) { startMeter(); ghostRender(); }
+    if (camOpen && camStream) { startMeter(); lineRender(); }
   }
   function setCamMode(m) {
     camMode = m;
@@ -5806,6 +5992,7 @@
     if (camStream) camStream.getTracks().forEach(x => x.stop());
     camStream = null;
     stopMeter(); $('blurSheet').hidden = true; blurPart = null;
+    lineStop();                                                     // v3.35
     const v = $('camVideo'); v.srcObject = null;
   }
   function closeCam(noBack) {                                        // leave the camera screen (parts stay if you come back from Check)
@@ -5984,7 +6171,7 @@
     const f = $('camFlash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
     $('shutter').classList.add('busy');
     camWaitTap = false; camSavedUntil = 0;
-    camSlot = { n: partsList.length + 1, cv: slotFrame() };
+    camSlot = { n: partsList.length + 1 + keptOff(), cv: slotFrame() };   // v3.35: + photo 1 kept from before
     $('camHint').textContent = t('cam.saving');
     renderParts();
   }
@@ -6001,7 +6188,7 @@
   function camShotDone(saved) {
     camSlot = null;
     $('shutter').classList.remove('busy');
-    if (saved) { camSavedN = partsList.length; camSavedUntil = Date.now() + 1300; setTimeout(() => { if (!camShooting && camMode === 'photo' && !sweep) $('camHint').textContent = camStatusText(); }, 1350); }
+    if (saved) { camSavedN = partsList.length + keptOff(); camSavedUntil = Date.now() + 1300; setTimeout(() => { if (!camShooting && camMode === 'photo' && !sweep) $('camHint').textContent = camStatusText(); }, 1350); }
     renderParts();
     if (camMeter) setCamStatus(camMeter.st);
   }
@@ -6069,7 +6256,7 @@
     if (camShooting && camSlot) return camWaitTap ? t('cam.wait', { n: camSlot.n }) : t('cam.saving');   // v3.08
     if (Date.now() < camSavedUntil) return t('cam.saved', { n: camSavedN });
     if (!m) return t('cam.hint.photo');
-    if (Date.now() < m.tipUntil) return t('cam.dist');
+    if (Date.now() < m.tipUntil && !$('photoCam').classList.contains('lite')) return t('cam.dist');   // v3.35: no tip for photo 2+
     if (m.st === 'dark') return t($('camTorch').hidden ? 'cam.st.darkNo' : 'cam.st.dark');
     return t('cam.st.' + m.st);
   }
@@ -6187,7 +6374,7 @@
     $('camZoom').addEventListener('input', async () => {
       const tr = camStream && camStream.getVideoTracks()[0];
       try { await tr.applyConstraints({ advanced: [{ zoom: +$('camZoom').value }] }); $('camWide').setAttribute('aria-pressed', String(+$('camZoom').value <= +$('camWide').dataset.min)); } catch (e) { /* not possible */ }
-      ghostRender();                                                // v3.34: another zoom: the faint edge goes (same zoom: it comes back)
+      lineRender();                                                 // v3.34 / v3.35: another zoom: no line-up (same zoom: it comes back)
     });
     $('camTorch').addEventListener('click', async () => {
       const tr = camStream && camStream.getVideoTracks()[0], b = $('camTorch'), on = b.getAttribute('aria-pressed') !== 'true';
@@ -6196,12 +6383,11 @@
     $('camWide').addEventListener('click', async () => {
       const tr = camStream && camStream.getVideoTracks()[0], b = $('camWide'), on = b.getAttribute('aria-pressed') !== 'true';
       try { await tr.applyConstraints({ advanced: [{ zoom: on ? +b.dataset.min : 1 }] }); b.setAttribute('aria-pressed', String(on)); if (!$('camZoom').hidden) $('camZoom').value = on ? b.dataset.min : 1; } catch (e) { /* not possible */ }
-      ghostRender();                                                // v3.34
+      lineRender();                                                 // v3.34 / v3.35
     });
-    // v3.34: the faint edge of the last photo follows the picture size and the view size; the pill stays under the hint line
-    ['loadedmetadata', 'resize'].forEach(ev => $('camVideo').addEventListener(ev, ghostRender));
-    window.addEventListener('resize', ghostRender);
-    if (window.ResizeObserver) new ResizeObserver(ghostPill).observe($('camHint'));
+    // v3.34 / v3.35: the line-up follows the picture size and the view size
+    ['loadedmetadata', 'resize'].forEach(ev => $('camVideo').addEventListener(ev, lineRender));
+    window.addEventListener('resize', lineRender);
   }
 
   // Read every photo (the box finds the list on each), join the texts, check once.
@@ -11127,7 +11313,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b, e) => savePhotos(c, f, b, e), stripGrab: () => stripGrab($('camVideo'), $('camView'), camStream), ghostRender: () => ghostRender(), ghostOf: () => { const g = $('camGhost'), s = ghostSrc(); return { on: !g.hidden, pill: !$('camLineUp').hidden && $('camLineUp').textContent, w: g.getBoundingClientRect().width, view: $('camView').getBoundingClientRect().width, i: s && s.i, z: s && s.e.z, aria: g.getAttribute('aria-label') }; }, stripOf: c => stripBy.get(c) || null, matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b, e) => savePhotos(c, f, b, e), stripGrab: () => stripGrab($('camVideo'), $('camView'), camStream), lineRender: () => lineRender(), lineOf: () => { const b = $('camLine'), s = ghostSrc(), l = line, r = $('camRing'), q = l && l.last; return { on: !b.hidden, i: s && s.i, z: s && s.e.z, found: b.classList.contains('found'), lost: b.classList.contains('lost'), green: b.classList.contains('in'), dx: l ? l.dx : null, edge: l ? l.edge : null, last: q ? { edge: q.edge, sc1: q.sc1, fine: q.fine, gap: q.gap, fr: q.fr, ok: q.ok, green: q.green } : null, ms: l ? l.ms : null, avg: l ? l.avg : null, hold: !!(l && l.hold), done: !!(l && l.done), ring: r.hidden ? '' : r.classList.contains('full') ? 'full' : r.classList.contains('on') ? 'on' : '?', aria: b.getAttribute('aria-label'), lite: $('photoCam').classList.contains('lite'), view: $('camView').getBoundingClientRect().width }; }, lineTest: async (e, src, vw) => { const im = new Image(); im.src = e.url; await im.decode(); const K = LINE_W / src.width, Hg = Math.max(16, Math.round(src.height * K)), t0 = performance.now(), r = lineFind(lineTpl(im, e, vw, K, Hg), linePrep(lineGrey(src, 0, 0, src.width, src.height, LINE_W, Hg), LINE_W, Hg)); return Object.assign(r, { ms: performance.now() - t0 }); }, stripOf: c => stripBy.get(c) || null, matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
     edgeCuts, edgeCut, askOf, readEdge: () => lastRead && lastRead.edge, findBox: () => findBox, autoState: () => (autoCam ? { st: autoCam.st, done: autoCam.done, hold: !!autoCam.hold, age: Date.now() - autoCam.t0 } : null) };   // v3.31
 
