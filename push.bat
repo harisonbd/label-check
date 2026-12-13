@@ -3,6 +3,8 @@ rem (20 Oct 2026) Double-click to send a new build to GitHub (harisonbd/label-ch
 rem Claude writes the new files into this folder plus .commit-msg.txt (what changed). This file commits them and pushes.
 rem Everything git says is also written to push-log.txt (not in git), so Claude can read it if something goes wrong.
 cd /d "%~dp0"
+rem (13 Dec 2026) the log of the run before is kept in push-log-prev.txt (a 2nd run used to wipe the reason a push failed)
+if exist push-log.txt copy /y push-log.txt push-log-prev.txt >nul
 echo push.bat %date% %time% > push-log.txt
 if not exist .git (
   echo This folder is not linked to GitHub yet. Double-click setup-git.bat first.
@@ -21,11 +23,16 @@ git config user.email >nul 2>&1 || git config user.email "harisonbd@users.norepl
 git add -A >> push-log.txt 2>&1
 git commit -F .commit-msg.txt >> push-log.txt 2>&1
 if errorlevel 1 (
-  type push-log.txt
-  echo.
-  echo Commit did not work. Tell Claude: "push failed" - Claude reads push-log.txt.
-  pause
-  exit /b
+  rem (13 Dec 2026) nothing new to commit, but an earlier run made the commit and could not send it: send it now
+  git status -sb | findstr /C:"ahead" >nul
+  if errorlevel 1 (
+    type push-log.txt
+    echo.
+    echo Commit did not work. Tell Claude: "push failed" - Claude reads push-log.txt.
+    pause
+    exit /b
+  )
+  echo Nothing new to commit: sending the commit that waits. >> push-log.txt
 )
 rem The monthly database update on GitHub may have added a commit: take it first.
 rem (2 Dec 2026, v2.75) Claude makes each build from the newest GitHub state, so the build already has that commit's changes.
