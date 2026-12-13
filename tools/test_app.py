@@ -742,7 +742,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.33' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.34' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1235,7 +1235,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v151')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v152')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1898,16 +1898,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v151'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v152'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v151' not in keys: break
+        if 'label-check-v152' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v151' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v152' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -7337,6 +7337,106 @@ with sync_playwright() as p:
         ok(s['sum'].startswith(want) and n.endswith('/12') and s['side'] <= 0, '%s: "2nd photo": "%s" = the 12 names of the answer (ring %s; was "5 names"), no side scroll' % (tag, s['sum'], n))
         ctx.close()
     b333.close()
+
+    # ---------- v3.34 (idea B; user 13 Dec "Yes, build B"; mockup "several photos: 2 ideas" B; join study: 30 % overlap joined 850 right names,
+    # 15 % overlap 742 on the same 191 gold photos): in the "Your photos" camera the right 25 % of the LAST photo shows faint (35 %) on the left
+    # of the live view, a dashed edge, the pill "⇤ Line up with photo N". The strip is cut from the live view at the tap (label camera too)
+    # and goes with the product (rep.edge, the photo record), so "2nd photo" shows photo 1's edge, also after a restart. Not in Sweep, not
+    # while reading, not with another zoom (2× / Wide), not for photos from the phone.
+    print('\nv3.34: the faint right edge of the last photo in the "Your photos" camera ("Line up with photo 1")')
+    b334 = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + lab315]))
+    def ctx334(loc, dark=False, w=390):
+        ctx = b334.new_context(viewport={'width': w, 'height': 844}, device_scale_factor=2, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block', permissions=['camera'])
+        ctx.route('https://world.openfoodfacts.org/**', fake_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.wait_for_function("() => window.LC && LC.nameKnown('Zucker')", timeout=20000)
+        return ctx, pg
+    G334 = """() => { const q = id => document.getElementById(id), g = q('camGhost'), i = g.firstElementChild, h = q('camHint'), l = q('camLineUp'), v = q('camView');
+        const R = x => x.getBoundingClientRect(), gr = R(g), hr = R(h), lr = R(l), vr = R(v);
+        return Object.assign(LC.ghostOf(), { t: q('camLineUpT').textContent, gl: Math.round(gr.left - vr.left), op: getComputedStyle(i).opacity, bg: i.style.backgroundImage.slice(0, 27),
+          dash: getComputedStyle(g, '::after').borderRightStyle, under: Math.round(lr.top - hr.bottom), pr: Math.round(vr.right - lr.right), fit: l.scrollWidth <= l.clientWidth + 1,
+          side: document.documentElement.scrollWidth - innerWidth, icon: !!l.querySelector('svg[aria-hidden="true"]') }); }"""
+    def shot334(pg, n):
+        pg.click('#shutter'); pg.wait_for_function("n => document.querySelectorAll('#thumbs .tn:not(.wait)').length === n", arg=n, timeout=15000); pg.wait_for_timeout(300)
+    # 1. the "Your photos" camera: no photo = no edge; photo 1 = its right edge (25 % of the view), faint, dashed edge, the pill under the hint
+    ctx, pg = ctx334('en-GB')
+    pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
+    g0 = pg.evaluate(G334)
+    shot334(pg, 1); g1 = pg.evaluate(G334)
+    ok(not g0['on'] and not g0['pill'] and g1['on'] and g1['t'] == 'Line up with photo 1' and g1['pill'] == 'Line up with photo 1' and g1['icon'] and g1['aria'] == 'Edge of photo 1, shown faint as a guide'
+       and abs(g1['w'] - 0.25 * g1['view']) < 2 and g1['gl'] == 0 and g1['op'] == '0.35' and g1['bg'] == 'url("data:image/jpeg;base64' and g1['dash'] == 'dashed'
+       and g1['under'] >= 6 and g1['pr'] >= 10 and g1['fit'] and g1['side'] <= 0,
+       'v3.34: no photo yet = no faint edge; after photo 1: its right 25 %% (%.0f of %.0f px) faint (35 %%) on the left of the view, a dashed edge, "⇤ %s" under the hint (%s)' % (g1['w'], g1['view'], g1['t'], {k: g1[k] for k in ('gl', 'under', 'pr', 'fit')}))
+    pg.screenshot(path=os.path.join(SHOTS, 'v334-ghost-en.png'))
+    shot334(pg, 2); g2 = pg.evaluate(G334)
+    ok(g2['on'] and g2['t'] == 'Line up with photo 2' and g2['i'] == 2, 'v3.34: photo 2 taken: the edge of the LAST photo, "Line up with photo 2" (%s)' % g2['t'])
+    pg.click('#modeSweep'); pg.wait_for_timeout(200); sw = pg.evaluate(G334)
+    pg.click('#modePhoto'); pg.wait_for_timeout(200); ph = pg.evaluate(G334)
+    pg.evaluate("window.LC_ZOOM = 2; LC.ghostRender()"); z2 = pg.evaluate(G334)
+    pg.evaluate("window.LC_ZOOM = 1; LC.ghostRender()"); z1 = pg.evaluate(G334)
+    ok(not sw['on'] and not sw['pill'] and ph['on'] and not z2['on'] and not z2['pill'] and z1['on'],
+       'v3.34: no faint edge in Sweep (back in Photo: it is there); another zoom (2× / Wide) than the photo: none; the same zoom again: there (%s)' % [sw['on'], ph['on'], z2['on'], z1['on']])
+    pg.click('#thumbs .tn:nth-child(2) .tx'); pg.wait_for_timeout(250); r2 = pg.evaluate(G334)
+    pg.click('#thumbs .tn:nth-child(1) .tx'); pg.wait_for_timeout(250); r1 = pg.evaluate(G334)
+    ok(r2['on'] and r2['t'] == 'Line up with photo 1' and not r1['on'] and not r1['pill'], 'v3.34: photo 2 removed: the edge of photo 1 again; no photo left: no edge (%s / %s)' % (r2['t'], r1['on']))
+    # 2 photos, Check: no faint edge while they are read; the answer keeps the edge of the last photo (this session + the photo record)
+    shot334(pg, 1); shot334(pg, 2)
+    e2 = pg.evaluate("LC.ghostOf().on && (() => { const g = document.getElementById('camGhost').firstElementChild; return g._u; })()")
+    check_parts(pg); pg.wait_for_selector('#photoCam.reading', timeout=15000); rd = pg.evaluate(G334)
+    pg.wait_for_selector('#result:not([hidden]) #answer', timeout=180000); pg.wait_for_timeout(500)
+    code = pg.evaluate("LC.state.current.p.code")
+    sv = pg.evaluate("async c => { const e = LC.stripOf(c), r = await LC.getPhotoRec(c); return { e: !!e, same: !!e && e.url === (r && r.strip && r.strip.url), n: r && r.list.length, ok: !!e && e.fx0 >= 0 && e.fx0 < e.fx1 && e.fx1 <= 1 && Math.abs(e.ar - 4 / 3) < 0.01 && e.z === 1 } }", code)
+    ok(not rd['on'] and not rd['pill'] and sv['e'] and sv['same'] and sv['ok'] and sv['n'] == 2 and pg.evaluate("c => LC.stripOf(c).url", code) == e2,
+       'v3.34: no faint edge while the 2 photos are read; the answer keeps the edge of photo 2 (the last) with the product and in the photo record (%s)' % sv)
+    ctx.close()
+    # 3. a photo from the label camera, "2nd photo" on the answer: photo 1's edge; also after a restart (from the photo record)
+    def ctx334nf(loc='en-GB'):
+        ctx = b334.new_context(viewport={'width': 390, 'height': 844}, locale=loc, service_workers='block', permissions=['camera'])
+        ctx.add_init_script(("if (!localStorage.getItem('v334')) { localStorage.setItem('v334', '1'); sessionStorage.setItem('lc.camDefault', '1'); localStorage.removeItem('lc.camStart'); localStorage.setItem('lc.products', %s); }" % json.dumps(json.dumps(P315)))
+                            + " window.__code = ''; window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } };")
+        net315['mode'] = 'none'
+        ctx.route('https://world.openfoodfacts.org/**', api315); ctx.route('https://world.openbeautyfacts.org/**', api315)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
+        return ctx, pg
+    ctx, pg = ctx334nf()
+    code315(pg, '4000000334001', '#nfCard:not([hidden])'); pg.click('#nfcGo'); pg.wait_for_timeout(300)
+    pg.evaluate("window.LC_CUT = true; window.LC_CAM_SCORE = (k, sc, i) => 900"); pg.click('#vfShut')
+    pg.wait_for_selector('#result.rsheet #ask2Card', timeout=120000); pg.wait_for_timeout(500); pg.evaluate("window.LC_CUT = undefined")
+    e = pg.evaluate("async () => { const e = LC.stripOf('4000000334001'), r = await LC.getPhotoRec('4000000334001'); return { e: !!e, rec: !!(r && r.strip), ok: !!e && e.fx0 >= 0 && e.fx0 < e.fx1 && e.fx1 <= 1 && Math.abs(e.ar - 4 / 3) < 0.01 && e.z === 1 } }")
+    pg.click('#ask2Btn'); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000); pg.wait_for_timeout(1200)
+    g = pg.evaluate(G334); sm = pg.inner_text('#partsSum')
+    ok(e['e'] and e['rec'] and e['ok'] and g['on'] and g['t'] == 'Line up with photo 1' and sm.startswith('Kept from before: ') and g['w'] <= 0.4 * g['view'] + 1,
+       'v3.34: label camera photo: its edge is kept with the answer (%s); "2nd photo" = the camera with the faint edge of photo 1 + "%s" ("%s")' % (e, g['t'], sm))
+    pg.screenshot(path=os.path.join(SHOTS, 'v334-ghost-second.png'))
+    shot334(pg, 1); g = pg.evaluate(G334)
+    ok(g['on'] and g['t'] == 'Line up with photo 1' and g['i'] == 1, 'v3.34: after the next photo the edge is that photo\'s (photo 1 in "Your photos") (%s)' % g['t'])
+    pg.close()
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
+    mem = pg.evaluate("LC.stripOf('4000000334001')")
+    pg.evaluate("window.LC_CUT = true; LC.openSaved('4000000334001')"); pg.wait_for_selector('#ask2Btn', timeout=15000); pg.wait_for_timeout(300)
+    pg.click('#ask2Btn'); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000)
+    pg.wait_for_function("() => LC.ghostOf().on", timeout=8000); g = pg.evaluate(G334)
+    ok(mem is None and g['on'] and g['t'] == 'Line up with photo 1', 'v3.34: after a restart (nothing in memory) "2nd photo" shows photo 1\'s edge from the photo record ("%s")' % g['t'])
+    ctx.close()
+    # 4. photos from the phone (no live view): no faint edge
+    ctx, pg = ctx334('en-GB')
+    ph1, ph2 = os.path.join(SHOTS, 'v334-p1.jpg'), os.path.join(SHOTS, 'v334-p2.jpg'); im315.save(ph1, 'JPEG'); im315.save(ph2, 'JPEG')
+    pg.click('#cardLabel'); pg.set_input_files('#photoPick', [ph1, ph2]); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000); pg.wait_for_timeout(500)
+    g = pg.evaluate(G334)
+    ok(not g['on'] and not g['pill'] and pg.evaluate("document.getElementById('photoCam').classList.contains('nolive')"), 'v3.34: 2 photos from the phone (no live view): no faint edge')
+    ctx.close()
+    # 5. the texts EN / DE / BG at 360 px, light and dark: the pill fits, under the hint, no side scroll
+    for loc, dark, want, aria in (('en-GB', True, 'Line up with photo 1', 'Edge of photo 1, shown faint as a guide'), ('en-GB', False, 'Line up with photo 1', 'Edge of photo 1, shown faint as a guide'),
+                                  ('de-AT', False, 'An Foto 1 ausrichten', 'Rand von Foto 1, blass als Hilfe'), ('de-AT', True, 'An Foto 1 ausrichten', 'Rand von Foto 1, blass als Hilfe'),
+                                  ('bg-BG', False, 'Подравни със снимка 1', 'Ръбът на снимка 1, бледо, за ориентир'), ('bg-BG', True, 'Подравни със снимка 1', 'Ръбът на снимка 1, бледо, за ориентир')):
+        tag = 'v3.34 %s 360 %s' % (loc[:2], 'dark' if dark else 'light')
+        ctx, pg = ctx334(loc, dark, 360)
+        pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
+        shot334(pg, 1); g = pg.evaluate(G334)
+        ok(g['on'] and g['t'] == want and g['aria'] == aria and g['fit'] and g['under'] >= 6 and g['pr'] >= 10 and g['side'] <= 0 and abs(g['w'] - 0.25 * g['view']) < 2,
+           '%s: "⇤ %s" fits under the hint, the faint edge = 25 %% of the view, no side scroll' % (tag, g['t']))
+        if loc != 'en-GB' and not dark: pg.screenshot(path=os.path.join(SHOTS, 'v334-ghost-%s.png' % loc[:2]))
+        ctx.close()
+    b334.close()
 
 srv.shutdown()
 

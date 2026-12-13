@@ -910,6 +910,13 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .th .tx::after { content: ''; position: absolute; inset: -8px; }
 .parts .sum { margin: 6px 0 0; font-size: .82rem; color: var(--muted); }
 #photoCam.nolive .camview { display: none; }
+/* v3.34 (idea B): the right 25 % of the last photo, faint (35 %), on the left of the live view, a dashed edge, "⇤ Line up with photo N" */
+.camghost { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.camghost i { position: absolute; right: 0; display: block; background-size: 100% 100%; background-repeat: no-repeat; opacity: .35; }
+.camghost::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; border-right: 2px dashed rgba(255,255,255,.85); }
+.lineup { position: absolute; left: 10px; top: 104px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); margin: 0; padding: 5px 11px; box-sizing: border-box; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: .8rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.lineup svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.camghost[hidden], .lineup[hidden], #photoCam.sweepmode .camghost, #photoCam.sweepmode .lineup, #photoCam.reading .camghost, #photoCam.reading .lineup { display: none; }
 #secondBtn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .camlight { position: absolute; left: 14px; bottom: 22px; width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
 .camlight svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
