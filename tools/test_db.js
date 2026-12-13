@@ -671,6 +671,50 @@ const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL: ' + msg);
     ok(['soybean flour', 'Soya bean flour'].every(w => LCDB.knownFood(w)), 'soybean flour is known (v3.29)');
   }
 
+  // v3.32 (loss study 13 Dec, gold 1000): rule A "bracket repair" (a "(" left open in a name with commas -> split at the commas),
+  // rule B "comma lost at a line break" (2-3 known names glued where the read has a line break -> split there), and the name index
+  // for the Fix names card (nearName / nearWord / nearFlat / joinedName)
+  {
+    const segs = t => LCDB.labelSegments(t).segs;
+    const A = [
+      ['ro chocolate (no ")")', '6,5% ciocolată cu lapte (zahăr, lapte integral, unt de cacao, masă de cacao, emulsifiant: lecitine', ['lapte integral', 'unt de cacao', 'masă de cacao', 'emulsifiant: lecitine']],
+      ['it chocolate', 'cioccolato 10% (zucchero, pasta di cacao, burro di cacao, emulsionante: lecitina di soia', ['pasta di cacao', 'burro di cacao', 'emulsionante: lecitina di soia']],
+      ['ro "[" and "(" left open', '19 % fulgi de cereale în glazu cu ciocolatã [11% ciocolatã cu lapte (zahăr, masã de cacao, lapte praf integral, unt de cacao]', ['masã de cacao', 'lapte praf integral', 'unt de cacao']],
+      ['de vitamin mix', 'Vitamin- und Mineralstoff- Zubereitung (Mineralstoffe (Kalium, Calcium, Magnesium, Kupfer', ['Calcium', 'Magnesium', 'Kupfer']]];
+    for (const [name, text, want] of A) { const sg = segs(text); ok(want.every(w => sg.includes(w)), 'rule A (v3.32) ' + name + ': ' + JSON.stringify(sg)); }
+    const keepA = [
+      ['closed bracket', 'Wheat flour, cocoa (10%), salt', ['Wheat flour', 'cocoa (10%)', 'salt']],
+      ['small closed group', 'Vitamine (C, E, B6, B12), Salz', ['Vitamine (C, E, B6, B12)', 'Salz']],
+      ['closed group of 2', 'Mehl (Weizen, Roggen), Zucker', ['Mehl (Weizen, Roggen)', 'Zucker']],
+      ['open bracket, no comma', 'Zucker, Wasser (aus Quelle', ['Zucker', 'Wasser (aus Quelle']],
+      ['a comma between digits stays', '6,5% Kakao (Zucker', ['6,5% Kakao (Zucker']]];
+    for (const [name, text, want] of keepA) { const sg = segs(text); ok(JSON.stringify(sg) === JSON.stringify(want), 'rule A (v3.32) must not change: ' + name + ': ' + JSON.stringify(sg)); }
+    const tr = LCDB.labelSegments('Zucker, Kakao (Salz, Öl. Kann Spuren von Nüssen enthalten.');
+    ok(tr.segs.slice(0, tr.traceFrom - 1).join('|') === 'Zucker|Kakao (Salz|Öl.' && tr.segs[tr.traceFrom - 1] === 'Kann Spuren von Nüssen enthalten.', 'rule A (v3.32): the "may contain" part stays after the split names: ' + JSON.stringify(tr));
+    const ls = (t, r) => LCDB.lineSplit(t, r);
+    const B = [
+      ['en class word', 'Water, Sea Salt Emulsifier: Lecithins, Sugar', 'Water, Sea Salt\nEmulsifier: Lecithins, Sugar', 'Water, Sea Salt, Emulsifier: Lecithins, Sugar'],
+      ['en 2 names', 'Vinegar Vegetable Oil, Salt', 'Vinegar\nVegetable Oil, Salt', 'Vinegar, Vegetable Oil, Salt'],
+      ['de', 'mikrobielles Lab Konservierungsstoff: Natamycin*', 'mikrobielles Lab\nKonservierungsstoff: Natamycin*', 'mikrobielles Lab, Konservierungsstoff: Natamycin*'],
+      ['bg', 'млечнокисели култури регулатор на киселинността: калциев хлорид, сол', 'млечнокисели култури\nрегулатор на киселинността: калциев хлорид, сол', 'млечнокисели култури, регулатор на киселинността: калциев хлорид, сол'],
+      ['hu', 'füstaroma tartósítószer: nátrium-nitrit.', 'füstaroma\ntartósítószer: nátrium-nitrit.', 'füstaroma, tartósítószer: nátrium-nitrit.']];
+    for (const [name, text, raw, want] of B) { const got = ls(text, raw); ok(got === want, 'rule B (v3.32) ' + name + ': ' + got); }
+    const keepB = [
+      ['no line break between them', 'Water, Sea Salt Emulsifier: Lecithins', 'Water, Sea Salt Emulsifier:\nLecithins'],
+      ['typed text (no line breaks)', 'Vinegar Vegetable Oil, Salt', 'Vinegar Vegetable Oil, Salt'],
+      ['a percent before the first name', '5% Mascarpone Soft Cheese (Milk), Salt', '5% Mascarpone\nSoft Cheese (Milk), Salt'],
+      ['one known name over 2 lines', 'Sunflower Oil, Salt', 'Sunflower\nOil, Salt'],
+      ['a line break elsewhere only', 'Salt Acidity Regulator: Citric Acid', 'Salt Acidity\nRegulator: Citric Acid']];
+    for (const [name, text, raw] of keepB) { const got = ls(text, raw); ok(got === text, 'rule B (v3.32) must not change: ' + name + ': ' + got); }
+    const top = (r) => (r[0] || [])[1];
+    ok(top(LCDB.nearName('paprlkapulver')) === 'paprikapulver', 'name index (v3.32): "Paprlkapulver" -> paprikapulver first');
+    ok(top(LCDB.nearName('comflour')) === 'cornflour', 'name index (v3.32): "Comflour" -> cornflour (rn / m look alike)');
+    ok(top(LCDB.nearFlat('unfloeroil')) === 'sunflower oil' && top(LCDB.nearFlat('маямебна')) === 'мая хлебна', 'name index (v3.32): lost spaces: "unfloerOil" -> sunflower oil, "маямебна" -> мая хлебна');
+    ok(top(LCDB.nearWord('garfic')) === 'garlic' && LCDB.nearName('gtric acid').some(x => x[1] === 'citric acid'), 'name index (v3.32): word "Garfic" -> garlic; "Gtric Acid" -> citric acid among the close names');
+    ok(LCDB.joinedName('sunfloweroil') === 'sunflower oil' && LCDB.joinedName('zzqx') === null, 'name index (v3.32): a known name written without its space');
+    ok(LCDB.nearName('salz').length === 0 || LCDB.nearName('salz').every(x => x[1] !== 'salz'), 'name index (v3.32): a known name is never its own guess');
+  }
+
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
   process.exit(fails ? 1 : 0);
 })();

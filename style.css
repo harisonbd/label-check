@@ -2215,6 +2215,35 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
   font: inherit; font-size: .84rem; font-weight: 700; line-height: 1.25; cursor: pointer; }
 .g2box .g2may { margin: 0; }
 .qa.g2 .g2fix { margin: 10px 0 0; }
+/* v3.32: the Fix names card on the answer ("Check N names · tap the right name"): one row per name, chips (the best one blue), Edit · Take out · Keep */
+.fxi { margin: 14px 0 2px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
+.fxi-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 10px 14px 6px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.fxi-head { cursor: pointer; }
+.fxi-head svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fxi-head b { font-size: 1rem; font-weight: 750; }
+.fxi-sub { margin-left: auto; font-size: .84rem; color: var(--muted); text-align: right; }
+.fxi-row { padding: 10px 14px 4px; border-top: 1px solid var(--line); }
+.fxi-top { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); }
+.fxi-top b { min-width: 0; color: var(--ink); font-size: .98rem; overflow-wrap: anywhere; }
+.fxi-mk { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--fx) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1.5px var(--fx); }
+.fxi-rd { flex: none; }
+.fxi-none { margin-left: auto; flex: none; font-size: .8rem; }
+.fxi-q { margin: 4px 0 0 20px; font-size: .86rem; color: var(--muted); }
+.fxi-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fxi .fxi-chip { min-height: 44px; max-width: 100%; padding: 4px 14px; border-radius: 22px; font-size: .94rem; line-height: 1.2; text-align: left; overflow-wrap: anywhere; }
+.fxi .fxi-chip.best { border-width: 2px; background: color-mix(in srgb, var(--accent) 14%, var(--card)); font-weight: 700; }
+.fxi-acts { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 2px; }
+.fxi-acts .rx-lnk { min-height: 44px; padding: 0 2px; font-size: .88rem; }
+.fxi-row.done { padding-bottom: 8px; background: color-mix(in srgb, var(--green) 12%, var(--card)); }
+.fxi-dn { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.fxi-ok { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 800; font-size: .85rem; }
+.fxi-dt { flex: 1; min-width: 0; }
+.fxi-dt b, .fxi-dt s { display: block; color: var(--ink); font-size: .98rem; font-weight: 700; overflow-wrap: anywhere; }
+.fxi-dt s { color: var(--muted); font-weight: 600; }
+.fxi-dt small { display: block; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.fxi-dn .rx-lnk { flex: none; min-height: 44px; }
+.fxi-more { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 48px; margin: 0; padding: 4px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--accent); font: inherit; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.fxi-chev { font-size: 1.1rem; }
 /* v3.28: "No list yet": the reason beside the "?", one big button, plain Open Food Facts rows */
 .qa.nolist .qw { flex-direction: row; justify-content: flex-start; text-align: left; gap: 14px; margin: 4px 0 12px; }
 .qa.nolist .qi { width: 80px; height: 80px; border-width: 5px; }

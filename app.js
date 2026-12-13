@@ -246,7 +246,7 @@
   }).catch(() => { /* offline before the first visit: the old rules */ }).then(() => misreadsLoad());
   const dbReady = (window.LCDB ? LCDB.load('data/') : Promise.reject(new Error('db.js missing')))
     .then(info => (LCDB.addWords ? lexWords().then(() => info) : info))
-    .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); setTimeout(() => { try { if (LCDB.guessFood) LCDB.guessFood('Warmupx'); } catch (e) { /* ignore */ } }, 4000); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
+    .then(info => { DBINFO = info; setTimeout(() => { try { LCDB.suggestCosmetic('Warmup index'); } catch (e) { /* ignore */ } }, 2500); setTimeout(() => { try { if (LCDB.guessFood) LCDB.guessFood('Warmupx'); } catch (e) { /* ignore */ } }, 4000); setTimeout(() => { try { if (LCDB.nameIndex) LCDB.nameIndex(LEXALL); } catch (e) { /* ignore */ } }, 5500); return info; })   // v2.18.1: build the fix-suggestion index while idle, not on the first Cosmetic tap
     .catch(() => { DBINFO = false; return null; });
 
   // ---------- Our product list (data/products.json): products the online databases do not have ----------
@@ -1619,6 +1619,7 @@
     ].filter(Boolean));
     renderGroups();
     r.hidden = false;
+    if ($('fxInline')) fxiFill();                                       // v3.32: the chips come after the answer
     if (history.state && history.state.sheet && history.state.code === p.code) sheetDress(r);   // v3.15
     againNote();                                                       // v3.20
     return a;
@@ -1977,7 +1978,8 @@
     const photo = !!(p.read && p.read.photo), grey2 = (a.verdict === 'partial') && photo && !a.unrec && !ask2;
     const why2 = askK || !photo || a.verdict !== 'partial' ? null : a.noList ? t('qa.recheckLine') : a.weak ? t('cap.' + a.weak) : grey2 ? t('cap.' + (a.unknown ? 'Glare' : 'Few')) : null;
     // v3.31: the ask card holds the reason and the button (the small reason line and the link are not shown then)
-    const second = askK ? ask2Card(p, askK) : ask2 || why2 ? el('button', { class: 'linkbtn g2link', id: 'secondBtn', type: 'button', text: t(ask2 ? 'g2.second' : 'btn.second'), onclick: () => secondPhoto(p) }) : null;
+    const two = marksOn(p) || (p.read && p.read.photos) >= 2;   // v3.32: a list joined from 2+ photos has its 2nd photo
+    const second = askK ? ask2Card(p, askK) : ask2 || (why2 && !two) ? el('button', { class: 'linkbtn g2link', id: 'secondBtn', type: 'button', text: t(ask2 ? 'g2.second' : 'btn.second'), onclick: () => secondPhoto(p) }) : null;
     // what you accepted in this product, with "Undo" (as before)
     const accRows = a.rows.filter(r => r.accepted);
     const acc = accRows.length ? el('ul', { class: 'qlist qacc', id: 'qAcc' }, accRows.map(r => el('li', { class: 'qacc-li' },
@@ -1986,7 +1988,7 @@
       el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))) : null;
     return el('section', { class: 'qa g2 v-' + v, id: 'answer', 'aria-label': word }, ...[
       hero, boxes, why,
-      fixN ? el('button', { class: 'g2fix', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('span', { text: tn('g2.fixN', fixN) })) : null,
+      fxiCard(p, items, go),   // v3.32: "Check N names · tap the right name" (was the line "✎ N names to fix")
       tileRow,
       why2 ? el('p', { class: 'g2small', id: 'capHint', text: why2 }) : null,
       second,
@@ -3388,12 +3390,22 @@
     p.texts = (p.texts || []).map(x => (x === old ? text : x));
   }
   function readChanged(p, msg) { saveProduct(p); settingsChanged(); if (msg) toast(msg); }
+  // v3.32: where a name of the list stands in its text: the place where it is a whole name (a short name like "st" is also inside
+  // "Roasted": "Take out" took the letters out of that word); else the first place, as before
+  function nameAt(txt, s) {
+    const first = txt.indexOf(s);
+    for (let i = first; i >= 0; i = txt.indexOf(s, i + 1)) {
+      const b = txt.slice(0, i).replace(/\s+$/, ''), a = txt.slice(i + s.length).replace(/^\s+/, '');
+      if ((!b || /[,;:(\[•·]$/.test(b)) && (!a || /^[,;.)\]•·]/.test(a))) return i;
+    }
+    return first;
+  }
   // v2.93 (user's tea: "Brombeerblätter* Rotbusch*. Kamille" typed as "Rotbusch, Kamille" became "Brombeerblätter* Rotbusch"):
   // a name the app read as its own name stays its own name after a change: a comma before it when the text had none
   const sepBefore = (txt, i) => { const b = txt.slice(0, i).replace(/\s+$/, ''); return /[*%)\]]$/.test(b) && /\s$/.test(txt.slice(0, i)) ? b + ', ' : txt.slice(0, i); };   // "Brombeerblätter* Rotbusch" -> "…*, Rotbusch"
   function readFix(p, it, to, quiet) {
     if (it.r.kind !== 'food') { if (quiet) teachQuiet(it.r.text, to); else teach(it.r.text, to); return; }
-    const txt = p.ingredientsText || '', i = txt.indexOf(it.r.text);
+    const txt = p.ingredientsText || '', i = nameAt(txt, it.r.text);
     if (i < 0) return;
     setText(p, sepBefore(txt, i) + to + txt.slice(i + it.r.text.length));
     p.readFixed = (p.readFixed || []).concat({ from: it.r.text, to });
@@ -3454,7 +3466,7 @@
   }
   // v2.38 (user 27 Nov): "letting it know it's ok, and the other ingredients it thinks are actually food description"
   function readDrop(p, it, quiet) {
-    const txt = p.ingredientsText || '', s = it.r.text, i = txt.indexOf(s);
+    const txt = p.ingredientsText || '', s = it.r.text, i = nameAt(txt, s);
     if (i < 0) return;
     let a0 = i, b0 = i + s.length;
     const after = txt.slice(b0).match(/^\s*[,;]\s*/), before = txt.slice(0, a0).match(/\s*[,;:]\s*$/);
@@ -3491,7 +3503,7 @@
   }
   // put new text in place of one name of the list (a comma in the new text makes several names)
   function readReplace(p, it, text, msg, quiet) {
-    const txt = p.ingredientsText || '', s = it.r.text, i = txt.indexOf(s);
+    const txt = p.ingredientsText || '', s = it.r.text, i = nameAt(txt, s);
     if (i < 0) return;
     const to = String(text || '').replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim();
     if (!to) { readPick = null; readEdit = false; readDrop(p, it, quiet); return; }
@@ -4053,7 +4065,7 @@
   function fixQueue(p, items) {
     if (!fixOn || okedBy(p)) return [];
     const done = new Set(fixOn.done.map(d => d.key)), lk = it => fixOn.later.indexOf(fxKey(p, it));
-    return items.map((it, i) => [it, i]).filter(([it]) => doubtOf(p, it) && !done.has(fxKey(p, it)))
+    return items.map((it, i) => [it, i]).filter(([it]) => (doubtOf(p, it) || (fixOn.also || []).includes(fxKey(p, it))) && !done.has(fxKey(p, it)))
       .sort((a, b) => lk(a[0]) - lk(b[0]) || a[1] - b[1]).map(x => x[0]);
   }
   function openFix(p, it) {
@@ -4165,7 +4177,7 @@
     if (n) readChanged(p);
   }
   // what one choice changed (new entries only), so each change can be undone by itself, also later from the end list
-  const FX_FIELDS = ['readFixed', 'readEdited', 'readDropped', 'readKept', 'readSure', 'fxLog'];
+  const FX_FIELDS = ['readFixed', 'readEdited', 'readDropped', 'readKept', 'readSure', 'fxLog', 'roKeep'];   // v3.32: + roKeep
   function fixSnap(p) {
     const s = { text: p.ingredientsText, taught: Object.assign({}, state.taught), dropAt: Object.keys(p.readDropAt || {}) };
     FX_FIELDS.forEach(f => { s[f] = (p[f] || []).slice(); });
@@ -4309,6 +4321,230 @@
       if (!out.length && one.length >= 8) for (let n = one.length - 3; n >= 4; n--) { const x = one.slice(0, n); if (known(x)) { add({ name: x, sub: 'fxs.subPart' }, x); break; } }
     }
     return out.slice(0, 3);
+  }
+  // ---------- v3.32 (user 13 Dec: "yes … so you just pick and choose and it corrects it", mockup "Fix names: pick from 2-3 guesses, right on
+  // the answer", then "yes good add on the buttons/pills … lets do it"): on the answer a card "Check N names · tap the right name" takes
+  // the place of the line "✎ N names to fix". One row per name the app is not sure of, in label order, at most 3 (then "N more names ›"
+  // = the Fix names screen): Read: "…" + 1-3 chips (the best first, blue) + ✎ Edit · Take out · Keep; "no close name" when there is no
+  // chip. A tap on a chip fixes the name at once (✓ row "Fixed · was …" with Undo, a short toast); the list is checked again.
+  // Not sure = today's names to fix + on a Romanian list a known word that lost ă / ș / ț (data/ro-letters.txt: "lecitin" -> lecitină).
+  // Chips come only from the app's own data (names DB, lexicon, misreads.txt, ro-letters.txt, the app's guesses), only when the best
+  // guess changes at most 30 % of the letters, ranked by look-alike letters - 3 x bigram Dice + how common the words are (measured on
+  // gold 1000: one tap fixes 18.6 % of the misread names). A list joined from 2+ photos also offers the other photos' readings of that
+  // name first. Never a change without a tap. Worked out after the answer is drawn, one name at a time (the answer never waits).
+  const FXI_ROWS = 3, FXI_NEAR = 0.3;
+  const FXI_CLS = /^([^:：(]{2,40})[:：]\s*(.+)$/u;
+  const fxiCache = new Map(), fxiKn = new Map(), fxiTimes = [];
+  let fxiDone = null, fxiLive = null, fxiTimer = 0;            // fxiDone = { code, rows: [your taps on the card] } (shown with Undo)
+  const fxiBase = s => LCDB.norm(String(s).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' ').replace(/[*]/g, ' ')).replace(/^(?:\d+\s+)+|(?:\s+\d+)+$/g, '').trim();
+  const fxiCyr = s => /[а-я]/.test(s);
+  const fxiIx = () => LCDB.nameIndex(LEXALL);
+  const fxiKnown = k => { if (fxiIx().names.has(k)) return true; if (fxiKn.has(k)) return fxiKn.get(k); const v = nameKnown(k); fxiKn.set(k, v); return v; };
+  const fxiFreq = k => { const ix = fxiIx(), ws = k.split(' ').filter(w => w.length >= 3); return ws.length ? Math.min(...ws.map(w => ix.wf.get(w) || 0)) : 0; };
+  const fxiAllW = k => { const ix = fxiIx(); return k.split(' ').every(w => ix.allW.has(w) || w.length < 3 || /\d/.test(w)); };
+  const fxiScore = c => c.dO - 3 * c.dc - 0.25 * Math.log10(1 + c.fr) + (c.kn ? 0 : 0.5) + (c.scr ? 0 : 3);
+  // the candidates for one read name S: close known names, word by word, lost spaces, the app's own guesses
+  function fxiPool(S, ro) {
+    const q = fxiBase(S), ws = q ? q.split(' ') : [];
+    if (q.replace(/[\s\d]/g, '').length < 3 || ws.length > 6) return { q, list: [] };
+    const ix = fxiIx(), pool = new Map();
+    const put = (k, src, to) => { if (!k || k === q) return; const o = pool.get(k); if (o) { if (!o.src.includes(src)) o.src += '+' + src; if (to && !o.to) o.to = to; return; } pool.set(k, { k, src, to }); };
+    for (const [, k] of LCDB.nearName(q)) put(k, 'name');
+    const roDisp = new Map(), roOn = ro && ROLET;
+    const alts = ws.map(w => {
+      const r = roOn && ROLET.get(w), ra = r ? [[0.2, LCDB.norm(r)]] : [];
+      if (r) roDisp.set(LCDB.norm(r), r);
+      if (ix.allW.has(w) || w.length < 3 || /\d/.test(w)) return [[0, w]].concat(ra);
+      const a = LCDB.nearWord(w), m = MISREAD && MISREAD.w.get(w);
+      if (m) a.unshift([0.2, LCDB.norm(m)]);
+      return ra.concat(a.length ? a : [[0, w]]);
+    });
+    let cur = [[0, []]];
+    for (const a of alts) { const nx = []; for (const [d, pth] of cur) for (const [d2, w] of a) nx.push([d + d2, pth.concat(w)]); cur = nx.sort((x, y) => x[0] - y[0]).slice(0, 12); }
+    for (const [d, pth] of cur) if (d > 0) {
+      let to = null;
+      if (roDisp.size && pth.some((w, i) => w !== ws[i] && roDisp.has(w))) {   // the Romanian form in the label's own letters
+        try {
+          const tk = String(S).split(/(\s+)/); let wi = 0;
+          to = tk.map(x => {
+            if (/^\s+$/.test(x)) return x;
+            const nk = LCDB.norm(x); if (!nk) return x;
+            const parts = nk.split(' '), out = parts.length === 1 && wi < pth.length && pth[wi] !== ws[wi] && roDisp.has(pth[wi]) ? caseLike(x.replace(/[^\p{L}]+$/u, ''), roDisp.get(pth[wi])) + (x.match(/[^\p{L}]+$/u) || [''])[0] : null;
+            wi += parts.length; return out || x;
+          }).join('');
+        } catch (e) { to = null; }
+      }
+      put(pth.join(' '), 'words', to);
+    }
+    const flat = q.replace(/ /g, '');
+    if (ws.length > 1) { const j = LCDB.joinedName(flat); if (j) put(j, 'join'); }
+    if (flat.length >= 6 && ws.some(w => w.length >= 6 && !ix.allW.has(w))) for (const [, k] of LCDB.nearFlat(flat)) if (k && k.includes(' ')) put(k, 'flat');
+    if (ws.length === 1 && q.length >= 8) for (let i = 3; i <= q.length - 3; i++) { const a = q.slice(0, i), b = q.slice(i); if (ix.allW.has(a) && ix.allW.has(b) && fxiKnown(a + ' ' + b)) put(a + ' ' + b, 'space'); }
+    if (ws.length <= 4) try { for (const c of nearNames(S, 'food')) { if (c.split) put(LCDB.norm(c.split[0]) + ' ' + LCDB.norm(c.split[1]), 'split', c.split.join(', ')); else put(LCDB.norm(c.name), 'near'); } } catch (e) { /* none */ }
+    try { for (const g of LCDB.guessFood(S, 3)) put(LCDB.norm(g), 'guess', g); } catch (e) { /* none */ }
+    const qc = fxiCyr(q);
+    const list = [...pool.values()].map(c => {
+      const kf = c.k.replace(/ /g, ''), big = Math.max(q.length, c.k.length) + 2;
+      c.dO = LCDB.ocrDist(q, c.k, big); c.dc = bigramDice(flat, kf); c.fr = fxiFreq(c.k); c.kn = fxiKnown(c.k); c.scr = fxiCyr(c.k) === qc;
+      if (c.src.startsWith('flat')) c.dO = Math.min(c.dO, LCDB.ocrDist(flat, kf, big) + 0.3);
+      if (!c.to) { try { c.to = LCDB.rebuildGuess(String(S), q, c.k); } catch (e) { c.to = c.k; } }
+      return c;
+    });
+    return { q, list };
+  }
+  // + a class word kept ("Acidity Regulators: Gtric Acid" -> "Acidity Regulators: Citric Acid"); only known names or known words
+  function fxiCands(S, ro) {
+    if (String(S || '').split(/\s+/).filter(Boolean).length > 8) return { q: fxiBase(S), list: [] };   // glued text, not a name
+    const res = fxiPool(S, ro), ix = fxiIx();
+    let list = res.list.slice();
+    const m = String(S).match(FXI_CLS);
+    if (m) {
+      const hk = LCDB.norm(m[1]), hws = hk.split(' ');
+      let headOk = false; try { headOk = hws.length <= 3 && (fxiKnown(hk) || hws.every(w => ix.allW.has(w)) || classRestKnown(m[1] + ': salt')); } catch (e) { /* no */ }
+      if (hk && headOk && !fxiKnown(LCDB.norm(m[2]))) {
+        const sub = fxiPool(m[2], ro), head = m[1].trim(), seen = new Set(list.map(c => c.k));
+        for (const c of sub.list) { const k = hk + ' ' + c.k; if (seen.has(k)) continue; seen.add(k); list.push(Object.assign({}, c, { k, to: head + ': ' + c.to, src: 'class+' + c.src })); }
+      }
+    }
+    return { q: res.q, list: list.filter(c => c.kn || fxiAllW(c.k)) };
+  }
+  // the chips for one read name: the best 3, the 2nd / 3rd only within 2 points of the best; none when the best changes > 30 % of the letters
+  function nameGuesses(S, ro) {
+    const res = fxiCands(S, ro), top = res.list.slice().sort((a, b) => fxiScore(a) - fxiScore(b)).slice(0, 3);
+    if (!top.length) return { chips: [], near: false, rel: null };
+    const b = top[0], rel = b.dO / Math.max(1, res.q.replace(/ /g, '').length), near = rel <= FXI_NEAR;
+    const chips = top.filter((c, i) => i === 0 || fxiScore(c) <= fxiScore(b) + 2);
+    return { chips: near ? chips.map(c => ({ to: c.to, k: c.k })) : [], near, rel, all: chips.map(c => c.to) };
+  }
+  // a Romanian list (read from a photo): the reader has no ă, ș, ț
+  function roList(p) {
+    if (!ROLET || !p || !(p.read && p.read.photo) || (p.kind && p.kind !== 'food')) return false;
+    const s = p.ingredientsText || '', hl = headingLang(s);
+    if (hl) return false;
+    const ms = new Set([...LCDB.norm(s).matchAll(RO_MARK)].map(m => m[0]));
+    return ms.size >= 2 || /[ăâîșțşţ]/i.test(s);
+  }
+  function roUnsure(p, it) {
+    if (it.state !== 'known' || it.r.kind !== 'food' || (p.roKeep || []).includes(mkKey(it.r.text))) return false;
+    return fxiBase(it.r.text).split(' ').some(w => w && ROLET.get(w) && LEXALL && LEXALL.has(w));
+  }
+  // the names of the card, in label order: { it, i, kind } (kind = doubtOf, or 'ro')
+  function fxiRowsOf(p, items) {
+    if (okedBy(p)) return [];
+    const ro = roList(p);
+    return items.map((it, i) => ({ it, i, kind: doubtOf(p, it) || (ro && roUnsure(p, it) ? 'ro' : '') })).filter(x => x.kind);
+  }
+  const fxiKey = (p, it) => p.code + '\u0001' + it.r.text + '\u0001' + ((p.read && p.read.marks && p.read.marks.m.length) || 0);
+  // the other photos' readings of the name (a list joined from 2+ photos): known readings first
+  function fxiReads(p, it, kind) {
+    const mk = photoMark(p, it);
+    if (!mk || !mk.r) return [];
+    const own = mkKey(readText(p, it)), seen = new Set(), out = [];
+    for (const r of mk.r) { if (!r) continue; const k = mkKey(r); if (!k || seen.has(k) || (k === own && kind !== 'dis')) continue; seen.add(k); out.push({ reading: r, own: k === own, kn: nameKnown(r) }); }
+    return out.sort((a, b) => (b.kn - a.kn) || (b.own - a.own));
+  }
+  function fxiChipsOf(p, it, kind) {
+    const t0 = performance.now(), out = [], seen = new Set([fwN(readText(p, it)), fwN(it.r.text)]);
+    const add = c => { const k = fwN(c.to); if (!k || (seen.has(k) && !c.own) || out.some(x => fwN(x.to) === k)) return; seen.add(k); out.push(c); };
+    if (kind === 'one') return { chips: [{ label: t('rq.right', { name: cleanSeg(readText(p, it)) }), to: '', sure: true }] };   // only 1 photo read it: "✓ Right"
+    for (const r of fxiReads(p, it, kind)) add({ label: cleanSeg(r.reading), to: r.reading, read: true, own: r.own });
+    {
+      let g = { chips: [] };
+      try { g = nameGuesses(it.r.text, roList(p)); } catch (e) { /* no chips */ }
+      for (const c of g.chips) add({ label: fxLabel(it, c.to), to: cap(c.to) });   // what you tap is what goes into the list ("Sunflower Oil")
+    }
+    fxiTimes.push(Math.round(performance.now() - t0)); if (fxiTimes.length > 50) fxiTimes.shift();
+    return { chips: out.slice(0, 3) };
+  }
+  function fxiCard(p, items, go) {
+    const open = fxiRowsOf(p, items), done = fxiDone && fxiDone.code === p.code ? fxiDone.rows : [];
+    if (!open.length && !done.length) { fxiLive = null; return null; }
+    const shown = open.slice(0, FXI_ROWS), more = open.length - shown.length;
+    fxiLive = { code: p.code, rows: shown };
+    const rows = shown.map((x, j) => ({ at: x.i, el: fxiRow(p, x, j) })).concat(done.map((d, j) => ({ at: d.at - 0.5, el: fxiDoneRow(p, d, j) }))).sort((a, b) => a.at - b.at);
+    const head = open.length
+      ? el('button', { class: 'fxi-head', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('b', { id: 'fxiHead', text: tn('fxi.head', open.length) }), el('span', { class: 'fxi-sub', text: t('fxi.sub') }))
+      : el('div', { class: 'fxi-head' }, el('span', { class: 'fxi-ok', 'aria-hidden': 'true', text: '✓' }), el('b', { id: 'fxiHead', text: t('fxs.allDone') }));
+    return el('section', { class: 'fxi', id: 'fxInline', 'aria-labelledby': 'fxiHead' }, head, ...rows.map(x => x.el),
+      more > 0 ? el('button', { class: 'fxi-more', id: 'fxiMore', type: 'button', onclick: () => openFix(p) }, el('span', { text: tn('fxi.more', more) }), el('span', { class: 'fxi-chev', 'aria-hidden': 'true', text: '›' })) : null);
+  }
+  function fxiRow(p, x, j) {
+    const { it, kind } = x, g = fxiCache.get(fxiKey(p, it)), name = rawSeg(readText(p, it)).replace(/\.$/, '');
+    const pending = !g && kind !== 'one', chips = kind === 'one' ? fxiChipsOf(p, it, kind).chips : g ? g.chips : [];
+    const note = pending ? null : kind === 'one' ? t('rq.mkOne') : chips.length ? null : t('fxi.none');
+    return el('div', { class: 'fxi-row', id: 'fxiRow' + j, 'data-k': kind, 'data-pending': pending ? '1' : null },
+      el('div', { class: 'fxi-top' }, el('i', { class: 'fxi-mk', 'aria-hidden': 'true' }), el('span', { class: 'fxi-rd', text: t('rd.read') }), el('b', { text: '“' + name + '”' }),
+        note ? el('span', { class: 'fxi-none', text: note }) : null),
+      kind === 'one' || kind === 'dis' ? el('p', { class: 'fxi-q', text: t(kind === 'one' ? 'rq.qOne' : 'rq.qDis') }) : null,   // the photos' question, as on the Fix names screen
+      chips.length ? el('div', { class: 'fxi-chips', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...chips.map((c, k) => el('button', {
+        type: 'button', class: 'fx-opt fxi-chip' + (k ? '' : ' best'), id: 'fxiChip' + j + '_' + k, 'aria-label': t('fxi.chipAria', { from: name, to: c.label }), text: c.label, onclick: () => fxiPick(p, it, x.i, c) }))) : null,
+      el('div', { class: 'fxi-acts' },
+        el('button', { type: 'button', class: 'rx-lnk', id: 'fxiEdit' + j, text: t('fxi.edit'), onclick: () => fxiEdit(p, it) }),
+        el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxiOut' + j, text: t('fxi.out'), onclick: () => fxiGo(p, it, x.i, 'drop', '', () => fxSave(p, it, { drop: true })) }),
+        kind === 'one' ? null : el('button', { type: 'button', class: 'rx-lnk mut', id: 'fxiKeep' + j, text: t('fxi.keep'), onclick: () => fxiKeep(p, it, x) })));
+  }
+  function fxiDoneRow(p, d, j) {
+    const main = d.how === 'fix' ? d.to : d.from;
+    const sub = d.how === 'fix' ? t('fxi.fixed', { from: d.from }) : t(d.how === 'drop' ? 'fxi.out2' : d.how === 'sure' ? 'fxi.sure' : 'fxi.kept');
+    return el('div', { class: 'fxi-row done', id: 'fxiDone' + j, 'data-how': d.how },
+      el('div', { class: 'fxi-dn' }, el('span', { class: 'fxi-ok', 'aria-hidden': 'true', text: '✓' }),
+        el('span', { class: 'fxi-dt' }, el(d.how === 'drop' ? 's' : 'b', { text: main }), el('small', { text: sub })),
+        el('button', { type: 'button', class: 'rx-lnk', id: 'fxiUndo' + j, text: '↶ ' + t('fx.undo'), onclick: () => fxiUndo(p, d) })));
+  }
+  // the chips of the rows on the screen, one name per step (a row shows its chips as soon as they are ready)
+  function fxiFill() {
+    clearTimeout(fxiTimer);
+    const step = () => {
+      const L = fxiLive, cur = state.current;
+      if (!L || !cur || cur.p.code !== L.code || (fixOn && fixOn.code === L.code)) return;
+      const p = cur.p, j = L.rows.findIndex(x => x.kind !== 'one' && !fxiCache.has(fxiKey(p, x.it)));
+      if (j < 0) return;
+      const x = L.rows[j];
+      fxiCache.set(fxiKey(p, x.it), fxiChipsOf(p, x.it, x.kind));
+      if (fxiCache.size > 400) fxiCache.delete(fxiCache.keys().next().value);
+      const old = document.getElementById('fxiRow' + j);
+      if (old && old.dataset.pending) old.replaceWith(fxiRow(p, x, j));
+      fxiTimer = setTimeout(step, 0);
+    };
+    fxiTimer = setTimeout(step, 30);
+  }
+  // one tap on the card: saved at once with the existing saves; the row shows "✓ … · Undo", a short toast, the list is checked again
+  function fxiGo(p, it, at, how, to, run, typed) {
+    const from = rawSeg(readText(p, it)).replace(/\.$/, ''), before = fixSnap(p);
+    if (!fxiDone || fxiDone.code !== p.code) fxiDone = { code: p.code, rows: [] };
+    const row = { at, how, from, to: String(to || ''), rec: null };
+    fxiDone.rows.push(row);
+    run();
+    if (typed && typed.length) fixKeepTyped(p, typed);
+    const rec = Object.assign(fixDiff(p, before), { key: fxKey(p, it), from, to: row.to });
+    const changed = rec.textBefore !== rec.textAfter || FX_FIELDS.some(f => rec[f].length) || rec.dropAt.length || Object.keys(rec.taught).length;
+    if (changed) row.rec = rec; else fxiDone.rows = fxiDone.rows.filter(x => x !== row);
+    renderResult(p);
+    const short = x => (x.length > 34 ? x.slice(0, 32).trim() + '…' : x);
+    if (changed) toast(how === 'fix' ? t('fxi.toast', { from: short(from), to: short(row.to) }) : how === 'drop' ? t('read.droppedToast', { text: short(from) }) : how === 'sure' ? t('rq.sureToast', { name: short(from) }) : t('read.keptToast', { name: short(from) }),
+      { label: t('fx.undo'), run: () => fxiUndo(p, row) });
+  }
+  function fxiPick(p, it, at, c) {
+    if (c.sure || (c.read && c.own)) { fxiGo(p, it, at, 'sure', '', () => rqSure(p, it)); return; }   // "✓ Right" / the photos disagree: this one is right
+    if (c.read) { fxiGo(p, it, at, 'fix', c.label, () => rqPick(p, it, c.to), [c.to]); return; }        // another photo's reading (as on the Fix names screen)
+    fxiGo(p, it, at, 'fix', c.label, () => fxSave(p, it, { to: c.to }));
+  }
+  function fxiKeep(p, it, x) {
+    if (x.kind === 'ro') fxiGo(p, it, x.i, 'keep', '', () => { p.roKeep = (p.roKeep || []).concat(mkKey(it.r.text)); readChanged(p); });
+    else if (x.kind === 'one' || x.kind === 'dis') fxiGo(p, it, x.i, 'sure', '', () => rqSure(p, it));
+    else fxiGo(p, it, x.i, 'keep', '', () => fxSave(p, it, { keep: true }));
+  }
+  function fxiUndo(p, row) {
+    if (fxiDone && fxiDone.code === p.code) fxiDone.rows = fxiDone.rows.filter(x => x !== row);
+    if (row.rec) fixUndo(p, row.rec); else renderResult(p);
+  }
+  // ✎ Edit = the Fix names screen at this name, typing
+  function fxiEdit(p, it) {
+    if (!fixOn || fixOn.code !== p.code) fixOn = { code: p.code, done: [], later: [], cur: null, typing: false, more: false };
+    const k = fxKey(p, it);
+    if (!doubtOf(p, it)) fixOn.also = (fixOn.also || []).filter(x => x !== k).concat(k);
+    openFix(p, it);
+    if (fixOn) { fixOn.typing = true; renderResult(p); }
   }
   // the spot of the name on the photo: 84 px, the whole name (all its lines) in an orange frame; a tap shows the whole photo
   const fxPc = v => (Math.round(v * 10000) / 100) + '%';
@@ -8190,6 +8426,7 @@
   async function readOut(r, used, how) {
     const fromList = listFromPieces(tsvPieces(r.tsv));
     let text = repairNames(cleanOcr(fromList || r.text));
+    if (LCDB.lineSplit) text = LCDB.lineSplit(text, fromList || r.text);   // v3.32: a comma lost at a line end (loss study rule B)
     // v2.94: the lists in the other languages check this list. The box (Auto) often holds only one list: the other lists come
     // from the finder's read of the whole photo
     let blocks = listBlocks(r.text);
@@ -10766,7 +11003,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b) => savePhotos(c, f, b), matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
     edgeCuts, edgeCut, askOf, readEdge: () => lastRead && lastRead.edge, findBox: () => findBox, autoState: () => (autoCam ? { st: autoCam.st, done: autoCam.done, hold: !!autoCam.hold, age: Date.now() - autoCam.t0 } : null) };   // v3.31
 

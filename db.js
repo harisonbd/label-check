@@ -1022,9 +1022,86 @@
     // starts with a footnote mark (* ¹ or a small number) and is a farming / process note is no ingredient
     const note = x => /^\s*(?:[*¹²³⁴†‡]+|[1-4][.)]?\s)\s*[*¹²³⁴†‡]*\s*(?:(?:aus|from|of|issu\s+de|da|de|от|z|ze|iz|uit|van)\s+(?:\p{L}+[\s-]+){0,2}(?:biolog|ökolog|organic|bio\b|kontroll|контрол|биолог|ekolog|ecolog)|milchsauer|lactic|vergoren|fermented)/iu.test(x);
     const keep = x => !amount(x) && !note(x);
-    const main = splitIngredients(m ? s.slice(0, m.index) : s, true).filter(keep);
-    const traces = m ? splitIngredients(s.slice(m.index), true).filter(keep) : [];
+    const main = splitIngredients(m ? s.slice(0, m.index) : s, true).flatMap(openSplit).filter(keep);
+    const traces = m ? splitIngredients(s.slice(m.index), true).flatMap(openSplit).filter(keep) : [];
     return { segs: main.concat(traces), traceFrom: m ? main.length + 1 : Infinity };
+  }
+  // v3.32 (loss study 13 Dec, gold 1000, rule A "bracket repair"): the reader lost a ")" (or read it as another sign), so a "(" or "["
+  // never closes and pulls every name after it into one long name ("6,5% ciocolată cu lapte (zahăr, lapte integral, unt de cacao, …"
+  // = 1 name instead of 6). A name with more "(" / "[" than ")" / "]" and a comma or ";" is split at them, like a closed group (a
+  // comma before a digit stays: "6,5%"). Measured on the 1000 stored reads: +48 names, 0 lost.
+  function openSplit(seg) {
+    if (isHead(seg)) return [seg];
+    const o = (seg.match(/[(\[]/g) || []).length, c = (seg.match(/[)\]]/g) || []).length;
+    if (o <= c || !/[,;]/.test(seg)) return [seg];
+    const parts = seg.split(/[,;](?!\d)/).map(x => x.trim()).filter(Boolean);
+    return parts.length > 1 ? parts : [seg];
+  }
+  // v3.32 (loss study rule B "comma lost at a line break"): a name the data does not know, made of 2 or 3 names it knows, where the
+  // read has a line break between them, is 2-3 names: the reader lost the comma at the line end ("Sea Salt" + line break +
+  // "Emulsifier: Lecithins"). Only for a photo read: raw = the read with its line breaks. A comma goes into the text there.
+  // Not when the first part starts with a percent ("5% Mascarpone" + "Soft Cheese (Milk)": one name over 2 lines).
+  // Measured on the 1000 stored reads: +18 names, -1 (the percent rule takes that 1 away).
+  const nnb = s => norm(String(s).replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').replace(/[*]/g, ' ')).replace(/^(?:\d+\s+)+|(?:\s+\d+)+$/g, '').trim();
+  // the app's name key (app.js crossKey): no brackets, amounts, class word before a colon, marks
+  const nameKey = s => norm(unHead(String(s)).replace(/\([^()]*\)|\[[^\]]*\]/g, ' ').replace(/\d+(?:[.,]\d+)?\s*(?:%|g|mg|kg|ml)(?!\p{L})/gu, ' ').replace(/^[^:：(]{2,40}[:：]\s*/, '').replace(/[*¹²³†‡]/g, ' '))
+    .replace(/^(?:\d+\s+)+|(?:\s+\d+)+$/g, '').trim();
+  function lineSplit(text, raw) {
+    text = String(text || ''); raw = String(raw || '');
+    if (!FOODNAMES || !FOOD || !/\n/.test(raw) || !text) return text;
+    const memo = new Map();
+    const exactKnown = s => {
+      const k = nameKey(s);
+      if (!k) return false;
+      if (FOODNAMES.has(k)) return true;
+      try { const a = checkFood(s, 'en').additives; return a.length === 1 && (norm(a[0].matched || '') === k || (/^e\s?\d{3}/.test(k) && k.replace(/\s/g, '').length <= 6)); } catch (e) { return false; }
+    };
+    const wholeKnown = s => { const c = 'w|' + s; if (memo.has(c)) return memo.get(c); const k = nnb(s); const v = !!k && (FOODNAMES.has(k) || (!/:/.test(s) && exactKnown(s))); memo.set(c, v); return v; };
+    const letters = x => x.replace(/[^\p{L}]/gu, '').length;
+    function splitKnown(s, depth) {
+      if (wholeKnown(s)) return null;
+      const w = s.trim().split(/\s+/);
+      if (w.length < 2) return null;
+      const cands = [];
+      for (let k = 1; k < w.length; k++) {
+        const h = w.slice(0, k).join(' '), tl = w.slice(k).join(' ');
+        if (letters(h) < 3 || letters(tl) < 3 || /:/.test(h) || !wholeKnown(h)) continue;
+        let parts = null;
+        if (wholeKnown(tl) || (/:/.test(tl) && exactKnown(tl))) parts = [h, tl];
+        else if (depth > 0) { const r2 = splitKnown(tl, depth - 1); if (r2) parts = [h, ...r2]; }
+        if (parts) cands.push({ parts, pre: /:/.test(parts[1]) ? parts[1].split(':')[0].trim().split(/\s+/).length : 0 });
+      }
+      if (!cands.length) return null;
+      cands.sort((a, b) => a.pre - b.pre);
+      return cands[0].parts;
+    }
+    const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const edge = (x, last) => { const ws = x.trim().split(/\s+/); return (last ? ws[ws.length - 1] : ws[0]).replace(/[^\p{L}\p{N}]/gu, ''); };
+    let out = text;
+    for (const seg of labelSegments(text).segs) {
+      if (isHead(seg) || seg.split(/\s+/).length < 2) continue;
+      const r = splitKnown(seg, 1);
+      if (!r || /^\s*\d+(?:[.,]\d+)?\s*%/.test(r[0])) continue;
+      let lined = true;
+      for (let j = 0; j < r.length - 1 && lined; j++) {
+        const a = edge(r[j], true), b = edge(r[j + 1], false);
+        if (!a || !b || !new RegExp(esc(a) + '[^\\p{L}\\n]*\\n\\s*[^\\p{L}]*' + esc(b), 'u').test(raw)) lined = false;
+      }
+      if (!lined) continue;
+      const at = out.indexOf(seg);
+      if (at < 0) continue;
+      // the commas go after the last word of each part but the last (the words of the name, in order)
+      const ws = [...seg.matchAll(/\S+/g)];
+      let cut = 0, piece = seg, shift = 0;
+      for (let j = 0; j < r.length - 1; j++) {
+        cut += r[j].trim().split(/\s+/).length;
+        const w = ws[cut - 1], end = w.index + w[0].length + shift;
+        if (/[,;]$/.test(w[0])) continue;
+        piece = piece.slice(0, end) + ',' + piece.slice(end); shift++;
+      }
+      if (piece !== seg) out = out.slice(0, at) + piece + out.slice(at + seg.length);
+    }
+    return out;
   }
 
   function checkFood(text, lang) {
@@ -1422,6 +1499,45 @@
     return guessIdx;
   }
   const guessMax = n => (n <= 4 ? 0.8 : n <= 7 ? 1.4 : Math.max(2, n * 0.22));
+  // v3.32 (Fix names card, measured 13 Dec on gold 1000): the names (and their words) the app knows, for the chips "tap the right name".
+  // nameIndex(lex): the guess index + how many names hold each word (wf), names without their spaces (flat: "sunfloweroil"), and the
+  // photo reader's word list (lex, data/lexicon.txt) as known words. nearName / nearWord / nearFlat: the closest by look-alike letters
+  // (ocrDist); the first letter is right or a look-alike, or the last 3 letters are the same.
+  let nameIx = null;
+  const nameMax = n => (n <= 4 ? 0.8 : n <= 7 ? 1.4 : n * 0.25);
+  const byLength = set => { const m = new Map(); for (const k of set) { if (!m.has(k.length)) m.set(k.length, []); m.get(k.length).push(k); } return m; };
+  function nameIndex(lex) {
+    if (!nameIx) {
+      const g = ensureGuessIdx(), wf = new Map(), flat = new Map(), flatAll = new Map();
+      for (const k of g.names) {
+        const ws = k.split(' ');
+        for (const w of new Set(ws)) wf.set(w, (wf.get(w) || 0) + 1);
+        const f = k.replace(/ /g, '');
+        if (!flatAll.has(f)) flatAll.set(f, k);
+        if (ws.length > 1 && !flat.has(f)) flat.set(f, k);
+      }
+      nameIx = { names: g.names, nameLen: g.nameLen, words: g.words, allW: new Set(g.words), wordLen: g.wordLen, wf, flat, flatAll, flatLen: byLength(flatAll.keys()), lex: false };
+    }
+    if (lex && !nameIx.lex) {                                   // the reader's word list, once it is loaded
+      for (const w of lex) if (w && w.length >= 3 && !/\d/.test(w)) nameIx.allW.add(w);
+      nameIx.wordLen = byLength(nameIx.allW); nameIx.lex = true;
+    }
+    return nameIx;
+  }
+  const startOk = (q, k) => ocrCost(q[0], k[0]) < 1 || (q.length >= 3 && k.length >= 3 && q.slice(-3) === k.slice(-3));
+  function nearIn(q, byLen, max, lim, wf) {
+    const out = [];
+    for (let L = q.length - Math.ceil(max); L <= q.length + Math.ceil(max); L++) for (const k of byLen.get(L) || []) {
+      if (k === q || !startOk(q, k)) continue;
+      const d = ocrDist(q, k, max);
+      if (d <= max) out.push([d, k]);
+    }
+    return out.sort((a, b) => a[0] - b[0] || (wf.get(b[1]) || 0) - (wf.get(a[1]) || 0)).slice(0, lim || 4);
+  }
+  const nearName = (q, max, lim) => { const ix = nameIndex(); return nearIn(q, ix.nameLen, max == null ? nameMax(q.length) : max, lim || 12, ix.wf); };
+  const nearWord = (q, max, lim) => { const ix = nameIndex(); return nearIn(q, ix.wordLen, max == null ? nameMax(q.length) : max, lim || 4, ix.wf); };
+  const nearFlat = (q, max, lim) => { const ix = nameIndex(); return nearIn(q, ix.flatLen, max == null ? Math.max(1.4, q.length * 0.25) : max, lim || 4, ix.wf).map(([d, f]) => [d, ix.flatAll.get(f)]); };
+  const joinedName = q => { const ix = nameIndex(); return ix.flat.get(String(q || '').replace(/ /g, '')) || null; };
   function nearKeys(q, byLen, max, lim) {
     const out = [];
     for (let len = q.length - Math.ceil(max); len <= q.length + Math.ceil(max); len++) {
@@ -1704,6 +1820,7 @@
     checkAnnex3, excipientMatch: (id, s) => { const it = EMA && EMA.items.find(x => x.id === id); return !!(it && it.rx.test(String(s || ''))); }, suggestCosmetic, closest, wordGuess, guessCosmetic, closestFood, guessFood, splitGlued, findInside, ocrDist, rebuildGuess,
     foodExact: s => !!FOODNAMES && FOODNAMES.has(norm(s)), cosExact: s => !!cosIndex && cosIndex.has(key(s)),   // v2.80: exact names only
     findNames, checkFood, knownFood, suggestNames, cosAllergens, foodAllergens, search, foodToCosmetic, meta: () => META, SEV,
-    fixScript, addWords };   // v2.97
+    fixScript, addWords,   // v2.97
+    lineSplit, nameIndex, nearName, nearWord, nearFlat, joinedName, nameMax };   // v3.32
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LCDB = api;
 })(typeof window !== 'undefined' ? window : globalThis);
