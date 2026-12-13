@@ -742,7 +742,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.35' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.36' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1235,7 +1235,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v153')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v154')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1898,16 +1898,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v153'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v154'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v153' not in keys: break
+        if 'label-check-v154' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v153' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v154' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -7359,7 +7359,7 @@ with sync_playwright() as p:
           while (x < end) { const w = word(), b = rnd() < 0.08; c.font = (b ? 'bold ' : '') + '30px sans-serif'; c.fillText(w, x, y); x += c.measureText(w + ' ').width; } } }"""
     CAM335 = ("""window.__cam = { x: 0 }; (() => { const lab = document.createElement('canvas'); lab.width = 2400; lab.height = 520; let made = false;
         const cv = document.createElement('canvas'); cv.width = 720; cv.height = 960; const cx = cv.getContext('2d');
-        const draw = () => { if (!made) { (%s)(lab.getContext('2d'), 2400); made = true; } cx.fillStyle = '#2A2622'; cx.fillRect(0, 0, 720, 960); cx.drawImage(lab, window.__cam.x, 0, 720, 520, 0, 220, 720, 520); };
+        const draw = () => { if (!made) { (%s)(lab.getContext('2d'), 2400); made = true; } cx.fillStyle = '#2A2622'; cx.fillRect(0, 0, 720, 960); cx.drawImage(lab, window.__cam.x, 0, 720, 520, 0, 220 + (window.__cam.y || 0), 720, 520); };
         setInterval(draw, 33); navigator.mediaDevices.getUserMedia = async () => { draw(); return cv.captureStream(30); };
         window.BarcodeDetector = class { static async getSupportedFormats() { return ['ean_13']; } async detect() { return window.__code ? [{ rawValue: window.__code }] : []; } }; window.__code = ''; })();""" % LAB335)
     def ctx335(loc, dark=False, w=390, nf=False):
@@ -7378,7 +7378,7 @@ with sync_playwright() as p:
     L335 = """() => { const q = id => document.getElementById(id), R = x => x.getBoundingClientRect(), d = getComputedStyle;
         const v = R(q('camView')), ring = R(q('lineRing')), dot = R(q('lineDot')), box = R(q('camBox')), k = q('partsKept'), n = q('partsNext');
         return Object.assign(LC.lineOf(), { ringC: [Math.round((ring.left + ring.right) / 2 - v.left), Math.round((ring.top + ring.bottom) / 2 - v.top)], ringW: Math.round(ring.width),
-          boxC: [Math.round((box.left + box.right) / 2 - v.left), Math.round((box.top + box.bottom) / 2 - v.top)], dotX: Math.round((dot.left + dot.right) / 2 - (ring.left + ring.right) / 2),
+          boxC: [Math.round((box.left + box.right) / 2 - v.left), Math.round((box.top + box.bottom) / 2 - v.top)], dotX: Math.round((dot.left + dot.right) / 2 - (ring.left + ring.right) / 2), dotY: Math.round((dot.top + dot.bottom) / 2 - (ring.top + ring.bottom) / 2),
           dotOp: d(q('lineDot')).opacity, dotBg: d(q('lineDot')).backgroundColor, ringBd: d(q('lineRing')).borderTopColor, inView: ring.top >= v.top && ring.bottom <= v.bottom,
           hint: d(q('camHint')).display, hintT: q('camHint').textContent, head: d(q('partsHead')).display, sum: d(q('partsSum')).display,
           kept: k.hidden ? null : k.textContent, keptAria: k.getAttribute('aria-label'), keptImg: !k.hidden && !k.querySelector('img').hidden && (k.querySelector('img').getAttribute('src') || '').slice(0, 15),
@@ -7401,9 +7401,14 @@ with sync_playwright() as p:
         const e = { url: s.toDataURL('image/jpeg', 0.7), fx0: 0.75, fx1: 1, ar: W / Hh, z: 1 }, out = [];
         for (const m of [0, 0.25, 0.5, 0.75]) { const r = await LC.lineTest(e, frame(m * W), W); out.push([m, +r.edge.toFixed(3), r.ok, r.green, +r.fine.toFixed(2), +r.gap.toFixed(2), Math.round(r.ms)]); }
         const far = await LC.lineTest(e, frame(2.5 * W), W);
-        return { out, far: [far.ok, far.green, +far.fine.toFixed(2), +far.gap.toFixed(2)] }; }""" % LAB335)
+        // v3.36: the label also moved up / down (px of the 960 px frame): the compare finds the height too
+        const frameY = (sx, dy) => { const f = document.createElement('canvas'); f.width = W; f.height = Hh; const g = f.getContext('2d'); g.fillStyle = '#2A2622'; g.fillRect(0, 0, W, Hh); g.drawImage(lab, sx, 0, W, 520, 0, 220 + dy, W, 520); return f; }, ys = [];
+        for (const [m, dy] of [[0.5, 58], [0.75, -77], [0.25, 38], [0.6, -20]]) { const r = await LC.lineTest(e, frameY(m * W, dy), W); ys.push([m, dy / Hh, +r.edge.toFixed(3), +r.dy.toFixed(3), r.ok, r.green]); }
+        return { out, ys, far: [far.ok, far.green, +far.fine.toFixed(2), +far.gap.toFixed(2)] }; }""" % LAB335)
     ok(all(r[2] and r[3] and abs(r[1] - (1 - r[0])) <= 0.015 for r in u['out']) and not u['far'][0] and not u['far'][1],
        'v3.35: the compare finds photo 1\'s right edge where the label moved to (edge = 1, 0.75, 0.5, 0.25 of the view, within 1.5 %%), sure enough for green; another part of the label: no match ([moved, edge, ok, green, score, gap to the next place, ms] %s / %s)' % (u['out'], u['far']))
+    ok(all(r[4] and r[5] and abs(r[2] - (1 - r[0])) <= 0.015 and abs(r[3] - r[1]) <= 0.01 for r in u['ys']),
+       'v3.36: the label also moved up / down (+6, -8, +4, -2 %% of the frame height): the compare finds the height within 1 %% and the edge within 1.5 %% ([moved, height, edge, height found, ok, green] %s)' % u['ys'])
     # 1. the "Your photos" camera: photo 1 = no ring; after photo 1 = the ring, the dot found photo 1's edge (the view did not move: at the right side)
     open335(pg)
     g0 = pg.evaluate(L335)
@@ -7438,6 +7443,13 @@ with sync_playwright() as p:
     pg.evaluate("window.LC_LINE_WEAK = false; window.LC_LINE = 0.27"); pg.wait_for_timeout(600); g = pg.evaluate(L335)
     ok(g['green'] and g['dotBg'] == 'rgb(34, 194, 122)' and g['ringBd'] == 'rgb(34, 194, 122)' and g['aria'] == 'Lined up with photo 2' and g['ring'] == '' and not g['hold'],
        'v3.35: the dot in the ring (2 % off): ring and dot green, "Lined up with photo 2"; no auto-shot when switched off (tests: LC_AUTO)')
+    pg.evaluate("window.LC_LINE_Y = -0.06"); pg.wait_for_timeout(500); gy1 = pg.evaluate(L335)
+    pg.evaluate("window.LC_LINE = 0.25; window.LC_LINE_Y = 0.03"); pg.wait_for_timeout(900); gy2 = pg.evaluate(L335)
+    pg.evaluate("window.LC_LINE_Y = 0.12"); pg.wait_for_timeout(500); gy3 = pg.evaluate(L335)
+    ok(abs(gy1['ddy'] + 33) < 1 and abs(gy1['dotY'] - gy1['ddy']) < 2 and not gy1['green'] and gy1['dotBg'] == 'rgb(240, 161, 26)'
+       and abs(gy2['ddy'] - 16.5) < 1 and abs(gy2['dotY'] - gy2['ddy']) < 2 and gy2['green'] and abs(gy3['ddy'] - 66) < 1 and not gy3['green'],
+       'v3.36: the height too: photo 1\'s text 6 %% higher = the dot %.0f px over the ring, not green; 3 %% lower and the turn right = %.0f px under the centre, still in the ring: green; 12 %% lower: out of the ring' % (-gy1['ddy'], gy2['ddy']))
+    pg.evaluate("window.LC_LINE = 0.27; window.LC_LINE_Y = 0"); pg.wait_for_timeout(600)
     pg.evaluate("window.LC_AUTO = true"); pg.wait_for_timeout(260); h = pg.evaluate("LC.lineOf()")
     pg.evaluate("window.LC_LINE = 0.4"); pg.wait_for_timeout(800); g = pg.evaluate(L335)
     ok(h['hold'] and h['ring'] == 'on' and not g['green'] and not g['hold'] and g['ring'] == '' and pg.evaluate("window.LC_LINE_SHOT") == 1 and g['nums'] == ['1', '2'],
@@ -7470,6 +7482,17 @@ with sync_playwright() as p:
     sv = pg.evaluate("async c => { const e = LC.stripOf(c), r = await LC.getPhotoRec(c); return { e: !!e, same: !!e && e.url === (r && r.strip && r.strip.url), n: r && r.list.length, ok: !!e && e.fx0 >= 0 && e.fx0 < e.fx1 && e.fx1 <= 1 && Math.abs(e.ar - 0.75) < 0.01 && e.z === 1 } }", code)
     ok(not rd['on'] and not rd['lite'] and sv['e'] and sv['same'] and sv['ok'] and sv['n'] == 2,
        'v3.35: no ring while the 2 photos are read; the answer keeps the strip of photo 2 (the last) with the product and in the photo record (%s)' % sv)
+    ctx.close()
+    # v3.36: turned right but the bottle held lower (8 %% of the frame): the dot under the ring, no photo; the height right: the photo by itself
+    ctx, pg = ctx335('en-GB')
+    open335(pg); shot335(pg, 1); pg.wait_for_function("() => LC.lineOf().found", timeout=8000)
+    pg.evaluate("window.LC_AUTO = true; window.__cam.x = 540; window.__cam.y = 77"); pg.wait_for_timeout(1500); g = pg.evaluate(L335)
+    pg.screenshot(path=os.path.join(SHOTS, 'v336-low-en.png'))
+    ok(g['found'] and abs(g['edge'] - 0.25) < 0.02 and abs(g['dy'] - 0.08) < 0.01 and g['ddy'] > 40 and abs(g['dotX']) < 3 and not g['green'] and pg.evaluate("window.LC_LINE_SHOT || 0") == 0 and g['nums'] == ['1'],
+       'v3.36: turned right (edge %.3f) but held 8 %% lower (found %.3f): the dot %.0f px under the ring, not green, no photo' % (g['edge'], g['dy'], g['ddy']))
+    pg.evaluate("window.__cam.y = 0"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000)
+    pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 2", timeout=15000)
+    ok(pg.evaluate("window.LC_LINE_SHOT") == 1, 'v3.36: the height right too: green, photo 2 taken by itself')
     ctx.close()
     # 3. a photo from the label camera, "2nd photo" on the answer: photo 1 kept ("✓ N" = the names of the answer), the line-up with its strip
     ctx, pg = ctx335('en-GB', nf=True)
