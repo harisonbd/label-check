@@ -1176,7 +1176,9 @@
     const cross = await crossRead(text, listBlocks(raw));                // v2.94: the other languages on that photo check the list
     if (cross && cross.fixes.length) text = cross.text;
     const words = visionWords(res);                                      // v2.94: frames on the Open Food Facts photo
-    offRecs.set(p.code, Promise.resolve(words ? { list: [offImgUrl(p.source, p.code, im[pick].imgid) + '.jpg'], boxes: [words], off: true } : null));   // no boxes: not asked again
+    const offRec = words ? { list: [offImgUrl(p.source, p.code, im[pick].imgid) + '.jpg'], boxes: [words], off: true } : null;
+    offRecs.set(p.code, Promise.resolve(offRec));   // no boxes: not asked again
+    if (offRec) offRecNow.set(p.code, offRec);      // v3.37
     const q = Object.assign({}, p, { source: 'label', ingredientsText: text, texts: [text], fetchedAt: Date.now(),
       read: Object.assign({ photo: true, off: pick.slice(12), offImg: String(im[pick].imgid), offSrc: p.source, list: new RegExp(HEAD_RE.source, 'iu').test(raw) }, cross ? { cross: { langs: cross.langs, fixes: cross.fixes } } : {}),
       readLeft: leftOut([{ read: raw }], text) });
@@ -1189,7 +1191,7 @@
   // v2.94 (plan item 3): the Open Food Facts photo of the list with the same frames as your own photo. The word boxes come from the
   // text Open Food Facts read (Google Cloud Vision: pages -> blocks -> paragraphs -> words, each with its corners in pixels).
   // Kept in memory only (not in the photo store: those photos go to Claude as yours); after a restart they are loaded again.
-  const offRecs = new Map();
+  const offRecs = new Map(), offRecNow = new Map();   // v3.37: offRecNow = the ones already fetched (the check card's map draws at once)
   const offImgUrl = (src, code, imgid) => (IMG_HOST[src] || IMG_HOST.off) + '/images/products/' + imgPath(code) + '/' + imgid;
   function visionWords(res) {
     const pg = res && res.fullTextAnnotation && Array.isArray(res.fullTextAnnotation.pages) ? res.fullTextAnnotation.pages[0] : null;
@@ -1209,7 +1211,9 @@
       const u = offImgUrl(p.read.offSrc, p.code, p.read.offImg);
       offRecs.set(p.code, fetchJson(u + '.json', 12000).then(j => {
         const words = visionWords(j && Array.isArray(j.responses) ? j.responses[0] : null);
-        return words ? { list: [u + '.jpg'], boxes: [words], off: true } : null;   // asked once per app start, also when it failed
+        const rec = words ? { list: [u + '.jpg'], boxes: [words], off: true } : null;   // asked once per app start, also when it failed
+        if (rec) offRecNow.set(p.code, rec);
+        return rec;
       }).catch(() => null));
     }
     return offRecs.get(p.code);
@@ -4336,6 +4340,13 @@
   const FXI_CLS = /^([^:：(]{2,40})[:：]\s*(.+)$/u;
   const fxiCache = new Map(), fxiKn = new Map(), fxiTimes = [];
   let fxiDone = null, fxiLive = null, fxiTimer = 0;            // fxiDone = { code, rows: [your taps on the card] } (shown with Undo)
+  // v3.37 (user 15 Dec phone test: "one of the inputs I couldnt even find on the label, like it should highlight where the questions are so
+  // its easier to navigate on the label and quickly decide"; mockup "B · Where is the question", user "B is fine to build yes"): the card
+  // shows a map of the label photo (150 px): each name to check in a numbered box, the rows carry the same numbers. A tap on a box or a
+  // number = that row lights up (the map goes to its photo / spot); "⤢ whole photo" = the photo at that name. A name the app cannot find
+  // on the photo: "?" + "Not found on your photo: maybe not on the label" (only when the photo shows at least half of the list's names).
+  const FXI_LH = [12, 20];                                     // the words on the map: 12-20 px high (the map is 150 px)
+  let fxiMapAt = null;                                         // { code, key }: the row you tapped (fxKey)
   const fxiBase = s => LCDB.norm(String(s).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\d+[.,]?\d*\s*%/g, ' ').replace(/[*]/g, ' ')).replace(/^(?:\d+\s+)+|(?:\s+\d+)+$/g, '').trim();
   const fxiCyr = s => /[а-я]/.test(s);
   const fxiIx = () => LCDB.nameIndex(LEXALL);
@@ -4460,21 +4471,101 @@
     const open = fxiRowsOf(p, items), done = fxiDone && fxiDone.code === p.code ? fxiDone.rows : [];
     if (!open.length && !done.length) { fxiLive = null; return null; }
     const shown = open.slice(0, FXI_ROWS), more = open.length - shown.length;
-    fxiLive = { code: p.code, rows: shown };
+    const rec = fxiRecNow(p), where = rec && shown.length ? fxiWhere(p, items, shown, rec) : null;
+    fxiLive = { code: p.code, rows: shown, where };
     const rows = shown.map((x, j) => ({ at: x.i, el: fxiRow(p, x, j) })).concat(done.map((d, j) => ({ at: d.at - 0.5, el: fxiDoneRow(p, d, j) }))).sort((a, b) => a.at - b.at);
     const head = open.length
       ? el('button', { class: 'fxi-head', id: 'fixBtn', type: 'button', onclick: go }, icon(ICON.pen), el('b', { id: 'fxiHead', text: tn('fxi.head', open.length) }), el('span', { class: 'fxi-sub', text: t('fxi.sub') }))
       : el('div', { class: 'fxi-head' }, el('span', { class: 'fxi-ok', 'aria-hidden': 'true', text: '✓' }), el('b', { id: 'fxiHead', text: t('fxs.allDone') }));
-    return el('section', { class: 'fxi', id: 'fxInline', 'aria-labelledby': 'fxiHead' }, head, ...rows.map(x => x.el),
+    const card = el('section', { class: 'fxi', id: 'fxInline', 'aria-labelledby': 'fxiHead' }, head, where && where.n ? fxiMap(p, where) : null, ...rows.map(x => x.el),
       more > 0 ? el('button', { class: 'fxi-more', id: 'fxiMore', type: 'button', onclick: () => openFix(p) }, el('span', { text: tn('fxi.more', more) }), el('span', { class: 'fxi-chev', 'aria-hidden': 'true', text: '›' })) : null);
+    if (!rec && shown.length) fxiRecOf(p).then(r => { if (r && card.isConnected && fxiLive && fxiLive.code === p.code && fxiRecNow(p)) card.replaceWith(fxiCard(p, items, go)); });   // v3.37: the photo came: the card with its map
+    return card;
+  }
+  // v3.37: the photos of the list (with the reader's word boxes): yours, or the Open Food Facts photo the list was read from
+  const fxiRecNow = p => { const r = photoRecNow.get(p.code) || (p.read && p.read.off ? offRecNow.get(p.code) : null) || null; return r && r.list && r.boxes ? r : null; };
+  const fxiRecOf = p => getPhotoRec(p.code).then(r => r || (p.read && p.read.off ? offPhotoRec(p) : null)).catch(() => null);
+  // where each row's name is: { at: [{ src, rects, ph } | null per row], no: [1, 2, 0 = not found …], n, cur, trust }. trust = the photo
+  // shows at least half of the list's names (else a name not found says nothing: no "?" and no note)
+  function fxiWhere(p, items, shown, rec) {
+    let photos = [];
+    try { photos = photoFrames(p, items, rec); } catch (e) { return null; }
+    const found = photos.reduce((a, ph) => a + ph.frames.length, 0), trust = found >= Math.max(2, Math.ceil(items.length * 0.5));
+    const at = shown.map(x => { for (const ph of photos) { const f = ph.frames.find(fr => fr.it === x.it); if (f) return { src: ph.src, rects: f.rects, ph: rec.list.indexOf(ph.src) }; } return null; });
+    let n = 0; const no = at.map(a => (a ? ++n : 0));
+    if (!n && !trust) return null;
+    let cur = fxiMapAt && fxiMapAt.code === p.code ? shown.findIndex((x, j) => at[j] && fxKey(p, x.it) === fxiMapAt.key) : -1;
+    if (cur < 0) cur = at.findIndex(Boolean);
+    return { at, no, n, cur, trust, many: rec.list.length > 1, rows: shown };
+  }
+  // the map: the photo of the row you chose, its names to check in numbered boxes; words 12-20 px high; all boxes of that photo in view
+  // when they fit at 12 px+, else the chosen one in the middle
+  function fxiMap(p, where) {
+    const map = el('div', { class: 'fxi-map', id: 'fxiMap', role: 'group', 'aria-label': t('fxi.mapAria') });
+    const img = el('img', { alt: '', draggable: 'false' }), tag = el('span', { class: 'fxi-ph', 'aria-hidden': 'true' });
+    const whole = el('button', { type: 'button', class: 'fxi-whole', id: 'fxiWhole', 'aria-label': t('fxs.wholeAria'), text: '⤢ ' + t('fxs.whole'),
+      onclick: () => { const a = where.at[where.cur]; if (a) openPhotoView(a.src, a.rects); } });
+    let bxs = [], src = '';
+    const place = () => {
+      const a = where.at[where.cur], W = map.clientWidth, H = map.clientHeight, nw = img.naturalWidth, nh = img.naturalHeight;
+      if (!a || !W || !H || !nw || !nh) return;
+      const js = where.at.map((x, j) => (x && x.src === a.src ? j : -1)).filter(j => j >= 0), all = js.flatMap(j => where.at[j].rects);
+      const hs = all.map(r => r.h * nh).sort((x, y) => x - y), lh = Math.max(1, hs[Math.floor(hs.length / 2)]);
+      const u = fxUnion(all), c = fxUnion(a.rects), fit = Math.min((W - 28) / Math.max(1, u.w * nw), (H - 28) / Math.max(1, u.h * nh));
+      const lo = FXI_LH[0] / lh, hi = FXI_LH[1] / lh, sc = Math.max(lo, Math.min(hi, fit)), f = fit >= lo ? u : c;
+      const iw = nw * sc, ih = nh * sc;
+      let left = W / 2 - (f.x + f.w / 2) * iw, top = H / 2 - (f.y + f.h / 2) * ih;
+      left = iw <= W ? (W - iw) / 2 : Math.min(0, Math.max(W - iw, left)); top = ih <= H ? (H - ih) / 2 : Math.min(0, Math.max(H - ih, top));
+      Object.assign(img.style, { width: iw + 'px', height: ih + 'px', left: left + 'px', top: top + 'px' });
+      bxs.forEach(b => Object.assign(b.el.style, { left: left + b.r.x * iw - 4 + 'px', top: top + b.r.y * ih - 4 + 'px', width: b.r.w * iw + 8 + 'px', height: b.r.h * ih + 8 + 'px' }));
+    };
+    const draw = () => {
+      const a = where.at[where.cur];
+      if (!a) return;
+      if (a.src !== src) {
+        src = a.src; img.src = src; bxs.forEach(b => b.el.remove()); bxs = [];
+        where.at.forEach((x, j) => {
+          if (!x || x.src !== src) return;
+          const name = rawSeg(readText(p, where.rows[j].it)).replace(/\.$/, '');
+          x.rects.forEach((r, k) => {
+            const b = el('button', { type: 'button', class: 'fxi-bx' + (k ? ' more' : ''), id: k ? null : 'fxiBx' + j, 'data-j': String(j), tabindex: k ? '-1' : null, 'aria-hidden': k ? 'true' : null,
+              'aria-label': k ? null : t('fxi.bxAria', { i: where.no[j], name }), onclick: () => fxiMapSel(p, j, true) }, k ? null : el('b', { 'aria-hidden': 'true', text: String(where.no[j]) }));
+            bxs.push({ el: b, r, j }); map.append(b);
+          });
+        });
+        tag.textContent = where.many ? t('fxs.photoN', { i: a.ph + 1 }) : ''; tag.hidden = !where.many;
+      }
+      bxs.forEach(b => b.el.classList.toggle('on', b.j === where.cur));
+      if (img.complete && img.naturalWidth) requestAnimationFrame(place);
+    };
+    img.addEventListener('load', () => requestAnimationFrame(place));
+    map.append(img, tag, whole);
+    map.lcDraw = draw;
+    if (typeof ResizeObserver === 'function') { let w0 = 0; new ResizeObserver(() => { if (map.clientWidth && map.clientWidth !== w0) { w0 = map.clientWidth; place(); } }).observe(map); }
+    draw();
+    return map;
+  }
+  // a tap on a box (scroll = the row comes into view) or on a row's number: that row lights up, the map shows its photo and spot
+  function fxiMapSel(p, j, scroll) {
+    const L = fxiLive, w = L && L.where;
+    if (!w || !w.at[j] || L.code !== p.code) return;
+    w.cur = j; fxiMapAt = { code: p.code, key: fxKey(p, L.rows[j].it) };
+    const m = $('fxiMap'); if (m && m.lcDraw) m.lcDraw();
+    L.rows.forEach((x, k) => { const r = $('fxiRow' + k); if (r) r.classList.toggle('on', k === j); });
+    const row = $('fxiRow' + j);
+    if (scroll && row) row.scrollIntoView({ block: 'nearest', behavior: smooth() });
   }
   function fxiRow(p, x, j) {
     const { it, kind } = x, g = fxiCache.get(fxiKey(p, it)), name = rawSeg(readText(p, it)).replace(/\.$/, '');
     const pending = !g && kind !== 'one', chips = kind === 'one' ? fxiChipsOf(p, it, kind).chips : g ? g.chips : [];
     const note = pending ? null : kind === 'one' ? t('rq.mkOne') : chips.length ? null : t('fxi.none');
-    return el('div', { class: 'fxi-row', id: 'fxiRow' + j, 'data-k': kind, 'data-pending': pending ? '1' : null },
-      el('div', { class: 'fxi-top' }, el('i', { class: 'fxi-mk', 'aria-hidden': 'true' }), el('span', { class: 'fxi-rd', text: t('rd.read') }), el('b', { text: '“' + name + '”' }),
+    const w = fxiLive && fxiLive.code === p.code ? fxiLive.where : null, no = w ? w.no[j] : 0, nf = !!(w && w.trust && !no);   // v3.37: the number on the map, or "?"
+    const num = no ? el('button', { type: 'button', class: 'fxi-no', id: 'fxiNo' + j, 'aria-label': t('fxi.noAria', { i: no }), onclick: () => fxiMapSel(p, j, false) }, el('span', { text: String(no) }))
+      : nf ? el('span', { class: 'fxi-no nf', 'aria-hidden': 'true' }, el('span', { text: '?' })) : null;
+    return el('div', { class: 'fxi-row' + (w && no && w.cur === j ? ' on' : ''), id: 'fxiRow' + j, 'data-k': kind, 'data-pending': pending ? '1' : null },
+      el('div', { class: 'fxi-top' }, num, el('i', { class: 'fxi-mk', 'aria-hidden': 'true' }), el('span', { class: 'fxi-rd', text: t('rd.read') }), el('b', { text: '“' + name + '”' }),
         note ? el('span', { class: 'fxi-none', text: note }) : null),
+      nf ? el('p', { class: 'fxi-nf', id: 'fxiNf' + j, text: t('fxi.notOn') }) : null,
       kind === 'one' || kind === 'dis' ? el('p', { class: 'fxi-q', text: t(kind === 'one' ? 'rq.qOne' : 'rq.qDis') }) : null,   // the photos' question, as on the Fix names screen
       chips.length ? el('div', { class: 'fxi-chips', role: 'group', 'aria-label': t('fx.optsAria', { name }) }, ...chips.map((c, k) => el('button', {
         type: 'button', class: 'fx-opt fxi-chip' + (k ? '' : ' best'), id: 'fxiChip' + j + '_' + k, 'aria-label': t('fxi.chipAria', { from: name, to: c.label }), text: c.label, onclick: () => fxiPick(p, it, x.i, c) }))) : null,
@@ -5699,6 +5790,7 @@
 
   // ---------- v3.35 (user 13 Dec "B · Circle": "I like the aligning option, it is easy to understand and feels like a game … something
   // easy, like a circle or a line, not text over text"; mockups _proposals\lineup-ways-2026-12; measure _proposals\lineup-circle-2026-12) ----------
+  // (v3.38: the ring and the dot are gone; the blue part below shows the same edge. The finding of the edge is the same.)
   // Photo 2+ in the "Your photos" camera: a white ring in the middle of the box and an orange dot. The dot = where the right edge of the
   // last photo is in the live view now: LINE_GAIN x its distance from the target (STRIP_PART = 25 % of the view, so the photos overlap by
   // 25 %) near the ring (LINE_NEAR); farther out the dot moves slower, so it moves all through the turn and stays in the view. The app
@@ -5714,7 +5806,7 @@
   // Green + sharp for AUTO_HOLD ms (as the v3.31 label camera): the ring round the shutter fills, then the shutter's own path takes the photo
   // (one per line-up; a tap always works). No match for a while (shine, low light, turned too far): the dot goes grey, later away.
   // Text-light camera for photo 2+ ("lite"): no hint line (only for a problem: dark, glare, too close), no 15 cm tip, the card = the photos.
-  const LINE_W = 144, LINE_TICK = 150, LINE_GAIN = 2.2, LINE_NEAR = 0.1, LINE_IN = 22, LINE_OUT = 30, LINE_KEEP = 350, LINE_LOST = 700, LINE_GONE = 3000;
+  const LINE_W = 144, LINE_TICK = 150, LINE_KEEP = 350, LINE_LOST = 700, LINE_GONE = 3000;   // v3.38: the dot's LINE_GAIN / NEAR / IN / OUT went with the dot
   // v3.36 (user 13 Dec: "in case the product is held in the hand the wobble would make it so that just a move in the Y axis doesnt cut it
   // … add an X axis also"; mockup lineup-2axes-mockup.png, way 1 "dot both ways"; user "build it"): the dot also shows the height. The
   // compare already looked a little up / down; now it looks LINE_DY of the frame height up and down and the dot moves down when photo 1's
@@ -5723,8 +5815,8 @@
   // (9 of 10), 1.8 % (99 of 100); looking +-10 % instead of +-6 %: the dot at the right place 90 % instead of 77 % of the wobbly looks,
   // no more wrong matches; lined up and the height within 3 % = green 87 % (normal) / 81 % (wobbly) / 46 % (hard); height off 6 %+ =
   // never green (0 of 65); no wrong green.
-  const LINE_DY = 0.10, LINE_YTOL = 0.04;
-  const LINE_SCALES = [0.92, 1, 1.08], LINE_OK = { fine: 0.45, gap: 0.10, fr: 0.6 }, LINE_GREEN = { fine: 0.55, gap: 0.15 };
+  const LINE_DY = LCLine.DY;                                       // v3.38: LINE_YTOL went with the dot
+  const LINE_SCALES = LCLine.SCALES, LINE_OK = LCLine.OK, LINE_GREEN = LCLine.GREEN;
   let line = null;                     // { key, e, i, img, tpl, edge, seen, last, green, dx, hold, done, timer, aria, ms, avg }
   function lineGrey(src, sx, sy, sw, sh, W, H) {
     const cv = lineGrey.cv || (lineGrey.cv = document.createElement('canvas'));
@@ -5736,37 +5828,8 @@
     for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114;
     return g;
   }
-  // only the detail ALONG the lines: the mean of 3 rows x (2 r1 + 1) columns minus the mean of 3 rows x (2 r2 + 1) columns. The text lines
-  // themselves (stripes that look the same at every side shift) drop out, so a dense list does not match at the wrong place (measure:
-  // synthetic dense list, best other place 0.92 -> 0.25)
-  function lineBand(g, w, h, r1, r2) {
-    const W1 = w + 1, S = new Float64Array(W1 * (h + 1)), o = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += g[y * w + x]; S[(y + 1) * W1 + x + 1] = S[y * W1 + x + 1] + row; } }
-    for (let y = 0; y < h; y++) {
-      const y0 = Math.max(0, y - 1), y1 = Math.min(h, y + 2), box = (x, r) => { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1); return (S[y1 * W1 + x1] - S[y0 * W1 + x1] - S[y1 * W1 + x0] + S[y0 * W1 + x0]) / ((y1 - y0) * (x1 - x0)); };
-      for (let x = 0; x < w; x++) o[y * w + x] = box(x, r1) - box(x, r2);
-    }
-    return { d: o, w, h };
-  }
-  function linePrep(g, w, h) {                                       // full size + half size
-    const W = w >> 1, H = h >> 1, hg = new Float32Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = 2 * y * w + 2 * x; hg[y * W + x] = (g[k] + g[k + 1] + g[k + w] + g[k + w + 1]) / 4; }
-    return { f: lineBand(g, w, h, 1, 4), c: lineBand(hg, W, H, 0, 3) };
-  }
-  function lineScan(T, I, x0, x1, dy0, dy1, ty0, ty1, minFrac, out, s) {   // match T at every place: [score, x, dy, size, part of T in view]
-    const tw = T.w, iw = I.w, ih = I.h, td = T.d, id = I.d;
-    for (let dy = dy0; dy <= dy1; dy++) for (let x = x0; x <= x1; x++) {
-      const c0 = Math.max(0, -x), c1 = Math.min(tw, iw - x);
-      if (c1 - c0 < minFrac * tw) continue;
-      let st = 0, stt = 0, sii = 0;
-      for (let ty = ty0; ty < ty1; ty++) {
-        const iy = ty + dy; if (iy < 0 || iy >= ih) continue;
-        const to = ty * tw, io = iy * iw + x;
-        for (let c = c0; c < c1; c++) { const a = td[to + c], b = id[io + c]; st += a * b; stt += a * a; sii += b * b; }
-      }
-      out.push(st / Math.sqrt(stt * sii + 1e-6), x, dy, s, (c1 - c0) / tw);
-    }
-  }
+  // v3.38: lineBand / linePrep / lineScan / lineFind live in lineup-1.js (the page and the line-up worker share them)
+  const lineBand = LCLine.band, linePrep = LCLine.prep, lineScan = LCLine.scan;
   function lineTpl(img, e, vw, K, Hg) {                              // the strip at 3 sizes, in the scale of the live picture (K = px per video px)
     const t = {}, tw0 = (e.fx1 - e.fx0) * vw * K, iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
     for (const s of LINE_SCALES) {
@@ -5775,30 +5838,7 @@
     }
     return { K, Hg, t };
   }
-  function lineFind(T, L) {                                          // where is the right edge of the strip in the live picture (0..1 of the view)?
-    const Ic = L.c, dyr = Math.round(Ic.h * LINE_DY), res = [], rows = (h, a) => Math.round(h * (a ? 0.8 : 0.2));   // the middle 60 % of the rows
-    for (const s of LINE_SCALES) { const q = T.t[s]; lineScan(q.c, Ic, -Math.floor(0.6 * q.c.w), Ic.w - Math.ceil(0.4 * q.c.w), q.offC - dyr, q.offC + dyr, rows(q.c.h), rows(q.c.h, 1), 0.4, res, s); }
-    if (!res.length) return null;
-    // the 4 best places at half size that lie apart (more than 6 % of the view), each checked again at full size (the letters themselves:
-    // at half size the lines of a dense list look the same everywhere); the answer = the best full-size match, sure = far better than the next
-    const ex = Math.max(4, 0.06 * Ic.w), order = [], cand = [];
-    for (let i = 0; i < res.length; i += 5) order.push(i);
-    order.sort((a, b) => res[b] - res[a]);
-    for (const i of order) { const e = res[i + 1] + T.t[res[i + 3]].c.w; if (cand.every(c => Math.abs(c - e) > ex)) cand.push(e, i); if (cand.length >= 8) break; }
-    const fine = [];
-    for (let k = 1; k < cand.length; k += 2) {
-      const i = cand[k], s = res[i + 3], q = T.t[s], Tf = q.f, If = L.f, dyF = 2 * (res[i + 2] - q.offC) + q.offF, r2 = [];
-      lineScan(Tf, If, 2 * res[i + 1] - 2, 2 * res[i + 1] + 2, dyF - 2, dyF + 2, rows(Tf.h), rows(Tf.h, 1), 0.35, r2, s);
-      let f = -2, fx = 2 * res[i + 1];
-      let fy = dyF;
-      for (let j = 0; j < r2.length; j += 5) if (r2[j] > f) { f = r2[j]; fx = r2[j + 1]; fy = r2[j + 2]; }
-      fine.push({ fine: f, edge: (fx + Tf.w) / If.w, dy: (fy - q.offF) / If.h, sc: res[i], fr: res[i + 4], size: s });
-    }
-    fine.sort((a, b) => b.fine - a.fine);
-    const r = fine[0], gap = r.fine - (fine[1] ? fine[1].fine : 0);
-    return { edge: r.edge, dy: r.dy, sc1: r.sc, fine: r.fine, gap, fr: r.fr, size: r.size,
-      ok: r.fine >= LINE_OK.fine && gap >= LINE_OK.gap && r.fr >= LINE_OK.fr, green: r.fine >= LINE_GREEN.fine && gap >= LINE_GREEN.gap };
-  }
+  const lineFind = LCLine.find;
   function lineView() {                                              // the part of the video you see (object-fit: cover): its columns, all rows
     const v = $('camVideo'), r = $('camView').getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
     if (!vw || !vh || !r.width || !r.height) return null;
@@ -5822,12 +5862,12 @@
     const key = e.url.length + ':' + e.url.slice(-48) + '|' + src.i;
     if (line && line.key === key) return;
     lineStop();
-    const l = line = { key, e, i: src.i, img: null, tpl: null, edge: null, dy: null, ddy: 0, seen: 0, last: null, green: false, dx: 0, hold: 0, done: false, aria: '', ms: 0, avg: 0 };
+    const l = line = { key, e, i: src.i, img: null, tpl: null, edge: null, dy: null, seen: 0, last: null, green: false, far: false, done: false, aria: '', ms: 0, avg: 0 };
     const im = new Image();
     im.onload = () => { if (line === l) l.img = im; };
     im.src = e.url;
     // every LINE_TICK ms; a slow phone looks less often (at most a third of the time goes to the line-up)
-    const loop = () => { if (line !== l) return; lineTick(); l.timer = setTimeout(loop, Math.min(600, Math.max(LINE_TICK, 3 * l.avg))); };
+    const loop = () => { if (line !== l) return; lineTick(); l.timer = setTimeout(loop, lineWk ? LINE_TICK : Math.min(600, Math.max(LINE_TICK, 3 * l.avg))); };   // v3.38: with the worker, every LINE_TICK
     l.timer = setTimeout(loop, LINE_TICK);
     lineDraw(Date.now());
   }
@@ -5837,6 +5877,7 @@
     lineRing('');
     const box = $('camLine');
     if (box) box.classList.remove('found', 'lost', 'in');
+    if ($('camBack')) $('camBack').hidden = true;                  // v3.38
   }
   function lineTick() {
     const l = line;
@@ -5847,14 +5888,47 @@
     else {
       const w = lineView();
       if (!w || !l.img || $('camVideo').readyState < 2) return;
+      if (l.wait) { if (performance.now() - l.wait.t0 < LINE_STALL) return; lineWk = false; l.wait = null; }   // v3.38: the worker is still on the last look (no answer for long: page only)
       const t0 = performance.now();
       try {
-        if (!l.tpl || Math.abs(l.tpl.K - w.K) > 0.01 * w.K || l.tpl.Hg !== w.Hg) l.tpl = lineTpl(l.img, l.e, w.vw, w.K, w.Hg);
-        r = lineFind(l.tpl, linePrep(lineGrey(w.v, w.x0, 0, w.visW, w.vh, LINE_W, w.Hg), LINE_W, w.Hg));
+        if (!l.tpl || Math.abs(l.tpl.K - w.K) > 0.01 * w.K || l.tpl.Hg !== w.Hg) { l.tpl = lineTpl(l.img, l.e, w.vw, w.K, w.Hg); l.sent = false; }
+        const g = lineGrey(w.v, w.x0, 0, w.visW, w.vh, LINE_W, w.Hg), wk = lineWorker();
+        if (wk) {                                                    // v3.38: the compare runs in the worker; the answer comes in lineGot
+          if (!l.sent) { wk.postMessage({ t: 'tpl', tpl: Object.assign({ key: l.key }, l.tpl) }); l.sent = true; }
+          l.wait = { id: ++lineJob, t0 };
+          wk.postMessage({ t: 'find', id: l.wait.id, key: l.key, g, w: LINE_W, h: w.Hg }, [g.buffer]);
+          return;
+        }
+        r = lineFind(l.tpl, linePrep(g, LINE_W, w.Hg));
       } catch (err) { r = null; }
       l.ms = performance.now() - t0;
       l.avg = l.avg ? 0.8 * l.avg + 0.2 * l.ms : l.ms;
     }
+    lineApply(l, r, now);
+  }
+  // v3.38: the line-up compare in a worker (line-worker-1.js): the page only draws the 144 px grey picture (1-3 ms). On the 6 x slower
+  // CPU a look took 110-140 ms of the page's time, about 3 times a second (the screen stuttered). No worker (or it fails, or no answer
+  // for LINE_STALL ms): the page does it as before.
+  const LINE_STALL = 2500;
+  let lineWk = null, lineJob = 0;                                  // null = not made yet; false = none (the page does it)
+  function lineWorker() {
+    if (lineWk === false || typeof Worker !== 'function' || (navigator.webdriver && window.LC_LINE_NOWK)) return null;   // tests: LC_LINE_NOWK = the page does it
+    if (lineWk) return lineWk;
+    try {
+      lineWk = new Worker('line-worker-1.js');
+      lineWk.onmessage = e => lineGot(e.data);
+      lineWk.onerror = e => { if (e && e.preventDefault) e.preventDefault(); lineWk = false; if (line) line.wait = null; };
+    } catch (e) { lineWk = false; }
+    return lineWk || null;
+  }
+  function lineGot(m) {
+    const l = line;
+    if (!l || !l.wait || l.wait.id !== m.id || m.key !== l.key) return;   // an old look (a new photo came meanwhile)
+    l.ms = performance.now() - l.wait.t0; l.wms = m.ms; l.wait = null;
+    l.avg = l.avg ? 0.8 * l.avg + 0.2 * l.ms : l.ms;
+    if (!document.hidden && !camShooting && camStream) lineApply(l, m.r, Date.now());
+  }
+  function lineApply(l, r, now) {
     l.last = r;
     if (r && r.ok) {                                                 // a little smoothing
       l.edge = l.edge == null || Math.abs(r.edge - l.edge) > 0.12 ? r.edge : (l.edge + r.edge) / 2;
@@ -5863,33 +5937,51 @@
     }
     lineDraw(now);
   }
-  function lineDx(edge, w) {                                         // px of the dot right (+) / left (-) of the ring
-    const d = edge - STRIP_PART, ad = Math.abs(d), lim = w / 2 - 14, a = Math.min(LINE_GAIN * LINE_NEAR * w, 0.7 * lim);
-    if (ad <= LINE_NEAR) return d * a / LINE_NEAR;
-    return Math.sign(d) * Math.min(lim, a + (ad - LINE_NEAR) * (lim - a) / ((d > 0 ? 1 - STRIP_PART : STRIP_PART) - LINE_NEAR));
-  }
+  // ---------- v3.38 (user 15 Dec phone test of v3.36: "honestly a disaster, moving left and right I couldnt adjust it with minimal movement
+  // … you hold it in a hand and it moves up and down as well, the angle moves a bit"; then "mark someway like blue … over the text that we
+  // know we got", "I like your A mockup", "could we do this even simpler", "ok go lets see … convey better … that this is done"; mockups
+  // _proposals\lineup-turn-2026-12: A-blue, A-one-mode) ----------
+  // One mode, nothing to aim at: no dot, no ring, no Photo / Sweep switch. The live view shows in blue the part the last photo already has
+  // (from the left side of the view to where its right edge is now = l.edge, found as in v3.35 / v3.36: up / down and size too). Turn the
+  // product: the blue part gets narrow. When LINE_ZONE of the view is still blue (the photos overlap by 15-45 %; the old ring asked for
+  // 25 % +- 3 % and +- 4 % in height), the strict match (LINE_GREEN) and a sharp picture: the photo is taken at once (no holding still; a tap
+  // always works too). Blue under LINE_ZONE[0], or the match lost after the blue was under LINE_BACK: "‹ Back a little". A photo that
+  // joins the one before: a big green ✓ "Photo N ✓ joined" (LINE_DONE_MS), a short buzz, the blue turns green; the small pictures join
+  // into one strip with a ✓ at each join. The blue moves 1:1 with the label (the v3.36 dot moved 2.2 x, so every small wobble showed).
+  const LINE_ZONE = [0.15, 0.45], LINE_BACK = 0.22, LINE_DONE_MS = 900;
+  let shotJoin = false;                                            // the photo being taken joins the one before (for "✓ joined")
   function lineDraw(now) {
     const l = line, box = $('camLine');
     if (!l || !box) return;
-    const w = $('camView').clientWidth || 1, age = l.seen ? now - l.seen : Infinity, show = l.edge != null && age < LINE_GONE;
-    const hv = $('camView').clientHeight || 1, limY = 0.495 * hv - 14, r = l.last;
-    const dx = show ? lineDx(l.edge, w) : 0, dy = show ? Math.max(-limY, Math.min(limY, (l.dy || 0) / LINE_YTOL * LINE_IN)) : 0, dd = Math.hypot(dx, dy);
-    // green: starts on a strict match with the dot in the ring; stays while the dot is in a slightly wider ring and a match was seen just now
-    l.green = l.green ? age < LINE_KEEP && dd <= LINE_OUT : !!(r && r.ok && r.green && age < LINE_KEEP && dd <= LINE_IN);   // v3.36: both ways
-    l.dx = dx;
+    const age = l.seen ? now - l.seen : Infinity, show = l.edge != null && age < LINE_GONE, r = l.last;
+    const e = show ? Math.max(0, Math.min(1, l.edge)) : 0, zone = show && e >= LINE_ZONE[0] && e <= LINE_ZONE[1];
+    l.green = !!(r && r.ok && r.green && age < LINE_KEEP && zone);
+    l.far = !l.done && l.edge != null && ((show && age < LINE_LOST && e < LINE_ZONE[0]) || (age >= LINE_LOST && l.edge < LINE_BACK));
     box.classList.toggle('found', show); box.classList.toggle('lost', show && age >= LINE_LOST); box.classList.toggle('in', l.green);
-    l.ddy = dy;
-    $('lineDot').style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
-    const aria = t(l.green ? 'cam.lineIn' : 'cam.lineAria', { i: l.i });
+    $('lineBand').style.width = (e * 100).toFixed(1) + '%';
+    const tag = t('cam.have'); if ($('lineTag').textContent !== tag) $('lineTag').textContent = tag;
+    const bk = $('camBack');
+    if (bk.hidden === l.far) { bk.hidden = !l.far; if (l.far) bk.textContent = t('cam.back'); }
+    const aria = t(l.far ? 'cam.back' : l.green ? 'cam.lineIn' : 'cam.lineAria', { i: l.i });
     if (aria !== l.aria) { box.setAttribute('aria-label', aria); l.aria = aria; }
-    if (l.done) { if (!camShooting) lineRing(''); return; }
+    if (l.done) return;
     const can = l.green && autoOn() && camMeter && camMeter.st === 'ok' && !camShooting && !sweep && camMode === 'photo' && partsList.length < MAX_PARTS && $('blurSheet').hidden;
-    if (!can) { if (l.hold) { l.hold = 0; lineRing(''); } return; }
-    if (!l.hold) { l.hold = now; lineRing('hold'); return; }
-    if (now - l.hold < AUTO_HOLD) return;
-    l.done = true; lineRing('shot');
+    if (!can) return;
+    l.done = true;
     if (navigator.webdriver) window.LC_LINE_SHOT = (window.LC_LINE_SHOT || 0) + 1;   // tests
     onShutter();
+  }
+  // at the shutter: does this photo join the last one? (a match just now, the blue part not the whole view and not gone)
+  const lineJoins = () => { const l = line; return !!(l && l.edge != null && l.seen && Date.now() - l.seen < LINE_LOST && l.edge >= 0.08 && l.edge <= 0.92); };
+  function camDoneShow(n) {                                        // the big green ✓ for a photo that joins the one before
+    const d = $('camDone');
+    if (!d) return;
+    $('camDoneT').textContent = t('cam.joined', { n });
+    d.hidden = false; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop');
+    $('camLine').classList.add('done');
+    clearTimeout(camDoneShow.tm);
+    camDoneShow.tm = setTimeout(() => { d.hidden = true; d.classList.remove('pop'); $('camLine').classList.remove('done'); }, LINE_DONE_MS);
+    if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) { /* ignore */ } }
   }
   function lineRing(st) {                                            // '' | 'hold' (fills in AUTO_HOLD) | 'shot': the ring round the shutter
     const ring = $('camRing');
@@ -5911,8 +6003,9 @@
   function renderParts() {
     const th = $('thumbs'), prev = prevPart && prevPart.text ? prevPart.n || namesIn(prevPart.text) : 0;   // v3.33: names, not bracket groups
     const off = keptOff();                                          // v3.35: photo 1 kept from before = photo 1, the new ones 2, 3 …
-    th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') },
-      el('img', { src: p.thumb || p.url, alt: t('parts.photo', { n: i + 1 + off }) }),
+    th.replaceChildren(...partsList.map((p, i) => el('div', { class: 'tn' + (readingIdx >= 0 ? (i === readingIdx ? ' now' : i < readingIdx ? ' done' : '') : '') + (p.joined ? ' jn' : '') },
+      p.joined ? el('i', { class: 'tjn', 'aria-hidden': 'true', text: '✓' }) : null,   // v3.38: joined to the photo before
+      el('img', { src: p.thumb || p.url, alt: t(p.joined ? 'parts.photoJn' : 'parts.photo', { n: i + 1 + off }) }),
       el('s', { text: String(i + 1 + off) }),
       el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 + off }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))),
       ...(camSlot ? [el('div', { class: 'tn wait', id: 'camSlot', role: 'status', 'aria-label': t('parts.saving', { n: camSlot.n }) }, camSlot.cv, el('i', { class: 'slotspin' }), el('s', { text: String(camSlot.n) }))] : []));   // v3.08
@@ -5997,6 +6090,7 @@
     if (camOpen && camStream) { startMeter(); lineRender(); }
   }
   function setCamMode(m) {
+    m = 'photo';                                                    // v3.38: one mode (Sweep is not offered any more: the line-up takes each photo itself)
     camMode = m;
     $('modePhoto').setAttribute('aria-pressed', String(m === 'photo'));
     $('modeSweep').setAttribute('aria-pressed', String(m === 'sweep'));
@@ -6041,6 +6135,7 @@
       if (camShooting) { camBusyTap(); return; }   // v3.08: a tap while a photo is saved: a sign, no 2nd photo
       if (partsList.length >= MAX_PARTS) { toast(t('parts.max', { n: MAX_PARTS })); return; }
       camShooting = true;
+      shotJoin = !capMode && (partsList.length > 0 || keptOff() > 0) && lineJoins();   // v3.38: this photo joins the one before
       camTapSigns();
       const strip = capMode ? null : stripGrab($('camVideo'), $('camView'), camStream);   // v3.34: the right edge of what you saw at the tap
       let saved = false;
@@ -6062,6 +6157,7 @@
         const nm = 'part' + (partsList.length + 1) + '.jpg';
         camSlot = null;
         if (!best || !addPart(new File([best.blob], nm, { type: 'image/jpeg' }), cut && cut.blob !== best.blob ? new File([cut.blob], nm, { type: 'image/jpeg' }) : null, cut && cut.box, cut && cut.cut, true, strip)) return;
+        partsList[partsList.length - 1].joined = shotJoin;            // v3.38: the small pictures join
         if (n > 1) toast(t('cam.bestN', { n }));
         if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
         else saved = true;
@@ -6204,6 +6300,8 @@
   }
   function camShotDone(saved) {
     camSlot = null;
+    if (saved && shotJoin) camDoneShow(partsList.length + keptOff());   // v3.38: "Photo N ✓ joined"
+    shotJoin = false;
     $('shutter').classList.remove('busy');
     if (saved) { camSavedN = partsList.length + keptOff(); camSavedUntil = Date.now() + 1300; setTimeout(() => { if (!camShooting && camMode === 'photo' && !sweep) $('camHint').textContent = camStatusText(); }, 1350); }
     renderParts();
@@ -11330,7 +11428,7 @@
 
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
-  if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b, e) => savePhotos(c, f, b, e), stripGrab: () => stripGrab($('camVideo'), $('camView'), camStream), lineRender: () => lineRender(), lineOf: () => { const b = $('camLine'), s = ghostSrc(), l = line, r = $('camRing'), q = l && l.last; return { on: !b.hidden, i: s && s.i, z: s && s.e.z, found: b.classList.contains('found'), lost: b.classList.contains('lost'), green: b.classList.contains('in'), dx: l ? l.dx : null, ddy: l ? l.ddy : null, edge: l ? l.edge : null, dy: l ? l.dy : null, last: q ? { edge: q.edge, dy: q.dy, sc1: q.sc1, fine: q.fine, gap: q.gap, fr: q.fr, ok: q.ok, green: q.green } : null, ms: l ? l.ms : null, avg: l ? l.avg : null, hold: !!(l && l.hold), done: !!(l && l.done), ring: r.hidden ? '' : r.classList.contains('full') ? 'full' : r.classList.contains('on') ? 'on' : '?', aria: b.getAttribute('aria-label'), lite: $('photoCam').classList.contains('lite'), view: $('camView').getBoundingClientRect().width }; }, lineTest: async (e, src, vw) => { const im = new Image(); im.src = e.url; await im.decode(); const K = LINE_W / src.width, Hg = Math.max(16, Math.round(src.height * K)), t0 = performance.now(), r = lineFind(lineTpl(im, e, vw, K, Hg), linePrep(lineGrey(src, 0, 0, src.width, src.height, LINE_W, Hg), LINE_W, Hg)); return Object.assign(r, { ms: performance.now() - t0 }); }, stripOf: c => stripBy.get(c) || null, matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
+  if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b, e) => savePhotos(c, f, b, e), stripGrab: () => stripGrab($('camVideo'), $('camView'), camStream), lineRender: () => lineRender(), lineOf: () => { const b = $('camLine'), s = ghostSrc(), l = line, q = l && l.last, bd = $('lineBand').getBoundingClientRect(), v = $('camView').getBoundingClientRect(), d = $('camDone'); return { on: !b.hidden, i: s && s.i, z: s && s.e.z, found: b.classList.contains('found'), lost: b.classList.contains('lost'), green: b.classList.contains('in'), edge: l ? l.edge : null, dy: l ? l.dy : null, band: b.hidden || !b.classList.contains('found') ? 0 : Math.round(bd.width), bandLeft: Math.round(bd.left - v.left), bandH: Math.round(bd.height), tag: $('lineTag').textContent, far: !!(l && l.far), back: $('camBack').hidden ? '' : $('camBack').textContent, doneShown: !d.hidden, doneText: $('camDoneT').textContent, bandDone: b.classList.contains('done'), last: q ? { edge: q.edge, dy: q.dy, sc1: q.sc1, fine: q.fine, gap: q.gap, fr: q.fr, ok: q.ok, green: q.green } : null, ms: l ? l.ms : null, avg: l ? l.avg : null, done: !!(l && l.done), aria: b.getAttribute('aria-label'), lite: $('photoCam').classList.contains('lite'), view: Math.round(v.width), modes: !$('camModes').hidden, joined: partsList.map(x => !!x.joined), wk: !!lineWk, wms: l ? l.wms : null }; }, lineTest: async (e, src, vw) => { const im = new Image(); im.src = e.url; await im.decode(); const K = LINE_W / src.width, Hg = Math.max(16, Math.round(src.height * K)), t0 = performance.now(), r = lineFind(lineTpl(im, e, vw, K, Hg), linePrep(lineGrey(src, 0, 0, src.width, src.height, LINE_W, Hg), LINE_W, Hg)); return Object.assign(r, { ms: performance.now() - t0 }); }, stripOf: c => stripBy.get(c) || null, matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
     alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
     edgeCuts, edgeCut, askOf, readEdge: () => lastRead && lastRead.edge, findBox: () => findBox, autoState: () => (autoCam ? { st: autoCam.st, done: autoCam.done, hold: !!autoCam.hold, age: Date.now() - autoCam.t0 } : null) };   // v3.31
 

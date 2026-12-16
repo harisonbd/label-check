@@ -742,7 +742,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.36' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.38' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1235,7 +1235,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v154')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v156')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1464,7 +1464,7 @@ with sync_playwright() as p:
     pg = cctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(base); pg.evaluate('LC.dbReady')
     pg.click('#cardLabel'); pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1200)
-    ok(pg.is_visible('#photoCam') and pg.is_visible('#shutter') and pg.is_visible('#modePhoto') and pg.is_visible('#modeSweep') and pg.is_hidden('#checkBar'), 'v2.17: "Take photo" opens the in-app camera (Photo / Sweep, big button, "Your photos", no Check bar before a photo)')
+    ok(pg.is_visible('#photoCam') and pg.is_visible('#shutter') and pg.is_hidden('#camModes') and pg.is_hidden('#checkBar'), 'v2.17/v3.38: "Take photo" opens the in-app camera (one mode: no Photo / Sweep switch any more, big button, "Your photos", no Check bar before a photo)')
     pg.click('#shutter'); pg.wait_for_timeout(700); pg.click('#shutter'); pg.wait_for_timeout(700)
     ok(pg.locator('#thumbs .tn').count() == 2 and '2' in pg.inner_text('#partsHead') and pg.is_visible('#checkBar'), 'v2.17: two photos are kept and shown (small pictures 1, 2) and the Check bar appears')
     pg.click('#thumbs .tn >> nth=0 >> .tx')
@@ -1475,34 +1475,15 @@ with sync_playwright() as p:
     need = ['Natriumchlorid', 'Kaliumsorbat', 'Ponceau 4R (E124)', 'Natriumsulfat', 'Phenoxyethanol', 'Natriumhydroxid', 'Zitronensäure']
     ok(all(x in cn for x in need) and not any('©' in x or '“' in x for x in cn) and 12 <= len(cn) <= 19 and sum(1 for z in cn if z.lower().startswith('phenoxyeth')) == 1 and not any(z.startswith('Moniumpolypeptid') for z in cn) and any('hydrogensulfat' in x for x in cn) and any('hydrogensulfosuccinat' in x for x in cn), 'v2.20: three garbled frames give clean names, none of the real names lost, Ponceau (E124) kept (%d names: %s)' % (len(cn), cn[:4]))
     ok(d.count('Dodecylpoly') == 1 and d.count('Glycerin') == 1 and 'Aqua' in d, 'v2.17.1: near-identical names from several pictures count once (%s)' % d)
-    pg.click('#modeSweep'); pg.click('#shutter'); pg.wait_for_timeout(4200)
-    ok('Move slowly' in pg.inner_text('#camHint'), 'v2.17: sweep: "Move slowly over the list · N pictures"')
-    pg.click('#shutter'); pg.wait_for_timeout(1200)
-    ok(pg.locator('#thumbs .tn').count() >= 1 and pg.evaluate("!document.getElementById('shutter').classList.contains('stop')"), 'v2.17: sweep adds a sharp picture and stops (%d photos)' % pg.locator('#thumbs .tn').count())
-    # v2.27: standing still in front of one place = ONE photo (before: one every 1.6 s)
-    import io, tempfile
+    # v3.38: Sweep is not offered any more (the line-up takes each photo by itself); the v2.17 / v2.27 Sweep checks went with it
+    import io, tempfile                  # (used further on)
     from PIL import Image
     import numpy as np
-    tmpd = tempfile.mkdtemp(); still = os.path.join(tmpd, 'still.mjpeg')
-    base_im = Image.new('RGB', (640, 360), (40, 40, 40))
-    from PIL import ImageDraw
-    dr = ImageDraw.Draw(base_im)
-    for k in range(14): dr.text((20 + (k % 2) * 300, 20 + k * 22), 'Zutaten: Wasser, Zucker, Fruktose %d' % k, fill=(235, 235, 235))
-    buf = b''
-    for i in range(30):
-        fr = Image.fromarray(np.clip(np.asarray(base_im).astype(float) + np.random.randn(360, 640, 3) * 3, 0, 255).astype('uint8')); bb = io.BytesIO(); fr.save(bb, 'JPEG', quality=85); buf += bb.getvalue()
-    open(still, 'wb').write(buf)
-    bst = force_tess(p.chromium.launch(args=['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-video-capture=' + still]))
-    sctx = bst.new_context(viewport={'width': 390, 'height': 844}, locale='en-GB', permissions=['camera']); sp = sctx.new_page(); sp.on('pageerror', lambda e: errors.append(str(e)))
-    sp.goto(base); sp.evaluate('LC.dbReady'); sp.click('#cardLabel'); sp.click('#takePhoto'); sp.wait_for_selector('#camVideo', state='visible'); sp.wait_for_timeout(800)
-    sp.click('#modeSweep'); sp.click('#shutter'); sp.wait_for_timeout(6000); sp.click('#shutter'); sp.wait_for_timeout(1500)
-    ok(sp.locator('#thumbs .tn').count() == 1, 'v2.27: sweep: holding the phone on one place for 6 s gives 1 photo, not 4 (%d)' % sp.locator('#thumbs .tn').count())
-    bst.close()
     ok(no_side_scroll(pg), 'v2.17: camera screen: no sideways scroll')
     lay = pg.evaluate("""() => { const r = id => document.getElementById(id).getBoundingClientRect(), cv = r('camView'), cb = r('checkBar');
-      return { guide: !!document.querySelector('.camguide'), inView: ['shutter','camClose','camModes'].every(i => { const b = r(i); return b.top >= cv.top - 1 && b.bottom <= cv.bottom + 1; }),
+      return { guide: !!document.querySelector('.camguide'), inView: ['shutter','camClose'].every(i => { const b = r(i); return b.top >= cv.top - 1 && b.bottom <= cv.bottom + 1; }),
         bottom: Math.max(cb.bottom, r('partsSum').bottom), vh: innerHeight, scrollable: document.documentElement.scrollHeight - innerHeight, title: getComputedStyle(document.querySelector('#labelPanel .appbar')).display } }""")
-    ok(not lay['guide'] and lay['inView'] and lay['title'] == 'none', 'v2.18: no white frame; shutter, ✕ and Photo/Sweep sit on the camera view; title hidden (%s)' % lay)
+    ok(not lay['guide'] and lay['inView'] and lay['title'] == 'none', 'v2.18: no white frame; shutter and ✕ sit on the camera view; title hidden (%s)' % lay)
     ok(lay['bottom'] <= lay['vh'], 'v2.18: the whole camera menu (view, photos, Check bar) is on one screen at 390x844 (bottom %d of %d)' % (lay['bottom'], lay['vh']))
     pg.click('#camView', position={'x': 150, 'y': 150}); pg.wait_for_timeout(300)
     ok(pg.evaluate("document.getElementById('camVideo').srcObject != null"), 'v2.18: tapping the camera view does not break it (focus is best effort)')
@@ -1884,7 +1865,7 @@ with sync_playwright() as p:
     # A real update: serve a copy of the app, change its sw.js (as a push does), ask the browser to check.
     import shutil, tempfile
     tmp = tempfile.mkdtemp()
-    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'barcode.js', 'app.js', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
+    for f in ('index.html', 'style.css', 'i18n.js', 'db.js', 'barcode.js', 'app.js', 'lineup-1.js', 'line-worker-1.js', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'): shutil.copy(os.path.join(ROOT, f), tmp)
     shutil.copytree(os.path.join(ROOT, 'data'), os.path.join(tmp, 'data'))
     class Quiet2(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *args): pass
@@ -1898,16 +1879,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v154'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v156'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v154' not in keys: break
+        if 'label-check-v156' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v154' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v156' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4565,9 +4546,7 @@ with sync_playwright() as p:
         h1 = pg.inner_text('#camHint'); pg.wait_for_timeout(3300); h2 = pg.inner_text('#camHint')
         ok(h1 == words[1] and h2 == words[2] and pg.evaluate("document.getElementById('shutter').classList.contains('wait')"),
            'v2.87 %s: not sharp: "%s", after 3 s "%s", orange ring (%s / %s)' % (loc, words[1], words[2], h1, h2))
-        pg.click('#modeSweep'); pg.wait_for_timeout(300)
-        ok(pg.is_hidden('#camBox') and pg.inner_text('#camHint') == pg.evaluate("LC.t('cam.hint.sweepStart')"), 'v2.87 %s: Sweep has no box, its own hint stays (%s)' % (loc, pg.inner_text('#camHint')))
-        pg.click('#modePhoto'); pg.click('#camClose'); pg.wait_for_timeout(300)
+        pg.click('#camClose'); pg.wait_for_timeout(300)
         for _ in range(2): pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(300); pg.click('#camClose'); pg.wait_for_timeout(300)
         pg.click('#takePhoto'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(1500)
         ok('15' not in pg.inner_text('#camHint'), 'v2.87 %s: the distance tip shows on the first 3 camera starts only (%s)' % (loc, pg.inner_text('#camHint')))
@@ -7347,7 +7326,12 @@ with sync_playwright() as p:
     # fills and the photo is taken by itself (one per line-up; a tap always works); no match = the dot goes grey, later away. Not in Sweep, not
     # with another zoom, not while reading, not for photos from the phone. Text-light camera for photo 2+: no hint line (only dark / glare / too
     # close), no 15 cm tip, the card = the photos (photo 1 kept from before with "✓ N" names, the new ones, a dashed slot for the next).
-    print('\nv3.35: line up photo 2 with a ring and a dot (the photo is taken by itself when lined up), text-light camera for photo 2+')
+    # v3.38 (user 15 Dec phone test: "a disaster … the object is not static … it moves up and down as well, the angle moves a bit"; then
+    # "mark … blue … over the text that we know we got", "I like your A mockup", "could we do this even simpler", "ok go"): the ring and the dot
+    # are gone, so is the Photo / Sweep switch. Blue = the part the last photo has (from the left to its right edge now); the photo is taken by
+    # itself at once when 15-45 %% of the view is still blue (strict match, sharp); "‹ Back a little" when turned too far; a photo that joins the
+    # one before: a big green ✓ "Photo N ✓ joined", the small pictures join into one strip. The compare runs in a worker (line-worker-1.js).
+    print('\nv3.35/v3.38: photo 2+ = blue = what the last photo has; the photo is taken by itself at a narrow blue strip; text-light camera')
     b335 = force_tess(p.chromium.launch())
     # a fake camera that turns: a 720 x 960 canvas stream with a wide label of ingredient words; window.__cam.x = how far the label moved
     LAB335 = """(c, W) => { c.fillStyle = '#EEE6D4'; c.fillRect(0, 0, W, 520); c.fillStyle = '#28201A'; c.font = '30px sans-serif';
@@ -7376,18 +7360,14 @@ with sync_playwright() as p:
         pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900")   # sharp (before the camera opens: the meter's best score starts here)
         return ctx, pg
     L335 = """() => { const q = id => document.getElementById(id), R = x => x.getBoundingClientRect(), d = getComputedStyle;
-        const v = R(q('camView')), ring = R(q('lineRing')), dot = R(q('lineDot')), box = R(q('camBox')), k = q('partsKept'), n = q('partsNext');
-        return Object.assign(LC.lineOf(), { ringC: [Math.round((ring.left + ring.right) / 2 - v.left), Math.round((ring.top + ring.bottom) / 2 - v.top)], ringW: Math.round(ring.width),
-          boxC: [Math.round((box.left + box.right) / 2 - v.left), Math.round((box.top + box.bottom) / 2 - v.top)], dotX: Math.round((dot.left + dot.right) / 2 - (ring.left + ring.right) / 2), dotY: Math.round((dot.top + dot.bottom) / 2 - (ring.top + ring.bottom) / 2),
-          dotOp: d(q('lineDot')).opacity, dotBg: d(q('lineDot')).backgroundColor, ringBd: d(q('lineRing')).borderTopColor, inView: ring.top >= v.top && ring.bottom <= v.bottom,
+        const v = R(q('camView')), box = R(q('camBox')), k = q('partsKept'), n = q('partsNext'), tn = [...document.querySelectorAll('#thumbs .tn:not(.wait)')];
+        return Object.assign(LC.lineOf(), { boxC: [Math.round((box.left + box.right) / 2 - v.left), Math.round((box.top + box.bottom) / 2 - v.top)],
+          bandBg: d(q('lineBand')).backgroundColor, bandOp: d(q('lineBand')).opacity, tagShown: d(q('lineTag')).display !== 'none', backBox: q('camBack').hidden ? null : [Math.round(R(q('camBack')).left - v.left), Math.round(v.bottom - R(q('camBack')).bottom)],
           hint: d(q('camHint')).display, hintT: q('camHint').textContent, head: d(q('partsHead')).display, sum: d(q('partsSum')).display,
           kept: k.hidden ? null : k.textContent, keptAria: k.getAttribute('aria-label'), keptImg: !k.hidden && !k.querySelector('img').hidden && (k.querySelector('img').getAttribute('src') || '').slice(0, 15),
-          next: n.hidden ? null : n.textContent, nextAria: n.getAttribute('aria-label'), nums: [...document.querySelectorAll('#thumbs .tn:not(.wait) s')].map(s => s.textContent),
-          old: !!q('camGhost') || !!q('camLineUp'), side: document.documentElement.scrollWidth - innerWidth }); }"""
-    def dx335(e, w):                                  # where the dot is (px from the ring): 2.2 x near the ring, slower farther out
-        d = e - 0.25; lim = w / 2 - 14; a = min(2.2 * 0.1 * w, 0.7 * lim)
-        if abs(d) <= 0.1: return d * a / 0.1
-        return (1 if d > 0 else -1) * min(lim, a + (abs(d) - 0.1) * (lim - a) / ((0.75 if d > 0 else 0.25) - 0.1))
+          next: n.hidden ? null : n.textContent, nextAria: n.getAttribute('aria-label'), nums: tn.map(x => x.querySelector('s').textContent),
+          jn: tn.map(x => x.classList.contains('jn')), ticks: document.querySelectorAll('#thumbs .tjn').length, gaps: tn.slice(1).map((x, i) => Math.round(R(x).left - R(tn[i]).right)),
+          alts: tn.map(x => x.querySelector('img').alt), old: !!q('camGhost') || !!q('camLineUp') || !!q('lineDot') || !!q('lineRing'), side: document.documentElement.scrollWidth - innerWidth }); }"""
     def shot335(pg, n):
         pg.click('#shutter'); pg.wait_for_function("n => document.querySelectorAll('#thumbs .tn:not(.wait)').length === n", arg=n, timeout=15000); pg.wait_for_timeout(300)
     def open335(pg):
@@ -7409,90 +7389,92 @@ with sync_playwright() as p:
        'v3.35: the compare finds photo 1\'s right edge where the label moved to (edge = 1, 0.75, 0.5, 0.25 of the view, within 1.5 %%), sure enough for green; another part of the label: no match ([moved, edge, ok, green, score, gap to the next place, ms] %s / %s)' % (u['out'], u['far']))
     ok(all(r[4] and r[5] and abs(r[2] - (1 - r[0])) <= 0.015 and abs(r[3] - r[1]) <= 0.01 for r in u['ys']),
        'v3.36: the label also moved up / down (+6, -8, +4, -2 %% of the frame height): the compare finds the height within 1 %% and the edge within 1.5 %% ([moved, height, edge, height found, ok, green] %s)' % u['ys'])
-    # 1. the "Your photos" camera: photo 1 = no ring; after photo 1 = the ring, the dot found photo 1's edge (the view did not move: at the right side)
+    # 1. the "Your photos" camera: photo 1 = no blue; after photo 1 = the blue part = all of the view (not turned yet), found in the worker
     open335(pg)
     g0 = pg.evaluate(L335)
-    ok(not g0['on'] and not g0['lite'] and g0['head'] != 'none' and g0['hint'] != 'none' and g0['next'] is None and g0['kept'] is None and not g0['old'],
-       'v3.35: photo 1: no ring, no dot, the usual hint and card ("Your photos" and the line under it); the faint strip and the pill of v3.34 are gone')
+    ok(not g0['on'] and not g0['lite'] and g0['head'] != 'none' and g0['hint'] != 'none' and g0['next'] is None and g0['kept'] is None and not g0['old'] and not g0['modes'],
+       'v3.35/v3.38: photo 1: no blue, the usual hint and card; no ring, no dot, no Photo / Sweep switch')
     shot335(pg, 1)
     pg.wait_for_function("() => LC.lineOf().found", timeout=8000); pg.wait_for_timeout(400); g1 = pg.evaluate(L335)
-    lim = g1['view'] / 2 - 14
-    ok(g1['on'] and g1['i'] == 1 and g1['found'] and not g1['green'] and abs(g1['edge'] - 1) < 0.02 and abs(g1['dx'] - lim) < 1 and abs(g1['dotX'] - lim) < 2 and g1['ring'] == '' and g1['inView']
-       and abs(g1['ringC'][0] - g1['view'] / 2) <= 1 and abs(g1['ringC'][1] - g1['boxC'][1]) <= 3 and g1['ringW'] == 52 and g1['dotOp'] == '1' and g1['dotBg'] == 'rgb(240, 161, 26)'
-       and g1['aria'] == 'Line up with photo 1: turn until the dot is in the ring',
-       'v3.35: after photo 1 (not turned yet): a white ring in the middle of the box; the orange dot = photo 1\'s edge found where it was (%.3f) = at the right side, not green (%s)' % (g1['edge'], {k: g1[k] for k in ('dx', 'ringC', 'boxC', 'last', 'ms')}))
+    ok(g1['on'] and g1['i'] == 1 and g1['found'] and not g1['green'] and abs(g1['edge'] - 1) < 0.02 and abs(g1['band'] - g1['view']) <= 4 and g1['bandLeft'] == 0 and g1['bandH'] > 300
+       and g1['bandBg'] == 'rgba(70, 150, 255, 0.3)' and g1['bandOp'] == '1' and g1['tag'] == '✓ have it' and g1['back'] == '' and g1['wk'] and g1['wms'] is not None
+       and g1['aria'] == 'Blue = what photo 1 has. Turn slowly: the next photo is taken by itself.',
+       'v3.38: after photo 1 (not turned yet): the whole view is blue ("✓ have it"), photo 1\'s edge found where it was (%.3f) by the worker (%s ms there), not green (%s)' % (g1['edge'], g1['wms'] and round(g1['wms']), {k: g1[k] for k in ('band', 'view', 'bandH', 'last', 'ms')}))
     ok(g1['lite'] and g1['hint'] == 'none' and g1['head'] == 'none' and g1['sum'] == 'none' and g1['next'] == '2' and g1['nextAria'] == 'Photo 2: not taken yet' and g1['kept'] is None and g1['nums'] == ['1'] and g1['side'] <= 0,
        'v3.35: text-light camera for photo 2: no hint line, no "Your photos" heading and line; the card = photo 1 + a dashed slot "2" (%s)' % {k: g1[k] for k in ('hint', 'head', 'sum', 'next', 'nums')})
-    pg.screenshot(path=os.path.join(SHOTS, 'v335-ring-en.png'))
-    # turn the label: the dot follows; lined up (photo 1's edge at 25 % of the view) = green, the ring round the shutter fills, the photo is taken by itself
+    pg.screenshot(path=os.path.join(SHOTS, 'v338-blue-en.png'))
+    # turn the label: the blue part follows 1:1; a narrow strip (here 25 %) = the photo is taken by itself at once, "Photo 2 ✓ joined"
     pg.evaluate("window.LC_AUTO = true; window.__cam.x = 270"); pg.wait_for_timeout(700); g = pg.evaluate(L335)
-    ok(g['found'] and abs(g['edge'] - 0.625) < 0.02 and abs(g['dx'] - dx335(g['edge'], g['view'])) < 1 and 80 < g['dx'] < g1['dx'] - 20 and not g['green'],
-       'v3.35: turned half way (the edge at 62.5 %% of the view): the dot found it (%.3f) and moved toward the ring (%.0f px right of it, was %.0f), orange' % (g['edge'], g['dx'], g1['dx']))
-    pg.evaluate("window.__cam.x = 540"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000); g = pg.evaluate("LC.lineOf()"); pg.screenshot(path=os.path.join(SHOTS, 'v335-green-en.png'))
-    pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 2", timeout=15000); pg.wait_for_timeout(600); g2 = pg.evaluate(L335)
-    ok(g['green'] and g['ring'] == 'full' and pg.evaluate("window.LC_LINE_SHOT") == 1 and g2['nums'] == ['1', '2'] and g2['on'] and g2['i'] == 2 and abs(g2['edge'] - 1) < 0.02 and not g2['green'] and g2['next'] == '3',
-       'v3.35: lined up (25 %% overlap): green, the ring round the shutter full, photo 2 taken by itself; then the line-up for photo 3 starts with photo 2\'s edge (%s)' % {k: g2[k] for k in ('i', 'edge', 'nums', 'next')})
-    ok(pg.evaluate("LC.partsInfo()").__len__() == 2, 'v3.35: the auto-shot made exactly 1 photo (the shutter\'s own path)')
-    # the rest with a test value for the match (LC_LINE = where the edge is found; null = no match; LC_LINE_WEAK = found but not sure enough for green)
+    ok(g['found'] and abs(g['edge'] - 0.625) < 0.02 and abs(g['band'] - g['edge'] * g['view']) <= 3 and not g['green'] and (pg.evaluate("window.LC_LINE_SHOT || 0") == 0),
+       'v3.38: turned part of the way: the blue part = photo 1\'s edge found at %.3f (62.5 %%) = %d px of %d, no photo yet' % (g['edge'], g['band'], g['view']))
+    pg.evaluate("window.__cam.x = 540"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000); g = pg.evaluate("LC.lineOf()")
+    pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 2", timeout=15000); pg.wait_for_timeout(150); g2 = pg.evaluate(L335)
+    pg.screenshot(path=os.path.join(SHOTS, 'v338-joined-en.png'))
+    ok(g['green'] and pg.evaluate("window.LC_LINE_SHOT") == 1 and g2['nums'] == ['1', '2'] and g2['joined'] == [False, True] and g2['jn'] == [False, True] and g2['ticks'] == 1 and g2['gaps'] == [0]
+       and g2['doneShown'] and g2['doneText'] == 'Photo 2 ✓ joined' and g2['bandDone'] and g2['alts'] == ['Photo 1', 'Photo 2, joined to the one before'] and g2['i'] == 2 and g2['next'] == '3',
+       'v3.38: a narrow blue strip (25 %%): photo 2 taken by itself at once, a big green ✓ "Photo 2 ✓ joined", the 2 small pictures join with a ✓; the line-up goes on with photo 2 (%s)' % {k: g2[k] for k in ('nums', 'jn', 'gaps', 'doneText', 'i')})
+    pg.wait_for_timeout(1000); g3 = pg.evaluate(L335)
+    ok(not g3['doneShown'] and not g3['bandDone'] and abs(g3['edge'] - 1) < 0.02 and pg.evaluate("LC.partsInfo()").__len__() == 2, 'v3.38: after 0.9 s the ✓ goes; blue = all of photo 2 again; exactly 1 photo was taken')
+    # the rest with a test value for the match (LC_LINE = where the edge is found; null = no match; LC_LINE_WEAK = found but not sure enough)
     pg.evaluate("window.LC_AUTO = false; window.LC_LINE = 0.6"); pg.wait_for_timeout(500); g = pg.evaluate(L335)
-    nr = pg.evaluate("window.LC_LINE = 0.3"); pg.wait_for_timeout(500); gn = pg.evaluate(L335)
-    ok(g['found'] and abs(g['dx'] - dx335(0.6, g['view'])) < 1 and abs(g['dotX'] - g['dx']) < 2 and not g['green'] and abs(gn['dx'] - 2.2 * 0.05 * gn['view']) < 1 and abs(gn['dotX'] - gn['dx']) < 2,
-       'v3.35: the edge at 60 %%: the dot %.0f px right of the ring; near the ring (30 %%) it moves 2.2 x the edge (%.0f px)' % (g['dx'], gn['dx']))
-    pg.evaluate("window.LC_LINE_WEAK = true; window.LC_LINE = 0.25"); pg.wait_for_timeout(1100); g = pg.evaluate(L335)   # the dot moves a little smoothed
-    ok(g['found'] and abs(g['dx']) < 1 and not g['green'] and g['ring'] == '', 'v3.35: the dot in the ring but the match not sure enough (stricter test for green): not green, no photo (%s)' % {k: g[k] for k in ('found', 'dx', 'green', 'ring', 'edge')})
-    pg.evaluate("window.LC_LINE_WEAK = false; window.LC_LINE = 0.27"); pg.wait_for_timeout(600); g = pg.evaluate(L335)
-    ok(g['green'] and g['dotBg'] == 'rgb(34, 194, 122)' and g['ringBd'] == 'rgb(34, 194, 122)' and g['aria'] == 'Lined up with photo 2' and g['ring'] == '' and not g['hold'],
-       'v3.35: the dot in the ring (2 % off): ring and dot green, "Lined up with photo 2"; no auto-shot when switched off (tests: LC_AUTO)')
-    pg.evaluate("window.LC_LINE_Y = -0.06"); pg.wait_for_timeout(500); gy1 = pg.evaluate(L335)
-    pg.evaluate("window.LC_LINE = 0.25; window.LC_LINE_Y = 0.03"); pg.wait_for_timeout(900); gy2 = pg.evaluate(L335)
-    pg.evaluate("window.LC_LINE_Y = 0.12"); pg.wait_for_timeout(500); gy3 = pg.evaluate(L335)
-    ok(abs(gy1['ddy'] + 33) < 1 and abs(gy1['dotY'] - gy1['ddy']) < 2 and not gy1['green'] and gy1['dotBg'] == 'rgb(240, 161, 26)'
-       and abs(gy2['ddy'] - 16.5) < 1 and abs(gy2['dotY'] - gy2['ddy']) < 2 and gy2['green'] and abs(gy3['ddy'] - 66) < 1 and not gy3['green'],
-       'v3.36: the height too: photo 1\'s text 6 %% higher = the dot %.0f px over the ring, not green; 3 %% lower and the turn right = %.0f px under the centre, still in the ring: green; 12 %% lower: out of the ring' % (-gy1['ddy'], gy2['ddy']))
-    pg.evaluate("window.LC_LINE = 0.27; window.LC_LINE_Y = 0"); pg.wait_for_timeout(600)
-    pg.evaluate("window.LC_AUTO = true"); pg.wait_for_timeout(260); h = pg.evaluate("LC.lineOf()")
-    pg.evaluate("window.LC_LINE = 0.4"); pg.wait_for_timeout(800); g = pg.evaluate(L335)
-    ok(h['hold'] and h['ring'] == 'on' and not g['green'] and not g['hold'] and g['ring'] == '' and pg.evaluate("window.LC_LINE_SHOT") == 1 and g['nums'] == ['1', '2'],
-       'v3.35: green + sharp: the ring round the shutter fills; moved out before 0.5 s: it stops, no photo')
-    pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => (k === 'live' ? 100 : 900); window.LC_LINE = 0.25"); pg.wait_for_timeout(1400); g = pg.evaluate(L335)
-    ok(g['green'] and not g['hold'] and g['ring'] == '' and pg.evaluate("window.LC_LINE_SHOT") == 1 and pg.evaluate("LC.camStatus()") != 'ok',
-       'v3.35: lined up but the picture is not sharp: green, no auto-shot (the shutter works)')
-    pg.evaluate("window.LC_AUTO = false; window.LC_CAM_SCORE = (k, sc, i) => 900; window.LC_LINE = 0.5"); pg.wait_for_timeout(400)
-    pg.evaluate("window.LC_LINE = null"); pg.wait_for_timeout(1000); n1 = pg.evaluate(L335); pg.wait_for_timeout(2400); n2 = pg.evaluate(L335)
-    ok(n1['found'] and n1['lost'] and n1['dotBg'] == 'rgb(154, 163, 175)' and abs(n1['dx'] - dx335(0.5, n1['view'])) < 1 and not n2['found'] and n2['dotOp'] == '0' and n2['on'],
-       'v3.35: no match (shine, low light): after 0.7 s the dot is grey at its last place, after 3 s it goes; the ring stays')
-    shot335(pg, 3)
-    ok(pg.evaluate(L335)['nums'] == ['1', '2', '3'], 'v3.35: a tap always takes the photo (the dot need not be in the ring)')
+    pg.evaluate("window.LC_LINE = 0.5"); pg.wait_for_timeout(500); g5 = pg.evaluate(L335)
+    ok(g['found'] and abs(g['band'] - 0.6 * g['view']) <= 3 and not g['green'] and not g5['green'] and g5['back'] == '', 'v3.38: 60 %% / 50 %% blue: not yet (the zone is 15-45 %%), no "Back a little"')
+    pg.evaluate("window.LC_LINE_WEAK = true; window.LC_LINE = 0.3"); pg.wait_for_timeout(700); g = pg.evaluate(L335)
+    ok(g['found'] and not g['green'], 'v3.38: in the zone but the match not sure enough (the strict test): no green, no photo')
+    pg.evaluate("window.LC_LINE_WEAK = false"); pg.wait_for_timeout(400); g = pg.evaluate(L335)
+    pg.evaluate("window.LC_LINE = 0.16"); pg.wait_for_timeout(600); g16 = pg.evaluate(L335)
+    ok(g['green'] and g['aria'] == 'Lines up with photo 2: the next photo is taken now' and g16['green'] and g16['back'] == '' and pg.evaluate("window.LC_LINE_SHOT") == 1,
+       'v3.38: 30 %% and 16 %% blue = in the zone (green, "%s"); no photo when the auto photo is off (tests: LC_AUTO)' % g['aria'])
+    pg.evaluate("window.LC_LINE = 0.1"); pg.wait_for_timeout(600); gf = pg.evaluate(L335)
+    pg.evaluate("window.LC_LINE = 0.3"); pg.wait_for_timeout(600); gb = pg.evaluate(L335)
+    ok(not gf['green'] and gf['far'] and gf['back'] == '‹ Back a little' and gf['aria'] == '‹ Back a little' and gf['backBox'] and gf['backBox'][1] >= 90 and not gb['far'] and gb['back'] == '' and gb['green'],
+       'v3.38: only 10 %% blue = turned too far: "‹ Back a little" over the shutter (%s); back to 30 %%: it goes, green' % gf['backBox'])
+    pg.evaluate("window.LC_LINE = 0.18"); pg.wait_for_timeout(400); pg.evaluate("window.LC_LINE = null"); pg.wait_for_timeout(1000); n1 = pg.evaluate(L335); pg.wait_for_timeout(2400); n2 = pg.evaluate(L335)
+    ok(n1['found'] and n1['lost'] and n1['bandOp'] == '0.45' and n1['back'] == '‹ Back a little' and not n2['found'] and n2['band'] == 0 and n2['back'] == '‹ Back a little' and n2['on'],
+       'v3.38: the match lost after a narrow blue strip (turned on too far, fast): the blue goes faint, then away; "‹ Back a little" stays')
+    pg.evaluate("window.LC_LINE = 0.5"); pg.wait_for_timeout(400); pg.evaluate("window.LC_LINE = null"); pg.wait_for_timeout(1000); n3 = pg.evaluate(L335)
+    ok(n3['lost'] and n3['back'] == '', 'v3.38: the match lost with a wide blue part (shine, low light): faint blue, no "Back a little"')
+    # height: up / down is found, nothing to aim at: 8 %% lower and a narrow strip = the photo by itself (v3.36 asked for the height too)
+    pg.evaluate("window.LC_LINE = 0.3; window.LC_LINE_Y = 0.08"); pg.wait_for_timeout(500); gy = pg.evaluate(L335)
+    ok(gy['green'], 'v3.38: the label 8 %% lower in the view: still green (no aiming at the height)')
+    pg.evaluate("window.LC_LINE_Y = 0; window.LC_CAM_SCORE = (k, sc, i) => (k === 'live' ? 100 : 900)"); pg.wait_for_function("() => LC.camStatus() !== 'ok'", timeout=8000)
+    pg.evaluate("window.LC_AUTO = true"); pg.wait_for_timeout(1000); g = pg.evaluate(L335)
+    ok(g['green'] and pg.evaluate("window.LC_LINE_SHOT") == 1 and pg.evaluate("LC.camStatus()") != 'ok', 'v3.38: in the zone but the picture is not sharp: green, no auto photo (the shutter works)')
+    t0 = pg.evaluate("performance.now()")
+    pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900")
+    pg.wait_for_function("() => { if ((window.LC_LINE_SHOT || 0) >= 2) { window.LC_LINE = 0.9; window.LC_AUTO = false; return true; } return false; }", timeout=8000)
+    dt = pg.evaluate("performance.now()") - t0
+    pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 3", timeout=15000); pg.wait_for_timeout(200); g = pg.evaluate(L335)
+    ok(dt < 1500 and g['nums'] == ['1', '2', '3'] and g['joined'] == [False, True, True] and g['ticks'] == 2, 'v3.38: sharp again: the photo is taken at once (%.0f ms; no holding still), it joins (%s)' % (dt, g['joined']))
+    pg.evaluate("window.LC_LINE = null"); pg.wait_for_timeout(3200)
+    shot335(pg, 4); g = pg.evaluate(L335)
+    ok(g['nums'] == ['1', '2', '3', '4'] and g['joined'][3] is False and g['jn'][3] is False and not g['doneShown'], 'v3.38: a tap always takes the photo; with no match it is not "joined" (no ✓, no join)')
     pg.evaluate("window.LC_LINE = 0.6")
-    pg.click('#modeSweep'); pg.wait_for_timeout(200); sw = pg.evaluate(L335)
-    pg.click('#modePhoto'); pg.wait_for_timeout(200); ph = pg.evaluate(L335)
     pg.evaluate("window.LC_ZOOM = 2; LC.lineRender()"); z2 = pg.evaluate(L335)
     pg.evaluate("window.LC_ZOOM = 1; LC.lineRender()"); z1 = pg.evaluate(L335)
-    ok(not sw['on'] and not sw['lite'] and sw['hint'] != 'none' and ph['on'] and ph['lite'] and not z2['on'] and z1['on'],
-       'v3.35: no ring in Sweep (the Sweep hint shows); back in Photo: there; another zoom (2× / Wide) than the photo: none; the same zoom: there (%s)' % [sw['on'], ph['on'], z2['on'], z1['on']])
-    pg.click('#thumbs .tn:nth-child(3) .tx'); pg.wait_for_timeout(250); r2 = pg.evaluate(L335)
+    ok(not g['modes'] and not z2['on'] and z1['on'], 'v3.35/v3.38: no Photo / Sweep switch; another zoom (2× / Wide) than the photo: no blue; the same zoom: there (%s)' % [z2['on'], z1['on']])
+    pg.click('#thumbs .tn:nth-child(4) .tx'); pg.click('#thumbs .tn:nth-child(3) .tx'); pg.wait_for_timeout(250); r2 = pg.evaluate(L335)
     pg.click('#thumbs .tn:nth-child(2) .tx'); pg.click('#thumbs .tn:nth-child(1) .tx'); pg.wait_for_timeout(250); r0 = pg.evaluate(L335)
-    ok(r2['on'] and r2['i'] == 2 and r2['next'] == '3' and not r0['on'] and not r0['lite'] and r0['head'] != 'none' and r0['next'] is None,
-       'v3.35: photo 3 removed: the line-up with photo 2 again; no photo left: no ring, the usual hint and card')
+    ok(r2['on'] and r2['i'] == 2 and r2['next'] == '3' and not r0['on'] and not r0['lite'] and r0['head'] != 'none' and r0['next'] is None and r0['back'] == '',
+       'v3.35: photos 4 and 3 removed: the line-up with photo 2 again; no photo left: no blue, the usual hint and card')
     # 2 photos, Check: no ring while they are read; the answer keeps the strip of the last photo (this session + the photo record)
-    pg.evaluate("delete window.LC_LINE; window.__cam.x = 0"); shot335(pg, 1); shot335(pg, 2)
+    pg.evaluate("delete window.LC_LINE; delete window.LC_LINE_Y; window.LC_AUTO = false; window.__cam.x = 0"); shot335(pg, 1); shot335(pg, 2)
     check_parts(pg); pg.wait_for_selector('#photoCam.reading', timeout=15000); rd = pg.evaluate(L335)
     pg.wait_for_selector('#result:not([hidden]) #answer', timeout=180000); pg.wait_for_timeout(500)
     code = pg.evaluate("LC.state.current.p.code")
     sv = pg.evaluate("async c => { const e = LC.stripOf(c), r = await LC.getPhotoRec(c); return { e: !!e, same: !!e && e.url === (r && r.strip && r.strip.url), n: r && r.list.length, ok: !!e && e.fx0 >= 0 && e.fx0 < e.fx1 && e.fx1 <= 1 && Math.abs(e.ar - 0.75) < 0.01 && e.z === 1 } }", code)
     ok(not rd['on'] and not rd['lite'] and sv['e'] and sv['same'] and sv['ok'] and sv['n'] == 2,
-       'v3.35: no ring while the 2 photos are read; the answer keeps the strip of photo 2 (the last) with the product and in the photo record (%s)' % sv)
+       'v3.35/v3.38: no blue while the 2 photos are read; the answer keeps the strip of photo 2 (the last) with the product and in the photo record (%s)' % sv)
     ctx.close()
-    # v3.36: turned right but the bottle held lower (8 %% of the frame): the dot under the ring, no photo; the height right: the photo by itself
+    # v3.38: turned right and the bottle held lower (8 %% of the frame): found, the photo by itself (v3.36: no photo until the height was right);
+    # the compare on the page too (no worker: LC_LINE_NOWK)
     ctx, pg = ctx335('en-GB')
+    pg.evaluate("window.LC_LINE_NOWK = true")
     open335(pg); shot335(pg, 1); pg.wait_for_function("() => LC.lineOf().found", timeout=8000)
-    pg.evaluate("window.LC_AUTO = true; window.__cam.x = 540; window.__cam.y = 77"); pg.wait_for_timeout(1500); g = pg.evaluate(L335)
-    pg.screenshot(path=os.path.join(SHOTS, 'v336-low-en.png'))
-    ok(g['found'] and abs(g['edge'] - 0.25) < 0.02 and abs(g['dy'] - 0.08) < 0.01 and g['ddy'] > 40 and abs(g['dotX']) < 3 and not g['green'] and pg.evaluate("window.LC_LINE_SHOT || 0") == 0 and g['nums'] == ['1'],
-       'v3.36: turned right (edge %.3f) but held 8 %% lower (found %.3f): the dot %.0f px under the ring, not green, no photo' % (g['edge'], g['dy'], g['ddy']))
-    pg.evaluate("window.__cam.y = 0"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000)
+    pg.evaluate("window.LC_AUTO = true; window.__cam.x = 540; window.__cam.y = 77"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000); g = pg.evaluate("LC.lineOf()")
     pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 2", timeout=15000)
-    ok(pg.evaluate("window.LC_LINE_SHOT") == 1, 'v3.36: the height right too: green, photo 2 taken by itself')
+    ok(abs(g['edge'] - 0.25) < 0.02 and abs(g['dy'] - 0.08) < 0.015 and not g['wk'] and pg.evaluate("window.LC_LINE_SHOT") == 1,
+       'v3.38: turned right (edge %.3f) and held 8 %% lower (found %.3f): photo 2 taken by itself (no aiming at the height); the page compare works too (no worker)' % (g['edge'], g['dy']))
     ctx.close()
     # 3. a photo from the label camera, "2nd photo" on the answer: photo 1 kept ("✓ N" = the names of the answer), the line-up with its strip
     ctx, pg = ctx335('en-GB', nf=True)
@@ -7505,10 +7487,10 @@ with sync_playwright() as p:
     g = pg.evaluate(L335)
     ok(e['e'] and e['rec'] and e['ok'] and g['on'] and g['i'] == 1 and g['lite'] and g['kept'] == '✓ %d' % nn and g['keptAria'] == 'Photo 1, kept from before: %d names' % nn and g['keptImg'] == 'data:image/jpeg'
        and g['next'] == '2' and g['hint'] == 'none' and '15 cm' not in g['hintT'] and g['sum'] == 'none' and pg.inner_text('#partsSum').startswith('Kept from before: ') and g['side'] <= 0,
-       'v3.35: "2nd photo" after a label-camera photo: the ring at once; the card = photo 1 kept ("%s" names, its picture) + a dashed slot "2"; no hint line, no 15 cm tip (%s)' % (g['kept'], {k: g[k] for k in ('i', 'next', 'hintT')}))
+       'v3.35/v3.38: "2nd photo" after a label-camera photo: the blue at once; the card = photo 1 kept ("%s" names, its picture) + a dashed slot "2"; no hint line, no 15 cm tip (%s)' % (g['kept'], {k: g[k] for k in ('i', 'next', 'hintT')}))
     pg.screenshot(path=os.path.join(SHOTS, 'v335-second-en.png'))
     shot335(pg, 1); g = pg.evaluate(L335)
-    ok(g['on'] and g['i'] == 2 and g['nums'] == ['2'] and g['next'] == '3' and g['kept'] == '✓ %d' % nn and g['aria'] in ('Line up with photo 2: turn until the dot is in the ring', 'Lined up with photo 2'),
+    ok(g['on'] and g['i'] == 2 and g['nums'] == ['2'] and g['next'] == '3' and g['kept'] == '✓ %d' % nn and g['aria'] in ('Blue = what photo 2 has. Turn slowly: the next photo is taken by itself.', 'Lines up with photo 2: the next photo is taken now'),
        'v3.35: the next photo is photo 2 (after the kept photo 1), the line-up uses its strip, the slot says "3" (%s)' % {k: g[k] for k in ('nums', 'next', 'aria')})
     pg.close()
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady'); pg.wait_for_timeout(800)
@@ -7523,20 +7505,127 @@ with sync_playwright() as p:
     ph1, ph2 = os.path.join(SHOTS, 'v335-p1.jpg'), os.path.join(SHOTS, 'v335-p2.jpg'); im315.save(ph1, 'JPEG'); im315.save(ph2, 'JPEG')
     pg.click('#cardLabel'); pg.set_input_files('#photoPick', [ph1, ph2]); pg.wait_for_selector('#photoCam:not([hidden])', timeout=15000); pg.wait_for_timeout(500)
     g = pg.evaluate(L335)
-    ok(not g['on'] and not g['lite'] and g['head'] != 'none' and g['next'] is None and pg.evaluate("document.getElementById('photoCam').classList.contains('nolive')"), 'v3.35: 2 photos from the phone (no live view): no ring, the usual card')
+    ok(not g['on'] and not g['lite'] and g['head'] != 'none' and g['next'] is None and pg.evaluate("document.getElementById('photoCam').classList.contains('nolive')"), 'v3.35/v3.38: 2 photos from the phone (no live view): no blue, the usual card')
     ctx.close()
     # 5. EN / DE / BG at 360 px, light and dark: the words for screen readers, the ring in the view, no side scroll
-    for loc, dark, want, nxt in (('en-GB', True, 'Line up with photo 1: turn until the dot is in the ring', 'Photo 2: not taken yet'),
-                                 ('de-AT', False, 'An Foto 1 ausrichten: drehen, bis der Punkt im Ring ist', 'Foto 2: noch nicht gemacht'), ('de-AT', True, 'An Foto 1 ausrichten: drehen, bis der Punkt im Ring ist', 'Foto 2: noch nicht gemacht'),
-                                 ('bg-BG', False, 'Подравни със снимка 1: завърти, докато точката влезе в кръга', 'Снимка 2: още не е направена'), ('bg-BG', True, 'Подравни със снимка 1: завърти, докато точката влезе в кръга', 'Снимка 2: още не е направена')):
+    for loc, dark, want, nxt in (('en-GB', True, 'Blue = what photo 1 has. Turn slowly: the next photo is taken by itself.', 'Photo 2: not taken yet'),
+                                 ('de-AT', False, 'Blau = was Foto 1 schon hat. Langsam drehen: das nächste Foto wird von selbst gemacht.', 'Foto 2: noch nicht gemacht'), ('de-AT', True, 'Blau = was Foto 1 schon hat. Langsam drehen: das nächste Foto wird von selbst gemacht.', 'Foto 2: noch nicht gemacht'),
+                                 ('bg-BG', False, 'Синьо = каквото има снимка 1. Върти бавно: следващата снимка се прави сама.', 'Снимка 2: още не е направена'), ('bg-BG', True, 'Синьо = каквото има снимка 1. Върти бавно: следващата снимка се прави сама.', 'Снимка 2: още не е направена')):
         tag = 'v3.35 %s 360 %s' % (loc[:2], 'dark' if dark else 'light')
         ctx, pg = ctx335(loc, dark, 360)
-        open335(pg); shot335(pg, 1); pg.wait_for_function("() => LC.lineOf().found", timeout=8000); pg.wait_for_timeout(300); g = pg.evaluate(L335)
-        ok(g['on'] and g['aria'] == want and g['nextAria'] == nxt and g['next'] == '2' and g['inView'] and g['side'] <= 0 and g['hint'] == 'none' and g['head'] == 'none',
-           '%s: ring + dot, "%s", the slot "2", no hint line, no side scroll' % (tag, g['aria']))
-        if not dark: pg.screenshot(path=os.path.join(SHOTS, 'v335-ring-%s.png' % loc[:2]))
+        open335(pg); shot335(pg, 1); pg.wait_for_function("() => LC.lineOf().found", timeout=8000); pg.wait_for_timeout(300)
+        pg.evaluate("window.LC_LINE = 0.1"); pg.wait_for_timeout(500); g = pg.evaluate(L335)
+        cams = {'en': 'Photo 2 ✓ joined', 'de': 'Foto 2 ✓ verbunden', 'bg': 'Снимка 2 ✓ свързана'}
+        dn = pg.evaluate("n => LC.t('cam.joined', { n })", 2)
+        ok(g['on'] and g['aria'] in (want, pg.evaluate("LC.t('cam.back')")) and g['back'] == pg.evaluate("LC.t('cam.back')") and g['backBox'] and g['backBox'][0] >= 0 and g['nextAria'] == nxt and g['next'] == '2'
+           and g['side'] <= 0 and g['hint'] == 'none' and g['head'] == 'none' and dn == cams[loc[:2]],
+           '%s: blue, "%s" fits on the screen, the slot "2", no hint line, no side scroll; "%s"' % (tag, g['back'], dn))
+        pg.evaluate("window.LC_LINE = 0.9"); pg.wait_for_timeout(400); g = pg.evaluate(L335)
+        ok(g['aria'] == want, '%s: "%s"' % (tag, g['aria']))
+        if not dark: pg.screenshot(path=os.path.join(SHOTS, 'v338-blue-%s.png' % loc[:2]))
         ctx.close()
     b335.close()
+
+    # ---------- v3.37 (user 15 Dec phone test: "one of the inputs I couldnt even find on the label, like it should highlight where the
+    # questions are so its easier to navigate on the label and quickly decide"; mockup "B · Where is the question", user "B is fine to
+    # build yes"): the check card has a map of the label photo (150 px) with the names to check in numbered boxes; the rows carry the same
+    # numbers; a tap on a box or a number = that row lights up and the map goes to its photo; "⤢ whole photo"; a name not on the photo:
+    # "?" + "Not found on your photo: maybe not on the label" (only when the photo shows at least half of the list's names)
+    print('\nv3.37: the map of the label on the check card (numbered boxes, "?" = not on your photo)')
+    b337 = force_tess(p.chromium.launch())
+    T337A = 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse (8 %), Reismehl, Magermilchpulver, Emulgator: Lecithine (Soja), Salz, Backtriebmittel: Natriumcarbonate, Aroma. Kann Spuren von Erdnüssen enthalten. Kühl und trocken lagern.'
+    T337B = 'Zutaten: Weizenmehl, Zucker, Palmfett, Haselnüsse (8 %), Maismehl, Magermilchpulver, Emulgator: Lecithine (Soja), Backtriebmittel: Natriumcarbonate, Aroma. Kann Spuren von Erdnüssen enthalten.'
+    SETUP337 = """async ([t1, t2, code, extra, other, p2]) => {
+      const am = LC.alignMerge([t1, t2]);
+      const mk = async (text) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 760; const g = c.getContext('2d');
+        g.fillStyle = '#e9e1cc'; g.fillRect(0, 0, 1200, 760); g.fillStyle = '#b8322a'; g.fillRect(0, 0, 1200, 70);
+        g.fillStyle = '#2a2016'; const words = []; let x = 30, y = 130;
+        for (const w of text.split(' ')) { g.font = '32px Arial'; const ww = g.measureText(w + ' ').width; if (x + ww > 1170) { x = 30; y += 50; } g.fillText(w, x, y); words.push([w, x / 1200, (y - 28) / 760, g.measureText(w).width / 1200, 36 / 760]); x += ww; }
+        const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); return [new File([b], 'p.jpg', { type: 'image/jpeg' }), words]; };
+      const [f1, w1] = await mk(other || t1), [f2, w2] = await mk(other || p2 || t2);   // p2: what photo 2 shows (a name only photo 2 has)
+      await LC.savePhotos(code, [f1, f2], [w1, w2]);
+      let text = am.text; if (extra) text = text.replace('Salz,', 'Salz, ' + extra + ',');
+      const p = { code, kind: 'food', source: 'label', name: 'Muesli bars', ingredientsText: text, texts: [text], read: { photo: true, list: true, photos: 2, marks: { ph: [0, 1], m: am.marks } }, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() };
+      LC.saveProduct(p); LC.showProduct(p);
+    }"""
+    MAP337 = """() => { const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], m = q('#fxiMap'), r = m && m.getBoundingClientRect(), im = m && m.querySelector('img');
+      const bx = qa('#fxiMap .fxi-bx:not(.more)').map(b => { const z = b.getBoundingClientRect(); return { n: b.querySelector('b').textContent, on: b.classList.contains('on'), j: b.dataset.j,
+        inside: z.left >= r.left - 2 && z.right <= r.right + 2 && z.top >= r.top - 2 && z.bottom <= r.bottom + 2, w: Math.round(z.width), h: Math.round(z.height), aria: b.getAttribute('aria-label') }; });
+      return { map: !!m, h: m ? Math.round(r.height) : 0, img: !!(im && im.complete && im.naturalWidth && parseFloat(im.style.width) > 0), bx, ph: m ? (q('#fxiMap .fxi-ph').hidden ? '' : q('#fxiMap .fxi-ph').textContent) : '',
+        no: qa('#fxInline .fxi-row:not(.done) .fxi-top').map(t => (t.querySelector('.fxi-no') || {}).textContent || ''), on: qa('#fxInline .fxi-row.on').map(x => x.id),
+        nf: qa('#fxInline .fxi-nf').map(x => x.closest('.fxi-row').id + ':' + x.textContent), rows: qa('#fxInline .fxi-row:not(.done) .fxi-top b').map(b => b.textContent),
+        head: (q('#fxiHead') || {}).textContent || '', side: document.documentElement.scrollWidth - innerWidth, whole: m ? Math.round(q('#fxiWhole').getBoundingClientRect().height) : 0,
+        noH: qa('#fxInline button.fxi-no').map(b => Math.round(b.getBoundingClientRect().height)), aria: m ? m.getAttribute('aria-label') : '' }; }"""
+    def map337(pg):
+        pg.wait_for_function("() => document.getElementById('fxInline') && !document.querySelector('#fxInline [data-pending]')", timeout=20000)
+        pg.wait_for_function("() => { const i = document.querySelector('#fxiMap img'); return !document.getElementById('fxiMap') || (i.complete && i.naturalWidth && parseFloat(i.style.width) > 0); }", timeout=10000)
+        pg.wait_for_timeout(150)
+        return pg.evaluate(MAP337)
+    ctx, pg = new_page(b337, base, 'en-GB'); pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    # a name that is not on the photos ("Xantomalt"): 1 · 2 · ?, the 1st row and box lit, the note on the "?" row only
+    pg.evaluate(SETUP337, [T337A, T337B, 'label-337a', 'Xantomalt', None]); pg.wait_for_selector('#fxInline')
+    pg.wait_for_function("() => document.getElementById('fxiMap')", timeout=10000); m = map337(pg)
+    NF337 = 'Not found on your photo: maybe not on the label. If you do not see it, tap “Take out”.'
+    ok(m['map'] and m['h'] == 150 and m['img'] and [b['n'] for b in m['bx']] == ['1', '2'] and all(b['inside'] for b in m['bx']) and m['no'] == ['1', '2', '?']
+       and m['rows'] == ['“Reismehl”', '“Salz”', '“Xantomalt”'] and m['on'] == ['fxiRow0'] and [b['on'] for b in m['bx']] == [True, False] and m['nf'] == ['fxiRow2:' + NF337],
+       'v3.37: the card has a 150 px map of the photo: Reismehl = 1, Salz = 2 in boxes on the photo, the rows numbered the same, "Xantomalt" (not on the photos) = "?" + the note; row 1 lit (%s)' % m)
+    ok(m['ph'] == 'Photo 1' and m['aria'] == 'Your label photo with the names to check' and m['bx'][0]['aria'] == 'Name 1 on your photo: Reismehl' and m['side'] <= 0
+       and m['whole'] >= 44 and min(m['noH']) >= 44 and min(min(b['w'], b['h']) for b in m['bx']) >= 20,
+       'v3.37: "Photo 1" on the map (2 photos), aria labels, "⤢ whole photo" and the numbers are 44 px targets, no side scroll (%s)' % m)
+    # the box sits on the word: its middle is on "Reismehl" on the photo (the word boxes of the photo, scaled like the image)
+    pos = pg.evaluate("""async () => { const rec = await LC.getPhotoRec('label-337a'), w = rec.boxes[0].find(x => x[0] === 'Reismehl,'), im = document.querySelector('#fxiMap img'), b = document.getElementById('fxiBx0').getBoundingClientRect(), i = im.getBoundingClientRect();
+      return [Math.round(i.left + (w[1] + w[3] / 2) * i.width - (b.left + b.width / 2)), Math.round(i.top + (w[2] + w[4] / 2) * i.height - (b.top + b.height / 2)), Math.round(w[4] * i.height)]; }""")
+    ok(abs(pos[0]) <= 2 and abs(pos[1]) <= 2 and 12 <= pos[2] <= 21, 'v3.37: box 1 sits on "Reismehl" (off by %d / %d px); the words on the map are %d px high (12-20)' % tuple(pos))
+    pg.evaluate("window.scrollTo(0, document.getElementById('fxInline').getBoundingClientRect().top + scrollY - 70)"); pg.wait_for_timeout(200)
+    pg.screenshot(path=os.path.join(SHOTS, 'v337-map-en.png'))
+    # a tap on box 2: row 2 lights up; a tap on number 1: row 1 again; "⤢ whole photo" opens the photo at that name
+    pg.click('#fxiBx1'); pg.wait_for_timeout(300); m2 = map337(pg)
+    pg.click('#fxiNo0'); pg.wait_for_timeout(200); m3 = map337(pg)
+    ok(m2['on'] == ['fxiRow1'] and [b['on'] for b in m2['bx']] == [False, True] and m3['on'] == ['fxiRow0'] and [b['on'] for b in m3['bx']] == [True, False],
+       'v3.37: tap box 2 = row 2 lit (%s); tap number 1 = row 1 lit (%s)' % (m2['on'], m3['on']))
+    pg.click('#fxiWhole'); pg.wait_for_selector('#phView'); pg.wait_for_timeout(500)
+    pv = pg.evaluate("() => [document.querySelectorAll('#phView .pv-f').length, !!document.querySelector('#phView img').naturalWidth]")
+    pg.click('#pvClose'); pg.wait_for_timeout(300)
+    ok(pv == [1, True] and pg.locator('#phView').count() == 0 and pg.locator('#fxiMap').count() == 1, 'v3.37: "⤢ whole photo" = the photo with that name framed; Close = back on the card (%s)' % pv)
+    # a chip tap fixes row 1: the card is drawn again, the numbers follow (Salz = 1), the map stays; "Take out" on the "?" row
+    pg.click('#fxiChip0_0'); pg.wait_for_timeout(400); m4 = map337(pg)
+    ok(m4['map'] and m4['no'] == ['1', '?'] and m4['rows'] == ['“Salz”', '“Xantomalt”'] and [b['n'] for b in m4['bx']] == ['1'] and m4['on'] == ['fxiRow0'] and len(m4['nf']) == 1,
+       'v3.37: after a tap on row 1 the numbers follow: Salz = 1, Xantomalt = ? (%s)' % m4)
+    pg.click('#fxiOut1'); pg.wait_for_timeout(400); m5 = map337(pg)
+    ok('Xantomalt' not in pg.evaluate('LC.state.current.p.ingredientsText') and m5['no'] == ['1'] and m5['nf'] == [] and m5['head'] == 'Check 1 name',
+       'v3.37: "Take out" on the "?" row takes the name out of the list (%s)' % m5)
+    # a name only on photo 2: number 3; a tap on it = the map shows photo 2 with box 3
+    pg.evaluate(SETUP337, [T337A, T337B, 'label-337b', 'Quorxinat', None, T337B.replace('Backtriebmittel:', 'Quorxinat, Backtriebmittel:')]); pg.wait_for_function("() => document.getElementById('fxiMap')", timeout=10000)
+    m6 = map337(pg)
+    ok(m6['rows'][-1] == '“Quorxinat”' and m6['no'] == ['1', '2', '3'] and m6['ph'] == 'Photo 1' and [b['n'] for b in m6['bx']] == ['1', '2'], 'v3.37: a name only photo 2 has: number 3, not on the map of photo 1 (%s)' % m6)
+    pg.click('#fxiNo2'); pg.wait_for_function("() => document.querySelector('#fxiMap img').src && document.getElementById('fxiBx2')", timeout=5000); m7 = map337(pg)
+    ok(m7['ph'] == 'Photo 2' and [b['n'] for b in m7['bx']] == ['3'] and m7['bx'][0]['on'] and m7['on'] == ['fxiRow2'] and m7['img'],
+       'v3.37: tap number 3 = the map shows photo 2 with box 3 lit, row 3 lit (%s)' % m7)
+    # the photos show another text (less than half of the list's names on them): no map, no "?", no note
+    pg.evaluate(SETUP337, [T337A, T337B, 'label-337c', 'Xantomalt', 'Ingredients: Water, Sugar, Salt, Vinegar, Mustard seeds, Spices, Lemon juice']); pg.wait_for_selector('#fxInline'); pg.wait_for_timeout(1200)
+    m8 = map337(pg)
+    ok('?' not in m8['no'] and m8['nf'] == [] and m8['head'] == 'Check 3 names',
+       'v3.37: the photos show another text (less than half of the list on them): no "?" and no note (a "not on your photo" there would be wrong) (%s / %s)' % (m8['no'], m8['nf']))
+    # no photos (a list typed or from the database): the card as before (no map, no numbers)
+    pg.evaluate(SHOW332, [TOM332, 'label-337t', None]); pg.wait_for_selector('#fxInline'); pg.wait_for_timeout(800); m9 = map337(pg)
+    ok(not m9['map'] and m9['no'] == ['', '', ''] and m9['nf'] == [] and m9['head'] == 'Check 4 names', 'v3.37: a list with no photo: the card as before, no map, no numbers (%s)' % m9)
+    # opened again from History after a restart: the photo comes from the store, then the map is drawn
+    pg.reload(); pg.evaluate('LC.dbReady'); pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+    pg.evaluate("LC.openSaved('label-337b')"); pg.wait_for_selector('#fxInline'); pg.wait_for_function("() => document.getElementById('fxiMap')", timeout=10000); m10 = map337(pg)
+    ok(m10['map'] and m10['img'] and m10['no'] == ['1', '2', '3'], 'v3.37: opened again after a restart: the map comes as soon as the photo is read from the store (%s)' % m10)
+    ctx.close()
+    for loc, dark, nf, hd in (('de-AT', False, 'Nicht auf deinem Foto gefunden: vielleicht nicht auf dem Etikett. Wenn du ihn nicht siehst, tippe „Entfernen“.', '3 Namen prüfen'),
+                              ('bg-BG', True, 'Не е намерено на снимката ти: може би го няма на етикета. Ако не го виждаш, докосни „Махни“.', 'Провери 3 имена'),
+                              ('en-GB', True, NF337, 'Check 3 names')):
+        tag = 'v3.37 %s 360 %s' % (loc[:2], 'dark' if dark else 'light')
+        ctx, pg = new_page(b337, base, loc, dark, 360); pg.wait_for_function("() => LC.nameKnown('Zucker')", timeout=20000)
+        pg.evaluate(SETUP337, [T337A, T337B, 'label-337a', 'Xantomalt', None]); pg.wait_for_function("() => document.getElementById('fxiMap')", timeout=10000); m = map337(pg)
+        ok(m['map'] and m['no'] == ['1', '2', '?'] and m['nf'] == ['fxiRow2:' + nf] and m['head'] == hd and m['side'] <= 0 and all(b['inside'] for b in m['bx']),
+           '%s: map, 1 · 2 · ?, the note, no side scroll (%s)' % (tag, m['nf']))
+        pg.evaluate("window.scrollTo(0, document.getElementById('fxInline').getBoundingClientRect().top + scrollY - 70)"); pg.wait_for_timeout(200)
+        pg.screenshot(path=os.path.join(SHOTS, 'v337-map-%s-%s.png' % (loc[:2], 'dark' if dark else 'light')))
+        ctx.close()
+    b337.close()
 
 srv.shutdown()
 

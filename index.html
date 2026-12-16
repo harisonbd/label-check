@@ -24,7 +24,7 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.36</span></h1>
+    <h1>Label Check <span class="ver">v3.38</span></h1>
     <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
@@ -159,18 +159,20 @@
         <section id="photoCam" hidden>
           <div class="camview" id="camView">
             <video id="camVideo" playsinline muted></video>
+            <!-- v3.38 (user 15 Dec "I like your A mockup" + "ok go", one mode): blue = what the last photo has; a narrow blue strip = the next photo is taken by itself -->
+            <div class="camline" id="camLine" role="img" hidden><i class="lband" id="lineBand"><b id="lineTag"></b></i></div>
             <i class="cambox" id="camBox" aria-hidden="true"></i>
             <div class="camtop">
               <button class="camx" id="camClose" type="button" data-t-aria="cam.close">✕</button>
-              <div class="camseg" id="camModes" role="group">
+              <div class="camseg" id="camModes" role="group" hidden>
                 <button type="button" id="modePhoto" aria-pressed="true" data-t="cam.photo">Photo</button>
                 <button type="button" id="modeSweep" aria-pressed="false" data-t="cam.sweep">Sweep</button>
               </div>
               <button class="camwide" id="camWide" type="button" hidden data-t="cam.wide">Wide</button>
             </div>
             <p class="camhint" id="camHint"></p>
-            <!-- v3.35 (user 13 Dec "B · Circle"): line up photo 2+ = bring the dot into the ring; green = the photo is taken by itself -->
-            <div class="camline" id="camLine" role="img" hidden><i class="lring" id="lineRing"></i><i class="ldot" id="lineDot"></i></div>
+            <p class="camback" id="camBack" hidden aria-live="polite"></p>
+            <div class="camdone" id="camDone" hidden role="status"><i aria-hidden="true">✓</i><b id="camDoneT"></b></div>
             <i class="focusring" id="focusRing" hidden></i>
             <button class="camlight" id="camTorch" type="button" hidden aria-pressed="false" data-t-aria="cam.torch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 6H9zM9 9l1 12h4l1-12M12 13v2"/></svg></button>
             <input class="camzoom" id="camZoom" type="range" hidden data-t-aria="cam.zoom">
@@ -606,6 +608,7 @@
   <script src="i18n.js"></script>
   <script src="db.js"></script>
   <script src="barcode.js"></script>
+  <script src="lineup-1.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

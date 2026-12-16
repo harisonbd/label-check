@@ -1,7 +1,7 @@
 /* Label Check — service worker.
    Keeps the app files and the ingredient database on the phone so the app opens without internet.
    When you change any app file or the database, raise the version number below. */
-const VERSION = 'label-check-v154';
+const VERSION = 'label-check-v156';
 const SHARE = 'lc-share';   // a photo shared to the app waits here until the page picks it up
 const FILES = [
   './',
@@ -11,6 +11,8 @@ const FILES = [
   'db.js',
   'barcode.js',
   'app.js',
+  'lineup-1.js',        // v3.38: the line-up compare (the page and its worker)
+  'line-worker-1.js',
   'manifest.json',
   'icon.svg',
   'icon-192.png',
