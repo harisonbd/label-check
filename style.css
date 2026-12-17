@@ -2419,3 +2419,96 @@ button.fxi-head { cursor: pointer; }
 #tab-list > .checking { margin: 0 0 14px; }
 #tab-list[data-part="set"] > .checking, #tab-list:not([data-part="set"]) > .verline { display: none; }
 .verline { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: .85rem; }
+
+/* ---------- v3.41 (user 17 Dec, mockup 3 "Answer B · other allergens on · Home icon · pictures 1-9 OK"): the answer screen ---------- */
+/* the bar (Scan another + Home) always at the same place, just over the tabs */
+#result.ans { display: flex; flex-direction: column; min-height: calc(100dvh - var(--nav-h) - var(--sab) - var(--sat) - 22px); margin-bottom: -19px; }
+#result.ans[hidden] { display: none; }
+#result.ans .qbar { margin-top: auto !important; padding-top: 14px; }
+#result.ans.rsheet { display: block; min-height: 0; margin-bottom: 0; }
+.qbar.qhome .btn:first-child, .rsbar .btn:first-child { flex: 1 1 auto; min-height: 56px; font-size: 1.08rem; }
+.qbar.qhome .btn.sq:last-child, .rsbar .btn.sq { flex: 0 0 64px; min-height: 56px; padding: 0; }
+.qbar.qhome .btn svg, .rsbar .btn svg { display: block; width: 24px; height: 24px; }
+.g2prod b.add { color: var(--accent); }
+.g2h { margin: 0; font-size: 1.25rem; font-weight: 750; }
+.qa.g2 .qw b { font-size: clamp(1.75rem, 9.1vw, 2.25rem); letter-spacing: -.01em; }
+.qa.g2 .qw b.long { font-size: clamp(1.35rem, 6.6vw, 1.7rem); }
+.g2c b { font-size: 34px; }
+.g2c.long b { font-size: 24px; }
+.g2sum { font-size: 1rem; font-weight: 600; }
+/* one list: name | why | › */
+.ansrows { margin: 16px 0 0; border: 1px solid var(--line); border-radius: 18px; background: var(--card); overflow: hidden; }
+.ansr { --c: var(--muted); width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; margin: 0; padding: 8px 10px 8px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.ansr { cursor: pointer; }
+.ansr.plain { padding-right: 16px; }
+.ansr + .ansr { border-top: 1px solid var(--line); }
+.ansr.g-red { --c: var(--red-ink); background: color-mix(in srgb, var(--red) 10%, var(--card)); }
+.ansr.g-orange { --c: var(--orange-ink); background: color-mix(in srgb, var(--orange) 9%, var(--card)); }
+.ansr:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.ansr .dot { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; margin: 0; box-shadow: none; background: var(--green); }
+.ansr .dot.g-red { background: var(--red); }
+.ansr .dot.g-orange { background: var(--orange); }
+.ansr .dot.g-info { background: var(--info); }
+.ansr .dot.none { background: transparent; border: 2px dashed var(--muted); }
+.ansr .n { flex: 1 1 auto; min-width: 0; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.ansr.g-red .n, .ansr.g-orange .n { font-weight: 750; font-size: 1.08rem; }
+.ansr .n i { display: block; font-style: normal; font-weight: 500; font-size: .85rem; color: var(--muted); }
+.ansr .w { flex: none; max-width: 46%; text-align: right; font-size: .86rem; font-weight: 600; line-height: 1.2; color: var(--c); overflow-wrap: anywhere; }
+.ansr .chev, .fxi-head .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ansr.more { justify-content: center; font-weight: 700; color: var(--accent); }
+.usebar .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.usebar { position: relative; margin: 14px 0 0; }
+.usebar .seg { min-height: 44px; font-size: .9rem; }
+/* names to fix */
+.fxi-head b { flex: 1; font-size: 1.05rem; }
+.fx-opt.fxi-oth { min-width: 48px; min-height: 44px; border-radius: 22px; text-align: center; font-weight: 800; }
+.fxi-acts[hidden] { display: none; }
+.g2second { width: 100%; margin: 10px 0 0; min-height: 48px; display: flex; gap: 10px; align-items: center; justify-content: center; }
+.g2second svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.fxs-best { justify-content: center; min-height: 60px; }
+/* Ingredients and What the app read: own screens over the answer */
+#result.v-ing > :not(.g2bar):not(#details):not(.qbar), #result.v-read > :not(.g2bar):not(#readCard):not(.qbar) { display: none !important; }
+#result.v-ing #details { margin-top: 0; }
+#result.v-ing .grp-head { min-height: 54px; }
+#result.v-ing .grp-head .ttl { font-size: 1.05rem; }
+#result.v-ing .strip button { height: 26px; border-radius: 6px; }
+#result.v-read #readCard { margin-top: 4px; }
+.grp.g-fix { border-left-color: var(--fx); }
+.grp-head .dot.g-fix { background: repeating-linear-gradient(135deg, var(--fx) 0 2px, var(--card) 2px 4px); border: 1.5px solid var(--fx); }
+#result.v-read .phbx .fxs-zoom { top: auto; bottom: -14px; right: 10px; }
+/* one ingredient */
+.dbad { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.dbad .d-meta { margin: 0; }
+.d-actions.two { flex-direction: row; gap: 10px; }
+.d-actions.two .btn { flex: 1 1 0; min-width: 0; margin: 0; }
+.detok { width: 100%; margin-top: 10px; }
+/* the sheets: a handle and ✕ */
+.mbox { position: relative; }
+.mgrab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 2px auto 30px; }
+.mx { position: absolute; right: 10px; top: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); }
+.mx svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.msh { margin: -22px 8px 10px; font-size: 1.1rem; }
+.algSheet .ansrows { margin: 0 0 10px; }
+.mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 8px 0 6px; }
+.mgrid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mitem.mt { min-height: 92px; flex-direction: column; justify-content: center; gap: 8px; padding: 10px 4px; border-radius: 18px; background: var(--card2); font-size: .9rem; font-weight: 650; text-align: center; line-height: 1.15; overflow-wrap: anywhere; }
+.mitem.mt[hidden] { display: none; }
+.mitem.mt svg { width: 28px; height: 28px; stroke: var(--accent); }
+.mgrid.n4 .mt { font-size: .84rem; }
+.mitem .t.k { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.mitem .t.k small { flex: 0 0 84px; font-size: .9rem; }
+.mitem .t.k b { flex: 1 1 0; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.mitem .t.k i { flex: 1 0 100%; padding-left: 96px; font-style: normal; font-size: .8rem; color: var(--muted); }
+.prodSheet .mkind { margin: 8px 10px; }
+.prodSheet .mkind .segs { width: 100%; }
+.prodSheet .mkind .seg { flex: 1; min-height: 46px; }
+.prodSheet .qsrc { margin: 12px 10px 0; }
+.offs { margin: 8px 10px 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; font-weight: 600; }
+.offs i { font-style: normal; }
+.offs .yes { color: var(--green-ink); }
+.offs .no { color: var(--muted); }
+/* a message does not cover the bar at the bottom */
+body:has(#tab-scan:not([hidden]) #result.ans:not([hidden]):not(.rsheet)) .toast { bottom: calc(var(--nav-h) + var(--sab) + 80px); }
+.d-why { margin: 10px 0 0; font-weight: 600; line-height: 1.4; }
+/* a long page must not show in the gap between the bar and the tab bar */
+.qbar.qhome::after { content: ''; position: absolute; left: -16px; right: -16px; top: 100%; height: 10px; background: var(--bg); }
