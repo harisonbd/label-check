@@ -2238,7 +2238,7 @@
   function fixText(p) {
     if (p && p.read && p.read.typed) { openType(p); return; }
     openLabel(p);
-    $('textFold').open = true;
+    $('textFold').hidden = false; $('textFold').open = true;
     $('labelText').value = p.ingredientsText || '';
     renderFixes();
     $('labelText').scrollIntoView({ behavior: smooth(), block: 'center' });
@@ -2616,10 +2616,11 @@
     $('nfProd').hidden = blk; $('nfTitle').hidden = !blk;
     $('nfTitle').textContent = t('scan.title');
     $('nfCode').textContent = t('status.barcode', { code });
-    $('nfSub').textContent = blk ? '' : t('nf.sub.' + k);
+    $('nfSub').textContent = blk || k === 'nf' ? '' : t('nf.sub.' + k);   // v3.40: "Not found" is said once
     $('nfIcNf').toggleAttribute('hidden', k !== 'nf'); $('nfIcOff').toggleAttribute('hidden', k !== 'off'); $('nfIcBlk').toggleAttribute('hidden', !blk);
     $('nfWord').textContent = t('nf.w.' + k);
-    $('nfLine').textContent = t('nf.l.' + k);
+    $('nfLine').textContent = k === 'nf' ? '' : t('nf.l.' + k);
+    $('nfLine').hidden = k === 'nf';                                       // v3.40: the button says what to do
     const more = [];
     if (k === 'nf') {
       // v2.72: no product data, but an EU Safety Gate alert has this barcode: say it here
@@ -2638,7 +2639,6 @@
     $('nfGallery').hidden = k !== 'nf'; $('nfType').hidden = k !== 'nf';
     $('nfSearch').hidden = k === 'off';
     $('nfCap').hidden = true;                                            // v3.28 (user 12 Dec): no quick capture (a label photo goes to Claude check too)
-    $('nfTips').hidden = k !== 'nf';
     $('nfMain').textContent = t(blk ? 'cam.typeBtn' : 'btn.photoLabel');
     $('nfNext').textContent = t(blk ? 'btn.tryAgain' : 'btn.nextProduct');
   }
@@ -2770,8 +2770,32 @@
     showProduct(p);
   }
 
+  // v3.40 (simplify): "Type or paste the text" left the label screen. "Paste" in "Type the list" opens it as its own screen: the
+  // text box (filled from the clipboard when the phone allows it), the product type, Check, and "Hard to read? Ask Claude".
+  let pasteOn = false;
+  function pasteMode(on) {
+    pasteOn = !!on;
+    $('labelPanel').classList.toggle('pastemode', pasteOn);
+    $('textFold').hidden = !pasteOn; $('textFold').open = pasteOn;
+    setLabelTitle();
+  }
+  async function openPaste() {
+    const p = typeFor ? (productBy(typeFor.code) || typeFor) : null, kind = typeKind;
+    try { history.pushState({ tab: 'scan', view: 'label', paste: 1 }, ''); } catch (e) { /* ignore */ }
+    openLabel(p);
+    if (ocrBusy || partsBusy) return;                                    // a label is being read: that screen shows
+    pasteMode(true);
+    document.querySelectorAll('input[name="kind"]').forEach(i => { i.checked = i.value === kind; });
+    kindTouched = kind !== 'food';                                        // a type you picked stays; Food is the start value, the app may correct it
+    window.scrollTo({ top: 0 });
+    let text = '';
+    try { text = String(await navigator.clipboard.readText() || '').trim(); } catch (e) { /* not allowed: you paste it yourself */ }
+    if (!pasteOn || $('labelPanel').hidden || $('labelText').value) return;
+    if (/\p{L}{2}/u.test(text)) { $('labelText').value = text.slice(0, 8000); $('labelText').dispatchEvent(new Event('input', { bubbles: true })); }
+    else $('labelText').focus({ preventScroll: true });
+  }
   function setLabelTitle() {
-    $('labelTitle').textContent = t('label.title');                     // v3.13: "Or read the label" went with the pick box
+    $('labelTitle').textContent = t(pasteOn ? 'paste.title' : 'label.title');   // v3.13: "Or read the label" went with the pick box; v3.40: paste
   }
 
   function showOffline(code) { scanMiss(code, 'offline'); const cam = camFor === String(code) && camSheetOk(); camFor = null; showNf('off', code, cam); }   // v3.13 (v3.15: from the camera it takes the camera's place)
@@ -2987,7 +3011,7 @@
       return el('li', { class: 'srow' },
         el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
           thumbOf(p),
-          el('span', { class: 'tx' }, nm, el('span', { class: 'sub', text: fmtDay(opts.time) })),
+          el('span', { class: 'tx' }, nm),                                 // v3.40: the day is in History
           el('span', { class: 'vv v-' + v.verdict }, el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }), el('span', { text: t('v.' + v.verdict) }))));
     }
     const extra = whyLine(v);   // v2.82: what was found, not "2 red"
@@ -3109,20 +3133,27 @@
   // (not under 96 px), then the 3rd recent product goes (.fit2). A tall phone keeps the screen as it was.
   function fitStart() {
     const sc = $('scanner'), cards = sc && sc.querySelector('.startcards');
-    if (!cards || checkOpen) return;   // an open "Checking" box may scroll
+    if (!cards) return;
     sc.classList.remove('fit', 'fit2'); cards.style.removeProperty('--tile-h'); cards.style.removeProperty('--tile-fs');
     if (sc.hidden || currentTab !== 'scan' || sc.classList.contains('scanning') || sc.classList.contains('typing')) return;
     const main = sc.closest('main') || document.body, over = () => main.getBoundingClientRect().bottom + scrollY - innerHeight;
     // v2.95 (user 6 Dec: "make the initial start icons bigger than they are now … more like they were earlier"): the tiles keep
     // their full size; Recent shows fewer products first (3 -> 2 -> 1; "All" opens History), only then the tiles get smaller
-    const rec = [...($('recentList') ? $('recentList').children : [])];
+    // v3.40 (user 17 Dec "recent 3"): the 3 products stay while the tiles have TILE_SOFT px or more (they were 157-160 px before)
+    const rec = [...($('recentList') ? $('recentList').children : [])], TILE_SOFT = 150, TILE_MIN = 120;
     rec.forEach(r => { r.style.display = ''; });
-    for (let k = rec.length - 1; k >= 1 && over() > 0; k--) rec[k].style.display = 'none';
     if (over() > 0) {
       const h0 = cards.firstElementChild.offsetHeight;
       sc.classList.add('fit');
-      // 2 rows of tiles share the rest: as high as before when there is room, not under 120 px (was 96)
-      cards.style.setProperty('--tile-h', Math.max(120, Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2))) + 'px');
+      for (let n = Math.max(1, rec.length); n >= 1; n--) {
+        rec.forEach((r, i) => { r.style.display = i < n ? '' : 'none'; });
+        cards.style.removeProperty('--tile-h');
+        // 2 rows of tiles share the rest: as high as before when there is room
+        const h = Math.min(h0, Math.floor(cards.firstElementChild.offsetHeight - over() / 2));
+        if (h < TILE_SOFT && n > 1) continue;
+        cards.style.setProperty('--tile-h', Math.max(TILE_MIN, h) + 'px');
+        break;
+      }
       if (over() > 0.5) sc.classList.add('fit2');
     }
     // v2.81 (user 3 Dec, mockup "B · text up to 24px · inside 10px · icon 48px · centre on · middle on"): the tile text is
@@ -3133,7 +3164,8 @@
   let fitT = 0;
   const fitSoon = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fitStart); };
 
-  function renderStart() {
+  // v3.40 (simplify): "Checking: EU lists · Allergens" is at the top of My lists (it was on the start screen)
+  function renderChecking() {
     const chips = [['eu', t('start.eu')]];
     if (state.avoid.length) chips.push(['list', t('start.list', { n: state.avoid.length })]);
     const alg = state.allergens.food.length + state.allergens.cos.length;
@@ -3150,11 +3182,14 @@
     $('checking').replaceChildren(el('span', { class: 'lbl', text: t('start.checking') }),
       ...chips.map(([k, c]) => el('button', { class: 'cchip', type: 'button', text: c, 'data-k': k, 'aria-expanded': String(k === checkOpen), 'aria-controls': 'checkInfo',
         onclick: () => {
-          checkOpen = checkOpen === k ? null : k; renderStart();
+          checkOpen = checkOpen === k ? null : k; renderChecking();
           const b = document.querySelector('#checking .cchip[data-k="' + k + '"]'); if (b) b.focus({ preventScroll: true });
           if (checkOpen && $('checkInfo')) $('checkInfo').scrollIntoView({ block: 'nearest', behavior: smooth() });   // the box (and its button) above the tab bar
         } })),
       ...(box ? [box] : []));
+  }
+  function renderStart() {
+    renderChecking();
     const items = state.history.slice(0, 3);
     $('recent').hidden = !items.length;
     $('recentList').replaceChildren(...items.map(h => productListItem(h, { start: true, time: h.time })));
@@ -5064,7 +5099,7 @@
     ocrFile = null;
     $('ocrArea').hidden = true;
     $('claudeBox').open = false;
-    $('textFold').open = false;
+    pasteMode(false);                                                     // v3.40: the text part shows only for "Paste" and "Fix the text"
     ocrStatus('');
     const kind = (p && p.kind) || 'food';
     document.querySelectorAll('input[name="kind"]').forEach(i => { i.checked = i.value === kind; });
@@ -5125,21 +5160,24 @@
   }
   function renderType() {
     document.querySelectorAll('#typeKind .seg').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === typeKind)));
-    $('typeLead').textContent = typeFor && isBarcode(typeFor.code) ? t('type.leadFor', { code: typeFor.code }) : t('type.lead');
+    $('typeLead').textContent = typeFor && isBarcode(typeFor.code) ? t('status.barcode', { code: typeFor.code }) : '';   // v3.40: no help text
+    $('typeLead').hidden = !$('typeLead').textContent;
+    $('typeSave').classList.toggle('off', !typeItems.length);             // grey until there is a name (a tap says what is missing)
+    $('typeSave').setAttribute('aria-disabled', String(!typeItems.length));
     const a = typeItems.length ? analyze(typedProduct(typeItems, typeKind)) : null;
     const v = a ? a.verdict : 'none';
     const live = $('typeLive');
     live.className = 'tlive v-' + v;
-    live.replaceChildren(el('span', { class: 'qi' }, icon(QA_ICON[v] || ICON.plus)),
+    live.hidden = !a;                                                     // v3.40: the answer shows from the first name on
+    live.replaceChildren(...!a ? [] : [el('span', { class: 'qi' }, icon(QA_ICON[v] || ICON.plus)),
       el('div', { class: 'tlx' },
-        el('b', { id: 'typeWord', text: a ? t('v.' + v) : t('type.start') }),
-        el('small', { text: a ? tn('type.n', typeItems.length) : t('type.startSub') }),
-        a && a.rows.length ? el('div', { class: 'qchips' }, GROUPS.filter(g => a.counts[g]).map(g => el('span', { class: 'qchip g-' + g },
-          el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(a.counts[g]) }), ' ' + t('legend.' + g))))) : null));
+        el('b', { id: 'typeWord', text: t('v.' + v) }),
+        el('small', { text: tn('type.n', typeItems.length) }),
+        a.rows.length ? el('div', { class: 'qchips' }, GROUPS.filter(g => a.counts[g]).map(g => el('span', { class: 'qchip g-' + g },
+          el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { text: String(a.counts[g]) }), ' ' + t('legend.' + g))))) : null)]);
     $('typeHead').textContent = t('type.list') + (typeItems.length ? ' (' + typeItems.length + ')' : '');
     $('typeHead').hidden = !typeItems.length;
     renderTypeChips();
-    $('typeEmpty').hidden = typeItems.length > 0;
     const rows = a ? a.rows : [];
     $('typeList').replaceChildren(...typeItems.map((txt, i) => {
       const r = rows.find(x => x.pos === i + 1), why = typeRowWhy(r);
@@ -5678,6 +5716,8 @@
   // v3.30: the reading screen. rdPhase: 'find' (no box; scan line), 'read' (the box = what is read), 'drag' (you move the box: the read
   // stopped), 'idle' (a read ended on this screen; a move reads again), '' (not reading: the camera, the edges screen, the text part).
   let rdPhase = '', rdMine = false, rdSeq = 0;
+  const RD_TIPS = 3;
+  let rdTipSeq = -1, rdTipOn = store.get('rdTips', 0) < RD_TIPS;
   const rdOne = () => !$('labelPanel').classList.contains('reading') && partsList.length <= 1;   // several photos: today's fixed frame
   const rdMovable = () => rdOne() && !$('cropBox').hidden && (rdPhase === 'read' || rdPhase === 'idle' || rdPhase === 'drag');
   function rdSet(ph) { rdPhase = ph; rdRender(); }
@@ -5686,7 +5726,7 @@
     const lp = $('labelPanel'), box = $('cropBox'), ph = rdPhase;
     const on = !!ph && !edgeStep && !(camUiOn() && !$('photoCam').classList.contains('reading')), one = rdOne();   // the strip of several photos is no camera
     lp.classList.toggle('rdmode', on);
-    $('rdScan').hidden = $('rdFind').hidden = !(on && ph === 'find');
+    $('rdScan').hidden = !(on && ph === 'find');                        // v3.40: the words are only in the bar
     if (on) {
       if (ph === 'find') box.hidden = true;
       else if (box.hidden && !box.dataset.cut) box.hidden = false;
@@ -5710,8 +5750,12 @@
     $('rd3').hidden = !(on && one);
     if ($('rd3').hidden) rdLangOpen(false);
     const h = $('bgHint');
-    h.hidden = !on;
-    h.textContent = !on ? '' : !one ? t(autoRead === 'auto' ? 'ocr.autoHint2' : 'bg.hint2') : t(ph === 'find' ? 'rdl.helpFind' : 'rdl.helpRead');
+    if (on && one && ph === 'find' && rdTipSeq !== rdSeq) {               // v3.40: help only for the first RD_TIPS reads
+      const n = store.get('rdTips', 0); rdTipSeq = rdSeq; rdTipOn = n < RD_TIPS;
+      if (rdTipOn) store.set('rdTips', n + 1);
+    }
+    h.hidden = !on || (one && !rdTipOn);
+    h.textContent = h.hidden ? '' : !one ? t(autoRead === 'auto' ? 'ocr.autoHint2' : 'bg.hint2') : t(ph === 'find' ? 'rdl.helpFind' : 'rdl.helpRead');
   }
   function rdLangOpen(on) {
     const l = $('rdLangs'); if (!l) return;
@@ -5731,7 +5775,7 @@
     $('labelPanel').classList.toggle('photomode', !!on);
     $('checkBar').hidden = !on;
     $('oneNote').hidden = !on;
-    $('textFold').hidden = !!on && !openText;
+    $('textFold').hidden = !openText;                                    // v3.40: not on the photo start
     $('textFold').open = !!openText;
   }
 
@@ -5991,12 +6035,26 @@
     else { ring.classList.remove('on'); ring.classList.add('full'); ring.hidden = false; }
   }
 
+  // v3.40: the photo camera is as high as fits above the small photos and "Check" (PCAM_UNDER stays free from the start, so nothing
+  // jumps after photo 1), at most PCAM_MAX, and never so high that the sides of the picture are cut: the width you see, so the
+  // line-up with the last photo and the width of the box, stays as it was (min(46vh, 340px)); only more above and below.
+  const PCAM_MAX = 600, PCAM_UNDER = 172;
+  function fitPhotoCam() {
+    const view = $('camView'), v = $('camVideo'), bar = document.querySelector('.tabbar');
+    if (!view || !camUiOn() || !bar) return;
+    const r = view.getBoundingClientRect();
+    if (!r.width) return;
+    const old = Math.max(230, Math.min(innerHeight * 0.46, 340)), full = v.videoWidth ? Math.floor(r.width * v.videoHeight / v.videoWidth) : PCAM_MAX;
+    const room = Math.floor(bar.getBoundingClientRect().top - (r.top + scrollY) - PCAM_UNDER);
+    view.style.setProperty('--pch', Math.round(Math.max(old, Math.min(PCAM_MAX, full, room))) + 'px');
+  }
   function setCamUi(on, keepBar) {
     $('photoCam').hidden = !on;
     $('labelPanel').classList.toggle('camon', on);
     $('photoStart').hidden = on || photoShown;
     if (on) { photoShown = false; $('ocrArea').hidden = true; $('textFold').hidden = true; $('labelLead').hidden = true; }
     $('checkBar').hidden = !(on ? partsList.length > 0 : keepBar);
+    if (on) fitPhotoCam();                                          // v3.40
     rdRender();                                                     // v3.30: the camera has only "Check" in this bar
     lineRender();                                                   // v3.34 / v3.35
   }
@@ -6010,6 +6068,7 @@
       el('button', { type: 'button', class: 'tx', 'aria-label': t('parts.remove', { n: i + 1 + off }), text: '✕', onclick: () => { URL.revokeObjectURL(p.url); partsList.splice(i, 1); renderParts(); } }))),
       ...(camSlot ? [el('div', { class: 'tn wait', id: 'camSlot', role: 'status', 'aria-label': t('parts.saving', { n: camSlot.n }) }, camSlot.cv, el('i', { class: 'slotspin' }), el('s', { text: String(camSlot.n) }))] : []));   // v3.08
     const shown = partsList.length + (camSlot ? 1 : 0);
+    $('parts').hidden = !shown && !off && !capMode;                 // v3.40: no card before photo 1
     $('partsHead').textContent = shown ? tn('parts.head', shown) : t('parts.none');
     $('partsSum').textContent = capMode ? t('qc.sum') : camSlot && !partsList.length ? t('parts.saving', { n: camSlot.n }) : [prev ? t('parts.kept', { n: prev }) : '', partsList.some(x => x.box) ? t('parts.boxRead') : '', partsList.length ? t('parts.next') : t('parts.flat')].filter(Boolean).join(' · ');
     if (capMode) $('ocrRead').textContent = partsList.length ? tn('qc.save', partsList.length) : t('qc.saveNone');   // v2.91 quick capture
@@ -6115,7 +6174,7 @@
     clearParts();
     setCamUi(false);
     if (camFromPhoto) { setPhotoMode(true); $('ocrArea').hidden = false; }
-    else { $('photoStart').hidden = false; $('textFold').hidden = false; $('labelLead').hidden = false; photoShown = false; $('checkBar').hidden = true; rdReset(); }
+    else { $('photoStart').hidden = false; $('labelLead').hidden = false; photoShown = false; $('checkBar').hidden = true; rdReset(); }
     if (!noBack && history.state && history.state.view === 'cam') { try { history.back(); } catch (e) { /* ignore */ } }
   }
 
@@ -6501,8 +6560,9 @@
       lineRender();                                                 // v3.34 / v3.35
     });
     // v3.34 / v3.35: the line-up follows the picture size and the view size
-    ['loadedmetadata', 'resize'].forEach(ev => $('camVideo').addEventListener(ev, lineRender));
-    window.addEventListener('resize', lineRender);
+    ['loadedmetadata', 'resize'].forEach(ev => $('camVideo').addEventListener(ev, () => { fitPhotoCam(); lineRender(); }));
+    window.addEventListener('resize', () => { fitPhotoCam(); lineRender(); });
+    ['loadedmetadata', 'resize'].forEach(ev => $('video').addEventListener(ev, fitCam));   // v3.40: the barcode camera knows the picture's shape now
   }
 
   // Read every photo (the box finds the list on each), join the texts, check once.
@@ -9053,14 +9113,14 @@
   // the camera fills the screen down to the two buttons (at most 570 px, at least 360 px); a line at the top of the camera says
   // what the scan does ("Looking for a barcode", after 5 s with no code "Hard to read? …"); a found code shows green corners and
   // its number for a moment, then the lookup starts. Phone Back, a button or leaving the tab in that moment cancels the lookup.
-  const CAM_HELP_MS = 5000, CAM_FOUND_MS = 550, CAM_MAX_H = 570, CAM_MIN_H = 360;
+  const CAM_HELP_MS = 5000, CAM_FOUND_MS = 550, CAM_MAX_H = 570, CAM_TALL_H = 700, CAM_MIN_H = 360;   // v3.40: taller than 570 px only while the sides of the picture are not cut
   let camHelpT = 0, camHitT = 0;
   function camPill(st, code) {
     const vf = $('viewfinder');
     vf.dataset.st = st || '';
     vf.classList.toggle('hit', st === 'hit');
-    $('vfPill').hidden = !st;
-    $('vfPillT').textContent = st ? t(st === 'hit' ? 'cam.found' : st === 'hard' ? 'cam.hard' : 'cam.looking') : '';
+    $('vfPill').hidden = !st || st === 'look';                            // v3.40: the frame says "looking"; words only for help (5 s) and "Found"
+    $('vfPillT').textContent = st === 'hit' ? t('cam.found') : st === 'hard' ? t('cam.hard') : '';
     $('vfCode').hidden = st !== 'hit';
     $('vfCode').textContent = st === 'hit' ? '✓ ' + code : '';
   }
@@ -9070,7 +9130,8 @@
     const r = vf.getBoundingClientRect(), links = $('camLinks').getBoundingClientRect();
     if (!r.height) return;
     const under = Math.max(0, links.bottom - r.bottom), barTop = bar.getBoundingClientRect().top;
-    const h = Math.max(CAM_MIN_H, Math.min(CAM_MAX_H, Math.floor(barTop - r.top - under - 12)));
+    const v = $('video'), full = v.videoWidth ? Math.floor(r.width * v.videoHeight / v.videoWidth) : CAM_TALL_H;   // v3.40
+    const h = Math.max(CAM_MIN_H, Math.min(Math.max(CAM_MAX_H, Math.min(CAM_TALL_H, full)), Math.floor(barTop - r.top - under - 12)));
     vf.style.setProperty('--vfh', h + 'px');
   }
   // v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on"): the barcode camera is its own
@@ -9215,7 +9276,7 @@
   // start); Details or a tap on the card = the whole result (Back = the camera). Not found: the same camera takes a photo of the
   // list (read at once; the result is a sheet too). A typed code, Search and History open the whole result as before.
   let camHold = false, camFor = null, camReadFor = null, camNf = null, nfShooting = false;
-  function scanTitleKey() { return camNf && !camNf.card ? 'cam.shut' : 'scan.title'; }   // v3.30: the label camera says what you do: "Photo of the list"
+  function scanTitleKey() { return camNf && !camNf.card ? 'label.title' : 'scan.title'; }   // v3.40: "Label" (the amber line says what to do)
   function camFind(code) {
     camFor = String(code); camHold = true; camReadFor = null;
     lookup(code);
@@ -9284,7 +9345,7 @@
     vf.classList.remove('hit'); vf.dataset.st = 'nf';
     $('vfPill').hidden = false; $('vfPillT').textContent = t('cam.nf');
     $('vfCode').hidden = false; $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
-    $('vfShut').hidden = false; $('vfShutL').hidden = false;
+    $('vfShut').hidden = false;
     $('scanner').classList.add('camnf');
     nfCardOn(true);
     renderCamNf();
@@ -9295,14 +9356,12 @@
     if (!camNf) return;
     const n = pickPool().filter(x => !isBarcode(x.p.code)).length;
     $('camPick').hidden = !n; $('camPick').textContent = t('cam.pick', { n });
-    $('camType').textContent = t('nf.typeList');
-    $('vfShut').setAttribute('aria-label', t('cam.shut')); $('vfShutL').textContent = t('cam.shut');
+    $('vfShut').setAttribute('aria-label', t('cam.shut'));
     $('vfPillT').textContent = t(camNf.card ? 'cam.nf' : 'cam.nfList'); $('vfCode').textContent = t('cam.nfCode', { code: camNf.code });
     $('nfcCode').textContent = camNf.code;                               // v3.18: the card
     $('nfcPick').hidden = !n; $('nfcPick').textContent = t('cam.pick', { n });
     $('scanTitle').textContent = t(scanTitleKey());                     // v3.30
     const vf = $('viewfinder'), box = vf.querySelector('.vf-box');
-    if (box) box.dataset.l = t('cam.listBox');
     if (box && box.offsetParent) vf.style.setProperty('--nfcode', Math.round(box.getBoundingClientRect().bottom - vf.getBoundingClientRect().top - 18) + 'px');
   }
   // v3.18 (user 10 Dec, market test: "I want to get prompted with an easier to use and visual UI to go from that menu to the label
@@ -9331,7 +9390,7 @@
     ['nfcard', 'nflist'].forEach(c => { $('viewfinder').classList.remove(c); $('scanner').classList.remove(c); });
     $('nfCard').hidden = true;
     $('scanner').classList.remove('camnf');
-    $('vfShut').hidden = true; $('vfShutL').hidden = true; $('camPick').hidden = true;
+    $('vfShut').hidden = true; $('camPick').hidden = true;
     const vf = $('viewfinder'); if (vf.dataset.st === 'nf') { vf.dataset.st = ''; $('vfPill').hidden = true; $('vfCode').hidden = true; }
   }
   async function camHiRes() {
@@ -9412,12 +9471,11 @@
     const ring = $('vfRing'), pill = $('vfAuto'), vf = $('viewfinder');
     if (autoCam) autoCam.st = st;
     vf.classList.toggle('autohold', !!st);
-    if (!st) { ring.hidden = true; ring.classList.remove('on', 'full'); pill.hidden = true; pill.classList.remove('shot'); if (camNf) $('vfShutL').textContent = t('cam.shut'); return; }
+    if (!st) { ring.hidden = true; ring.classList.remove('on', 'full'); pill.hidden = true; pill.classList.remove('shot'); return; }
     if (st === 'hold') { ring.classList.remove('on', 'full'); ring.hidden = false; void ring.offsetWidth; ring.classList.add('on'); }   // fills in AUTO_HOLD (reduced motion: at once)
     else { ring.classList.remove('on'); ring.classList.add('full'); ring.hidden = false; }
     pill.classList.toggle('shot', st === 'shot'); pill.hidden = false;
     $('vfAutoT').textContent = t(st === 'shot' ? 'auto.taken' : 'auto.hold');
-    $('vfShutL').textContent = t(st === 'hold' ? 'auto.orTap' : 'cam.shut');
   }
   function autoTick() {
     const a = autoCam, v = $('video');
@@ -10338,6 +10396,7 @@
       if (st.view === 'label' && (ocrBusy || partsBusy)) { try { history.back(); return; } catch (e) { /* stay */ } }
       showPanel('labelPanel');
       if (st.view === 'label' && camUiOn()) closeCam(true);
+      if (st.view === 'label' && !!st.paste !== pasteOn && !photoShown) pasteMode(!!st.paste);   // v3.40
     } else if (st.view === 'scan') {                 // v2.60: Back from a screen opened from the camera: the camera again
       showScanner(); if (!lookupAfterBack) openScan(true);
     } else if (st.view === 'code') {
@@ -10481,7 +10540,6 @@
     dbReady.then(() => { if (DBINFO && needsSetup()) openSetup(); }).catch(() => {});
     $('cardLabel').addEventListener('click', () => openLabel(null));
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
-    $('topSearch').addEventListener('click', () => { stopCamera(); if (currentTab !== 'scan') go('scan'); openSearch(); });
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
     ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53
     $('nfSearch').addEventListener('click', () => openSearch());
@@ -10560,6 +10618,7 @@
     $('typeSave').addEventListener('click', saveTyped);
     ['langSelect', 'themeSelect', 'bigSwitch'].forEach(id => $(id).addEventListener('change', () => setTimeout(renderListCards, 0)));
     $('typePhoto').addEventListener('click', () => openLabel(typeFor));
+    $('typePaste').addEventListener('click', openPaste);                  // v3.40
     $('searchInput').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderSearch, 120); });
     $('searchInput').addEventListener('keydown', e => { const q = $('searchInput').value.trim(); if (e.key === 'Enter' && q.length >= 2 && !pickFor) { e.preventDefault(); clearTimeout(searchTimer); searchOnline(q); } });   // v2.53
     $('manualForm').addEventListener('submit', e => {
@@ -11128,7 +11187,12 @@
     if (!row) return;
     const c = chkState(), show = c.st === 'new' || c.st === 'wait' || c.rowDone;
     row.hidden = !show;
-    if (show) $('toCheckSub').replaceChildren(...chkRowSub(c));
+    if (show) {                                                          // v3.40: one line on the start screen: the pill only
+      const all = chkRowSub(c), pill = all[0], full = all.map(x => (x.textContent !== undefined ? x.textContent : x)).join('').trim();
+      if (c.st === 'new') pill.textContent = String(c.nNew);
+      $('toCheckSub').replaceChildren(pill, ...(c.st === 'wait' ? [' ', t('chk.sentN', { m: c.nSent })] : []));   // v2.85 (user 4 Dec): it shows that you sent them
+      row.setAttribute('aria-label', t('chk.row') + ': ' + full);
+    }
     const h = $('histCheckRow');
     if (h) { h.hidden = !show; if (show) $('histCheckSub').replaceChildren(...chkRowSub(c)); }
   }

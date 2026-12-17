@@ -866,7 +866,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 /* ---------- v2.17/v2.18: in-app camera on one screen ---------- */
 #photoCam { margin-top: 0; }
 #labelPanel.camon .appbar { display: none; }
-.camview { position: relative; height: min(46vh, 340px); min-height: 230px; border-radius: 18px; overflow: hidden; background: #000; touch-action: manipulation; }
+.camview { position: relative; height: var(--pch, min(46vh, 340px)); min-height: 230px; border-radius: 18px; overflow: hidden; background: #000; touch-action: manipulation; }
 .camview video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .camtop { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .camx, .camwide { font: inherit; font-weight: 700; min-width: 40px; height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.7); background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
@@ -1347,14 +1347,14 @@ details.fold.chksent { margin: 4px 0 12px; }
 .chkbar .btn:disabled { opacity: .45; cursor: default; }
 /* v2.88 Claude check (mockup A · Steps): pill in the start/History row, headline, 3-step tracker, "Your turn" box, list heads */
 .cpill { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: #121417; vertical-align: 1px; }
-.cpill.p-new { background: var(--accent); } .cpill.p-turn { background: var(--orange); } .cpill.p-done { background: var(--green); }
+.cpill.p-new { background: var(--accent); color: var(--accent-ink); } .cpill.p-turn { background: var(--orange); } .cpill.p-done { background: var(--green); }
 .chkh { margin: 6px 2px 12px; font-size: 1.35rem; font-weight: 700; line-height: 1.25; color: var(--ink); }
 .chktrack { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .chktrack li { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: .8rem; line-height: 1.3; color: var(--muted); }
 .chktrack i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: .9rem; background: var(--card2, var(--card)); color: var(--muted); border: 2px solid var(--line); }
 .chktrack li.done i { background: var(--green); border-color: var(--green); color: #121417; }
 .chktrack li.now i { background: var(--orange); border-color: var(--orange); color: #121417; }
-.chktrack li.now.go i { background: var(--accent); border-color: var(--accent); }
+.chktrack li.now.go i { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .chktrack li.now, .chktrack li.done { color: var(--ink); } .chktrack li.now { font-weight: 700; }
 .chkturn { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; border: 2px solid var(--orange); background: color-mix(in srgb, var(--orange) 9%, var(--bg)); }
 .chkturn p { margin: 0 0 6px; line-height: 1.45; } .chkturn p b:first-child { color: var(--orange-ink, var(--orange)); }
@@ -1668,13 +1668,6 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 .photocards.three > .scard:not(#takePhoto) { display: grid; grid-template-columns: 30px 1fr; grid-auto-rows: auto; column-gap: 12px; row-gap: 2px; align-content: center; justify-items: start; text-align: left; min-height: 96px; padding: 14px; }
 .photocards.three > .scard:not(#takePhoto) svg { width: 30px; height: 30px; grid-row: 1 / span 2; align-self: center; }
 .photocards.three > .scard:not(#takePhoto) small { font-size: 0.8rem; line-height: 1.25; }
-.phototips { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 14px 6px; }
-.phototips h3 { margin: 0 0 6px; font-size: 1rem; }
-.phototips .ptip { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
-.phototips .ptip:first-of-type { border-top: 0; }
-.phototips .ptn { width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--green) 18%, var(--card)); color: var(--green); display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; flex: none; }
-.phototips b { display: block; font-size: 0.95rem; }
-.phototips .ptip span:not(.ptn) { color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
 
 /* v2.79 (user 3 Dec): tap a name = fix it (split / keep only / edit / not an ingredient); edit the whole list */
 .readB .chip.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
@@ -1693,7 +1686,6 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 #scanner.fit .startcards .scard svg, #scanner.fit .startcards .scard.primary svg { width: 36px; height: 36px; }
 #scanner.fit .srow.tocheck { margin-top: 10px; min-height: 56px; padding-top: 6px; padding-bottom: 6px; }
 #scanner.fit .recent { margin-top: 10px; }
-#scanner.fit .checking { margin-top: 10px; }
 #scanner.fit2 #recentList > li:nth-child(n+3) { display: none; }
 
 /* v2.81 (user 3 Dec: "I don't see a way where I can press and see which was the unrecognised item"): "N not recognised" is a
@@ -2107,8 +2099,6 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .nfp #nfPickRow { margin-top: 14px; }
 .nfp #pickBox { margin-top: 14px; }
 .nfp .codelink.nfsearch { margin: 14px 0 0; }
-.nfp .nftips { margin-top: 14px; }
-.nfp .nftips .phototips { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .nfauto i { animation: none; } }
 
 /* ---------- v3.14 (UX walk My lists / History, user's mockup lines "B · tag icon" + "B · EU 14 list off · countries fold") ---------- */
@@ -2149,7 +2139,6 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
   border: 5px solid #fff; background: rgba(255, 255, 255, .18); display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0, 0, 0, .4); cursor: pointer; }
 .vf-shut i { width: 52px; height: 52px; border-radius: 50%; background: #fff; transition: transform .1s; }
 .vf-shut.busy i { transform: scale(.8); background: #ddd; }
-.vf-shutl { position: absolute; left: 50%; bottom: 4px; z-index: 4; translate: -50% 0; color: #fff; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); white-space: nowrap; pointer-events: none; }
 #scanner.camnf #codeLinkCam, #scanner.camnf #nameLinkCam { display: none; }
 #scanner:not(.camnf) #camPick, #scanner:not(.camnf) #camType { display: none; }
 @media (prefers-reduced-motion: reduce) { #result.rsheet { transition: none; } .vf-shut i { transition: none; } }
@@ -2161,19 +2150,13 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 /* ---------- v3.18 (user 10 Dec, market test; mockup line "1=A · 2=A · 4=close names (3, why on) · 5=A · Scan tab=Home on · button "Check the label" · dim 60%") ---------- */
 /* 1. Not found: a card over the dimmed camera (dim 60 %), then the camera for the list: amber line on top, a tall frame, the shutter */
 #viewfinder.nfcard video { filter: brightness(.4); }
-#viewfinder.nfcard :is(.vf-box, #vfPill, #vfCode, #vfShut, #vfShutL) { display: none !important; }
+#viewfinder.nfcard :is(.vf-box, #vfPill, #vfCode, #vfShut) { display: none !important; }
 #scanner.nfcard #camLinks { display: none !important; }
 .nfc { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; max-height: calc(100% - 24px); overflow-y: auto; background: var(--card); color: var(--ink);
   border-radius: 22px; padding: 18px 16px 14px; text-align: center; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); }
-.nfc-turn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
-.nfc-turn span { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.nfc-turn span.to { background: var(--accent); color: var(--accent-ink); }
-.nfc-turn svg, .nfc-go svg, .vf-turn { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.nfc-turn span svg { width: 28px; height: 28px; }
-.nfc-turn i { color: var(--muted); display: grid; } .nfc-turn i svg { width: 22px; height: 22px; }
+.nfc-go svg, .vf-turn { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nfc-t { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.2; }
 .nfc-code { margin: 2px 0 0; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
-.nfc-l { margin: 8px 0 12px; color: var(--muted); }
 .nfc-go { width: 100%; min-height: 56px; margin: 0; font-size: 1.1rem; display: flex; gap: 10px; align-items: center; justify-content: center; }
 .nfc-go svg { width: 24px; height: 24px; flex: none; }
 .nfc-row { display: flex; gap: 8px; margin-top: 8px; }
@@ -2184,8 +2167,6 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 #viewfinder.nflist #vfPill .vf-dot { display: none; }
 #viewfinder.nflist .vf-turn { display: block; flex: none; width: 24px; height: 24px; stroke-width: 2.2; }
 #viewfinder.nflist .vf-box { width: min(70%, calc(var(--vfh, 360px) * .5)); aspect-ratio: 3 / 4; top: 47%; }
-#viewfinder.nflist .vf-box::after { content: attr(data-l); position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: #fff; font-weight: 700; font-size: .95rem;
-  background: rgba(0, 0, 0, .45); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
 #viewfinder.nflist #vfCode, #scanner.nflist #camPick { display: none !important; }
 /* 2. While the photos are read: the box is a fixed green AUTO frame (no corners, no drag) */
 .cropbox.auto { border-color: #5FD39F; cursor: default; pointer-events: none; }
@@ -2330,9 +2311,7 @@ button.fxi-head { cursor: pointer; }
 .rdscan { position: absolute; left: 0; right: 0; top: 0; height: 3px; z-index: 4; pointer-events: none;
   background: linear-gradient(90deg, transparent, #5FD39F, transparent); box-shadow: 0 0 14px #5FD39F; animation: rdscan 1.4s linear infinite; }
 @keyframes rdscan { from { top: 0; } to { top: calc(100% - 3px); } }
-.rdfind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; margin: 0; max-width: calc(100% - 20px); pointer-events: none;
-  background: rgba(18, 20, 24, .82); color: #fff; font-weight: 700; font-size: .92rem; padding: 8px 14px; border-radius: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rdscan[hidden], .rdfind[hidden] { display: none; }
+.rdscan[hidden] { display: none; }
 .cropbox.auto.moving { border-color: #fff; }
 #labelPanel.rdmode #ocrRead, #labelPanel.rdmode #ocrStatus:not(.warn) { display: none; }
 #labelPanel.rdmode #checkBar { flex-direction: column; align-items: stretch; gap: 12px; }
@@ -2392,3 +2371,51 @@ button.fxi-head { cursor: pointer; }
 @keyframes vfflash { 0% { opacity: .7; } 100% { opacity: 0; } }
 #viewfinder.nfcard :is(#vfRing, #vfAuto) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .vf-ring.on .rf { transition: none; } .vf-flash.on { animation: none; } }
+
+/* ---------- v3.40 (simplify the app, user 17 Dec: "Start A · recent 3 · Claude check row on · pictures 1-8 OK"; mockup page in
+   _proposals\simplify-2026-12) ---------- */
+/* The bar with the app's name and EN / BG is only on the start screen (no camera, no number box, no other screen or tab). An old
+   browser without :has() shows it everywhere, as before. */
+@supports selector(:has(*)) {
+  .topbar:not(:has(~ main > #tab-scan:not([hidden]) > #scanner:not([hidden], .scanning, .typing))) { display: none; }
+  .topbar:not(:has(~ main > #tab-scan:not([hidden]) > #scanner:not([hidden], .scanning, .typing))) ~ main { padding-top: calc(var(--sat) + 6px); }
+}
+#tab-list > h2 { margin-top: 6px; }
+/* Start: 1 word per tile, big icons, one line for "Claude check" and for each recent product */
+#scanner .startcards .scard { min-height: 176px; }
+#scanner .startcards .scard svg, #scanner .startcards .scard.primary svg { width: 60px; height: 60px; }
+#scanner.fit .startcards .scard { min-height: 0; }
+#scanner.fit .startcards .scard svg, #scanner.fit .startcards .scard.primary svg { width: min(60px, calc(var(--tile-h, 176px) * .34)); height: min(60px, calc(var(--tile-h, 176px) * .34)); }
+#scanner .srow.tocheck:not(.readrow), #scanner.fit .srow.tocheck:not(.readrow) { min-height: 52px; padding-top: 6px; padding-bottom: 6px; }
+#toCheckRow .lct { flex-direction: row; display: flex; align-items: center; gap: 10px; min-width: 0; }
+#toCheckRow .lct small { flex: none; }
+#toCheckRow .cpill { margin: 0; min-width: 28px; text-align: center; }
+#recentList .srow .open { min-height: 52px; padding-top: 6px; padding-bottom: 6px; }
+/* Buttons with an icon and 1-3 words */
+.icb { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.icb[hidden] { display: none; }
+.icb svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* Not found: the card and the screen */
+.nfc-t { font-size: 1.5rem; }
+.nfc-code { margin-bottom: 16px; }
+/* Label: one big button, two with icon + word, the 3 tips as pictures */
+.photocards.three #takePhoto { min-height: 220px; }
+.photocards.three #takePhoto svg { width: 64px; height: 64px; }
+.photocards.three #takePhoto strong { font-size: 1.5rem; }
+.photocards.three > .scard:not(#takePhoto) { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 12px; min-height: 76px; text-align: left; }
+.tip3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.tip3 li { margin: 0; padding: 0; border: 0; text-align: center; color: var(--muted); font-size: .86rem; font-weight: 600; line-height: 1.25; }
+.tip3 svg { display: block; width: 56px; height: 56px; margin: 0 auto 8px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Paste the list (from "Type the list"): the text box alone */
+#labelPanel.pastemode :is(#photoStart, #labelLead), #labelPanel.pastemode #textFold > summary { display: none; }
+#labelPanel.pastemode #textFold { margin-top: 0; border: 0; padding-top: 0; }
+#typePaste { flex: none; min-height: 44px; padding: 0 4px; font-weight: 600; }
+#typeSave.off { opacity: .45; }
+/* The photo camera: room over the picture */
+#labelPanel.camon #photoCam:not(.nolive) { padding-top: 6px; }
+#photoCam[data-st] .camhint { font-weight: 600; }
+#checkBar { background: var(--bg); }   /* the same ground as the page (it was a lighter strip) */
+/* My lists: "Checking" at the top of Lists, the version at the end of Settings */
+#tab-list > .checking { margin: 0 0 14px; }
+#tab-list[data-part="set"] > .checking, #tab-list:not([data-part="set"]) > .verline { display: none; }
+.verline { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: .85rem; }

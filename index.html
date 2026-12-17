@@ -24,8 +24,8 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Label Check <span class="ver">v3.39</span></h1>
-    <button class="iconbtn topsearch" id="topSearch" type="button" data-t-aria="card.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
+    <!-- v3.40 (simplify, user 17 Dec "Start A"): this bar is only on the start screen; the loupe went (the "Search" tile), the version is in Settings -->
+    <h1>Label Check</h1>
     <div class="langsw" id="langSwitch" role="group" aria-label="Language">
       <button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
       <button type="button" data-lang="bg" lang="bg" aria-pressed="false">BG</button>
@@ -54,18 +54,18 @@
           </button>
           <button class="scard" id="cardLabel" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></svg>
-            <span><strong data-t="start.ingr">Ingredients</strong></span>
+            <span><strong data-t="start.ingr">Label</strong></span>
           </button>
           <!-- v2.58 (user OK, mockup "Tiles B · tile height 120px · corners 32px · inner 8px · gap 16px"): 4 equal tiles like a 4-leaf clover.
                v2.70 (user 30 Nov: "match the colors to the main app logo", chose "A · like the logo"; "remove the text under the
                functions"): the 4 logo colours, dark icons, no small line -->
-          <button class="scard" id="codeLink" type="button" aria-expanded="false" aria-controls="manualForm">
+          <button class="scard" id="codeLink" type="button" aria-expanded="false" aria-controls="manualForm" data-t-aria="start.typeAria">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/></svg>
-            <span><strong data-t="start.type">Type barcode number</strong></span>
+            <span><strong data-t="start.type">Number</strong></span>
           </button>
-          <button class="scard" id="nameLink" type="button">
+          <button class="scard" id="nameLink" type="button" data-t-aria="search.byName">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-            <span><strong data-t="search.byName">Search by name</strong></span>
+            <span><strong data-t="nfb.search">Search</strong></span>
           </button>
         </div>
 
@@ -78,7 +78,6 @@
           <p class="vf-code" id="vfCode" hidden></p>
           <!-- v3.15 (scan flow, "shutter in camera on"): not found = the same camera takes a photo of the list -->
           <button class="vf-shut" id="vfShut" type="button" hidden aria-label="Photo of the list"><i aria-hidden="true"></i></button>
-          <span class="vf-shutl" id="vfShutL" aria-hidden="true" hidden>Photo of the list</span>
           <!-- v3.31 (mockup "Auto-shot label camera"): sharp + still for 0.5 s = the photo is taken by itself; the shutter stays for a tap -->
           <span class="vf-ring" id="vfRing" aria-hidden="true" hidden><svg viewBox="0 0 100 100"><circle class="rb" cx="50" cy="50" r="46"/><circle class="rf" cx="50" cy="50" r="46"/></svg></span>
           <p class="vf-auto" id="vfAuto" role="status" aria-live="polite" hidden><i aria-hidden="true"></i><span id="vfAutoT"></span></p>
@@ -86,16 +85,10 @@
           <!-- v3.18 (user 10 Dec, market test; mockup line "1=A · button "Check the label" · dim 60%"): not found = first this card over
                the dimmed camera; "Check the label" = the camera for a photo of the list (amber line, tall frame, shutter) -->
           <div class="nfc" id="nfCard" role="dialog" aria-labelledby="nfcTitle" hidden>
-            <div class="nfc-turn" aria-hidden="true">
-              <span><svg viewBox="0 0 24 24"><path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg></span>
-              <i><svg viewBox="0 0 24 24"><path d="M5 9a7 7 0 0 1 12.5-3M19 15a7 7 0 0 1-12.5 3M17.5 3v3h-3M6.5 21v-3h3"/></svg></i>
-              <span class="to"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></svg></span>
-            </div>
-            <p class="nfc-t" id="nfcTitle" data-t="nfc.title">Not in the database</p>
+            <p class="nfc-t" id="nfcTitle" data-t="nfc.title">Not found</p>
             <p class="nfc-code" id="nfcCode"></p>
-            <p class="nfc-l" data-t="nfc.line">Check the label instead: take a photo of the ingredient list.</p>
-            <button class="btn btn-primary nfc-go" id="nfcGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z"/></svg><span data-t="nfc.go">Check the label</span></button>
-            <div class="nfc-row"><button class="btn btn-ghost" id="nfcType" type="button" data-t="nf.typeList">Type the list</button><button class="btn btn-ghost" id="nfcPick" type="button" hidden></button></div>
+            <button class="btn btn-primary nfc-go" id="nfcGo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z"/></svg><span data-t="nfc.go">Photo the list</span></button>
+            <div class="nfc-row"><button class="btn btn-ghost icb" id="nfcType" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3"/></svg><span data-t="nf.typeList">Type the list</span></button><button class="btn btn-ghost" id="nfcPick" type="button" hidden></button></div>
           </div>
           <div class="vf-idle" id="vfIdle">
             <p class="vf-hint" data-t="cam.hint">Point it at the barcode. The scan starts by itself.</p>
@@ -104,7 +97,7 @@
         </div>
 
         <!-- v2.58: while the camera runs, the tiles are hidden; these two links stay under the camera -->
-        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-ghost" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t="cam.typeBtn">Type the numbers</button><button class="btn btn-ghost" id="nameLinkCam" type="button" data-t="search.byName">Search by name</button><button class="btn btn-ghost" id="camPick" type="button" hidden></button><button class="btn btn-ghost" id="camType" type="button" data-t="nf.typeList">Type the list</button></div>
+        <div class="codelink camlinks cambtns" id="camLinks"><button class="btn btn-ghost icb" id="codeLinkCam" type="button" aria-expanded="false" aria-controls="manualForm" data-t-aria="start.typeAria"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/></svg><span data-t="start.type">Number</span></button><button class="btn btn-ghost icb" id="nameLinkCam" type="button" data-t-aria="search.byName"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span data-t="nfb.search">Search</span></button><button class="btn btn-ghost" id="camPick" type="button" hidden></button><button class="btn btn-ghost icb" id="camType" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3"/></svg><span data-t="nf.typeList">Type the list</span></button></div>
         <form class="manual" id="manualForm" autocomplete="off" hidden>
           <label for="codeInput" data-t="manual.label">Or type the numbers under the barcode</label>
           <div class="row">
@@ -130,7 +123,6 @@
           <div class="recent-head"><h3 data-t="start.recent">Recent</h3><button class="linkbtn" id="recentAll" type="button" data-t="start.all">All</button></div>
           <ul class="plainlist prodlist" id="recentList"></ul>
         </section>
-        <section class="checking" id="checking"></section>
       </div>
 
       <!-- Result -->
@@ -138,20 +130,24 @@
 
       <!-- Read a label -->
       <section id="labelPanel" class="panel" hidden>
-        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="labelTitle">Read a label</h2></div>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="labelTitle">Label</h2></div>
         <p class="lead" id="labelLead"></p>
         <div id="photoStart">
           <div class="photocards three">
-            <button class="scard primary" id="takePhoto" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg><strong data-t="lbl.take3">Photo</strong><small id="photoTip" data-t="lbl.takeSub">close, only the list</small></button>
-            <label class="scard filebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 18l5-5 3 3 2-2 4 4"/></svg><strong data-t="lbl.gallery">Gallery</strong><small data-t="lbl.gallerySub">1 or more photos</small>
+            <button class="scard primary" id="takePhoto" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg><strong data-t="lbl.take3">Photo</strong></button>
+            <label class="scard filebtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M5 18l5-5 3 3 2-2 4 4"/></svg><strong data-t="lbl.gallery">Gallery</strong>
               <input type="file" id="photoPick" accept="image/*" multiple hidden></label>
             <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
-            <button class="scard" id="typeBtn" type="button" data-t-aria="type.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3"/></svg><strong data-t="type.short">Type</strong><small data-t="type.shortSub">no photo, at once</small></button>
+            <button class="scard" id="typeBtn" type="button" data-t-aria="type.btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3"/></svg><strong data-t="type.short">Type</strong></button>
           </div>
           <!-- v2.91 (user 5 Dec: "I need to be able to quickly capture stuff"): photos for Claude, nothing read on the phone -->
           <p class="codelink caprow" id="capRow" hidden><button class="linkbtn" id="capBtn" type="button" data-t="qc.btn">⚡ Quick capture: photos for Claude, no reading</button></p>
-          <!-- v2.79 (user 3 Dec, mockup C): tips under the cards, the page is no longer empty -->
-          <div class="phototips" id="photoTips"><h3 data-t="tips.title">For a good photo</h3><div class="ptip"><span class="ptn">1</span><div><b data-t="tips.1"></b><span data-t="tips.1s"></span></div></div><div class="ptip"><span class="ptn">2</span><div><b data-t="tips.2"></b><span data-t="tips.2s"></span></div></div><div class="ptip"><span class="ptn">3</span><div><b data-t="tips.3"></b><span data-t="tips.3s"></span></div></div></div>
+          <!-- v3.40: the 3 tips are 3 small pictures (the text tips of v2.79 went; tip 3: just turn the pack, v3.38) -->
+          <ul class="tip3" id="photoTips">
+            <li><svg viewBox="0 0 56 56" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M40 8h6a2 2 0 0 1 2 2v6M48 40v6a2 2 0 0 1-2 2h-6M16 48h-6a2 2 0 0 1-2-2v-6M17 21h22M17 28h22M17 35h14"/></svg><span data-t="tips.a">Only the list</span></li>
+            <li><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="8"/><path d="M28 10v4M28 42v4M10 28h4M42 28h4M15.3 15.3l2.8 2.8M37.9 37.9l2.8 2.8M15.3 40.7l2.8-2.8M37.9 18.1l2.8-2.8M8 48L48 8"/></svg><span data-t="tips.b">No glare</span></li>
+            <li><svg viewBox="0 0 56 56" aria-hidden="true"><path d="M20 12h16v5l3 5v22a4 4 0 0 1-4 4H21a4 4 0 0 1-4-4V22l3-5zM17 28h22M17 38h22M46 20c4 5 4 12 0 17M46 37l-.5-5M46 37l4.5-2M10 37c-4-5-4-12 0-17M10 20l.5 5M10 20l-4.5 2"/></svg><span data-t="tips.c">Round: turn it</span></li>
+          </ul>
           <!-- v2.64 (user 30 Nov, result screen A): "Add 2nd photo" moved here from the ⋯ menu -->
           <p class="againrow" id="addSecondRow" hidden><button class="linkbtn" id="addSecond" type="button" data-t="lbl.second">Add 2nd photo (round bottle)</button></p>
         </div>
@@ -203,7 +199,6 @@
               <div class="cropbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><span class="draghint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 12V5.2a1.6 1.6 0 0 1 3.2 0V11m0-1.6a1.6 1.6 0 0 1 3.2 0V12m0-1a1.6 1.6 0 0 1 3.2 0v4.2A6.8 6.8 0 0 1 11.8 22h-.7a6.4 6.4 0 0 1-5.3-2.8l-2.3-3.4a1.6 1.6 0 0 1 2.6-1.9L9 16.4"/></svg></span></div>
               <!-- v3.30 (mockup "reading, what you see is what you get", C): while the app finds the list there is no box, only a scan line -->
               <i class="rdscan" id="rdScan" aria-hidden="true" hidden></i>
-              <p class="rdfind" id="rdFind" aria-hidden="true" hidden data-t="rdl.find">Finding the list…</p>
             </div>
           </div>
           <div class="edgebtns" id="edgeBtns" hidden><div class="edgerow"><button class="btn btn-ghost" id="edgeAutoBtn" type="button" data-t="edge.autoBtn">↺ AUTO box</button><button class="btn btn-primary" id="edgeNext" type="button"></button></div><button class="linkbtn" id="edgeAll" type="button" data-t="edge.all">AUTO for all · read now</button></div>
@@ -223,7 +218,7 @@
         <p class="bghint" id="bgHint" hidden></p>
         </div>
 
-        <details class="textfold" id="textFold">
+        <details class="textfold" id="textFold" hidden>
           <summary data-t="lbl.type">Type or paste the text</summary>
         <details class="claudebox" id="claudeBox">
           <summary data-t="claude.sum">Hard to read? Ask Claude</summary>
@@ -273,7 +268,6 @@
           <section class="pick" id="pickBox" hidden></section>
           <!-- v3.30 (mockup "sharper and calmer", user line "Not found A · under message · words short · icons on"): 3 buttons, icon over word -->
           <div class="nfbtns" id="nfSearchRow" hidden><button class="btn btn-ghost" id="nfGallery" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 18M15.5 9.5h.01"/></svg><span data-t="lbl.gallery">Gallery</span></button><button class="btn btn-ghost" id="nfType" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M7 14h10"/></svg><span data-t="nfb.type">Type it</span></button><button class="btn btn-ghost" id="nfSearch" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17.5a6.5 6.5 0 1 1 0-13a6.5 6.5 0 0 1 0 13zM16 16l4 4"/></svg><span data-t="nfb.search">Search</span></button><button class="linkbtn" id="nfCap" type="button" data-t="qc.forClaude" hidden>⚡ Quick capture for Claude</button></div>
-          <details class="textfold nftips" id="nfTips" hidden><summary data-t="tips.title">For a good photo</summary><div class="phototips"><div class="ptip"><span class="ptn">1</span><div><b data-t="tips.1"></b><span data-t="tips.1s"></span></div></div><div class="ptip"><span class="ptn">2</span><div><b data-t="tips.2"></b><span data-t="tips.2s"></span></div></div><div class="ptip"><span class="ptn">3</span><div><b data-t="tips.3"></b><span data-t="tips.3s"></span></div></div></div></details>
           <div class="qbar grey"><button class="btn btn-primary" id="nfMain" type="button"></button><button class="btn btn-ghost" id="nfNext" type="button"></button></div>
         </section>
       <section id="checkPanel" class="panel" hidden>
@@ -306,7 +300,7 @@
       </section>
 
       <section id="typePanel" class="panel" hidden>
-        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="type.title">Type the ingredients</h2></div>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 data-t="type.title">Type the list</h2></div>
         <p class="lead" id="typeLead"></p>
         <div class="segs typekind" id="typeKind" role="group" data-t-aria="label.kind">
           <button type="button" class="seg" data-k="food" aria-pressed="true" data-t="kind.food">Food</button>
@@ -318,12 +312,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
           <label class="sr-only" for="typeInput" data-t="type.input">Ingredient</label>
           <input id="typeInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" data-t-ph="type.ph">
+          <button class="linkbtn" id="typePaste" type="button" data-t="type.paste">Paste</button>
         </div>
         <ul class="tsug" id="typeSug"></ul>
         <div class="tchips" id="typeChips" hidden><p class="tchead" data-t="type.often">Often used</p><div class="tcrow" id="typeChipRow"></div></div>
         <h4 class="thead" id="typeHead"></h4>
         <ul class="qlist" id="typeList"></ul>
-        <p class="empty" id="typeEmpty" data-t="type.empty"></p>
         <div class="qbar" id="typeBar">
           <button class="btn btn-primary" id="typeSave" type="button" data-t="type.save">Save product</button>
           <button class="btn btn-ghost" id="typePhoto" type="button" data-t="type.photo">Photo</button>
@@ -351,6 +345,8 @@
         <button type="button" class="seg" data-part="lists" aria-pressed="true" data-t="list.partLists">Lists</button>
         <button type="button" class="seg" data-part="set" aria-pressed="false" data-t="set.head">Settings and backup</button>
       </div>
+      <!-- v3.40: "Checking: EU lists · Allergens" was on the start screen -->
+      <section class="checking" id="checking"></section>
       <!-- v2.41 (user 27 Nov): "easy to navigate menu where you set up your profile ... allergens and products to avoid, like seed oils, gluten" -->
       <section class="prof" id="profile" aria-labelledby="profAlgH">
         <!-- v2.82 (user 3 Dec, mockup "P2 on, P3 on"): plain headings with one short line; your choices first and counted (renderProfile) -->
@@ -521,6 +517,7 @@
         </details>
         </div>
       </details>
+      <p class="verline" id="verLine">Label Check <span class="ver">v3.40</span></p>
     </section>
 
     <!-- HISTORY TAB -->
