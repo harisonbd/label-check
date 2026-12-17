@@ -1512,6 +1512,9 @@ body.setup-open { overflow: hidden; }
 /* ---------- v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on") ---------- */
 /* Every screen from the start tiles (and To check, Type the ingredients): no card; a slim top bar "‹ Title" that stays on top. */
 .panel { margin-top: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+/* v3.39 (user 16 Dec: "it opens like this not center on the take photo button"): the panel is scrolled to its top when it opens; on a
+   phone with the status bar over the app (safe area) the sticky bar below sat over the first 32 px of "Take a photo" */
+.panel { scroll-margin-top: var(--sat); }
 .appbar { position: sticky; top: var(--sat); z-index: 4; display: flex; align-items: center; gap: 12px; margin: 0 -16px 12px; padding: 8px 16px;
   background: var(--bg); border-bottom: 1px solid var(--line); }
 .appbar h2 { margin: 0; font-size: 1.15rem; line-height: 1.25; min-width: 0; overflow-wrap: break-word; }

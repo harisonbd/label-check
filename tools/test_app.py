@@ -742,7 +742,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.inner_text('.topbar .ver') == 'v3.38' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
+        ok(pg.inner_text('.topbar .ver') == 'v3.39' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: "v2.20.3" next to the title, one line, left of EN | BG' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1235,7 +1235,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v156')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v157')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1879,16 +1879,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v156'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v157'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v156' not in keys: break
+        if 'label-check-v157' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v156' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v157' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -7626,6 +7626,39 @@ with sync_playwright() as p:
         pg.screenshot(path=os.path.join(SHOTS, 'v337-map-%s-%s.png' % (loc[:2], 'dark' if dark else 'light')))
         ctx.close()
     b337.close()
+
+    # ---------- v3.39 (user 16 Dec, Neutrogena hand cream: the photo read 10 names, the barcode 13, "ok fix that"): a list that ends with a
+    # code in brackets after the dot ("… Parfum. [PR-0003657]") ends there; before, the read went on into the address below (lost
+    # "Parfum", took "France 12M"). And (user 16 Dec: "it opens like this not center on the take photo button"): with the status bar over
+    # the app (safe area), "Read a label" opened with the first 32 px of "Take a photo" under the sticky bar.
+    print('\nv3.39: a list ends at "Parfum. [PR-0003657]"; "Read a label" opens with "Take a photo" in full under the status bar')
+    b339 = force_tess(p.chromium.launch())
+    ctx, pg = new_page(b339, base, 'en-GB')
+    LF339 = """(texts) => { const P = (text, head) => { const lines = text.split('\\n').map((l, i) => l.split(' ').map((t, k) => ({ t, x: k * 10, y: i * 12, w: 9, h: 10, conf: 90 })));
+        return { text, head: !!head, lines, words: lines.flat(), box: [0, 0, 100, lines.length * 12] }; };
+      return LC.listFromPieces(texts.map(x => P(x[0], x[1]))); }"""
+    NEU = 'INGREDIENTS: Aqua, Glycerin, Cetearyl Alcohol, Sodium\nCetearyl Sulfate, Ethylhexylglycerin, Caprylyl Glycol\nPalmitic Acid, Stearic Acid, Disodium Phosphate,\nPotassium Phosphate, Tocopheryl Acetate, Tocopherol\nParfum.'
+    ADDR = ['Mare', 0], ['Fragen? / Questions? / Vragen?\nwww.neutrogena.de/\nwww.neutrogena.be/\nNK 4490-074\n27100 Val de Reuil, France 12M', 0]
+    r1 = pg.evaluate(LF339, [['s voldoend.', 0], [NEU + ' [PR-0003657]', 1], ADDR[0], ADDR[1]])
+    r2 = pg.evaluate(LF339, [[NEU, 1], ADDR[0], ADDR[1]])
+    ok(r1 == NEU + ' [PR-0003657]' and r2 == NEU, 'v3.39: "… Parfum. [PR-0003657]" ends the list (before: it went on into "… Val de Reuil, France 12M"); "… Parfum." as before (%r)' % r1[-40:])
+    r3 = pg.evaluate(LF339, [['Ingredients: Aqua, Glycerin, Mica, CI 77891 [nano]', 1], ['Tin Oxide, Parfum, Linalool, Limonene, Citral.', 0], ADDR[1]])
+    r4 = pg.evaluate(LF339, [['Ingredients: Aqua, Glycerin, Cetearyl Alcohol [PR-0003657]', 1], ['Parfum, Linalool, Limonene, Citral, Geraniol.', 0], ADDR[1]])
+    ok('Tin Oxide' in r3 and 'France' not in r3 and 'Linalool' in r4 and 'France' not in r4,
+       'v3.39: a piece that ends with a bracket and no dot before it ("CI 77891 [nano]", "Alcohol [PR-…]") is not the end: the list goes on, then ends at its dot')
+    ctx.close()
+    ctx, pg = new_page(b339, base, 'en-GB', True, 411); pg.set_viewport_size({'width': 411, 'height': 700})
+    TOP339 = """() => { const ab = document.querySelector('#labelPanel .appbar').getBoundingClientRect(), ps = document.getElementById('photoStart').getBoundingClientRect();
+      return { y: Math.round(scrollY), bar: Math.round(ab.bottom), card: Math.round(ps.top), under: Math.max(0, Math.round(ab.bottom - ps.top)) }; }"""
+    pg.evaluate("document.documentElement.style.setProperty('--safe-area-inset-top', '44px')")
+    pg.click('#cardLabel'); pg.wait_for_timeout(500); g = pg.evaluate(TOP339)
+    pg.evaluate("document.documentElement.style.setProperty('--safe-area-inset-top', '0px')"); pg.go_back(); pg.wait_for_selector('#cardLabel', state='visible')
+    pg.click('#cardLabel'); pg.wait_for_timeout(500); g0 = pg.evaluate(TOP339)
+    pg.screenshot(path=os.path.join(SHOTS, 'v339-read-a-label-open.png'))
+    ok(g['under'] == 0 and g['card'] >= g['bar'] and g['bar'] > 44 and g0['under'] == 0 and g0['y'] > 0,
+       'v3.39: "Read a label" on a short screen with a 44 px status bar: "Take a photo" starts under the bar (%s; before: 32 px under it); no status bar: as before (%s)' % (g, g0))
+    ctx.close()
+    b339.close()
 
 srv.shutdown()
 
