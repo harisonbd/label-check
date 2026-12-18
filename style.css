@@ -587,7 +587,7 @@ details.fold input[type="search"] { margin: 6px 0 10px; }
 .manual label { font-size: 0.92rem; }
 .checking { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 16px 0 0; }
 .checking .lbl { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
-.cchip { font: inherit; font-size: 0.82rem; font-weight: 600; color: var(--ink); padding: 6px 12px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+
 #recentAll { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: flex-end; }
 .recent { margin-top: 18px; }
 .recent-head { display: flex; align-items: baseline; justify-content: space-between; }
@@ -642,7 +642,7 @@ details.fold input[type="search"] { margin: 6px 0 10px; }
 .cropbox i[data-h="ne"]::after { right: 9px; top: 9px; border-left: 0; border-bottom: 0; }
 .cropbox i[data-h="sw"]::after { left: 9px; bottom: 9px; border-right: 0; border-top: 0; }
 .cropbox i[data-h="se"]::after { right: 9px; bottom: 9px; border-left: 0; border-top: 0; }
-.ocrlang { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; font-weight: 650; }
+
 #ocrRead { margin-top: 12px; }
 .ocrstatus { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 0.92rem; }
 .ocrstatus.busy::before { content: ''; display: inline-block; width: 14px; height: 14px; margin: 0 8px -2px 0; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: lcspin 0.8s linear infinite; }
@@ -699,8 +699,7 @@ details.claudebox .steps { margin-top: 2px; }
 .nutcell dd { margin: 0; font-weight: 700; font-size: 1rem; white-space: nowrap; }
 .nutcell dd.sub { font-weight: 400; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 .kindnote { flex-basis: 100%; margin: 6px 0 0; color: var(--muted); font-size: 0.88rem; font-weight: 500; }
-.ocrsel { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
-  font: inherit; font-weight: 700; font-size: 0.92rem; }
+
 .updbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 16%, var(--card)); font-size: 0.92rem; font-weight: 650; }
 .updbar button { min-height: 40px; padding: 4px 14px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink);
@@ -730,9 +729,7 @@ details.claudebox .steps { margin-top: 2px; }
 .filt button { min-height: 40px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
   color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
 .filt button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.offl { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.offl .minor { margin: 0; }
-.offl .btn { min-height: 44px; }
+
 .topbar h1 { white-space: nowrap; }
 @media (max-width: 350px) {
   .topbar { gap: 6px; }
@@ -786,7 +783,7 @@ details.claudebox .steps { margin-top: 2px; }
 .teach .minor { margin: 8px 0 0; }
 .taughtrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .taughtrow:first-child { border-top: 0; }
-.taughtrow .tr-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
 .taughtrow s { color: var(--muted); }
 .taughtrow b { display: block; }
 .taughtrow .x { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 1.1rem; cursor: pointer; }
@@ -841,8 +838,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 #checkBar { position: sticky; bottom: calc(var(--nav-h) + var(--sab)); z-index: 5; display: flex; gap: 10px; align-items: center;
   background: var(--card); padding: 10px 0 8px; border-top: 1px solid var(--line); margin-top: 10px; }
 #checkBar[hidden] { display: none; }
-#checkBar .ocrlang { margin: 0; flex: 0 0 auto; }
-#checkBar .ocrlang label { display: none; }
+
 #checkBar #ocrRead { margin: 0; flex: 1; }
 .manual { position: relative; }
 .codeclose { position: absolute; top: -5px; right: 0; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card);
@@ -1089,7 +1085,7 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .vv.v-avoid { color: var(--red-ink); } .vv.v-check { color: var(--orange-ink); } .vv.v-ok { color: var(--green-ink); } .vv.v-partial, .vv.v-unknown { color: var(--muted); }
 .checking { margin: 18px 0 0; }
 .checking .lbl { font-weight: 500; }
-.cchip { background: var(--card); border: 0; min-height: 36px; font-weight: 550; color: var(--muted); }
+
 .dot.g-grey { background: var(--gdot); }
 
 /* ---------- History B ---------- */
@@ -1212,7 +1208,6 @@ details.textfold[open] > summary { margin-bottom: 6px; }
 .qchip i { width: 10px; height: 10px; }
 .qbar .btn { min-width: 0; line-height: 1.2; }
 .qbar .btn:last-child { flex: 0 1 auto; padding: 8px 14px; }
-.cchip { min-height: 40px; }
 
 /* ---------- v2.35: Type the ingredients ---------- */
 .typebtn { width: 100%; margin: 10px 0 0; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px; font-size: 1rem; }
@@ -1269,22 +1264,12 @@ body.kbtype main { padding-top: 8px; }
 .photocards.three > .scard { align-self: stretch; margin: 0; box-sizing: border-box; }
 /* v2.36 My list: one card per topic (like the mockup cards); the line under the title says what is inside */
 #tab-list > h2 { margin-bottom: 12px; }
-details.lcard { background: var(--card); border-radius: 20px; margin: 0 0 10px; padding: 0; border: 0; }
-details.lcard > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 20px; }
-details.lcard > summary::-webkit-details-marker { display: none; }
+
 .lci { width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--card2, var(--card)); display: grid; place-items: center; color: var(--accent); }
 .lci svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .lct { flex: 1; min-width: 0; }
 .lct strong { display: block; font-size: 1rem; font-weight: 700; line-height: 1.25; }
 .lct small { display: block; color: var(--muted); font-size: 0.84rem; line-height: 1.3; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-details.lcard > summary .chev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
-details.lcard[open] > summary .chev { transform: rotate(180deg); }
-details.lcard[open] > summary .lct small { white-space: normal; }
-.lcbody { padding: 0 14px 14px; }
-.lcbody > h3 { margin-top: 16px; }
-.lcbody .lchelp { margin: 8px 2px 0; }
-.lcbody details.fold:last-of-type { border-bottom: 0; }
-.lcbody .setting:first-child { padding-top: 0; }
 
 /* v2.37: chips with often-used names on the Type screen (field empty) */
 .tchips { margin: 10px 0 0; }
@@ -1339,11 +1324,9 @@ details.lcard[open] > summary .lct small { white-space: normal; }
 .chklist .tag.new { background: var(--accent); color: var(--accent-ink); }
 .chksent .chklist .tag.sent { opacity: .75; }
 details.fold.chksent { margin: 4px 0 12px; }
-.chkdone { margin: 0 0 14px; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--green) 9%, var(--bg)); border: 2px solid var(--green); }
-.chkdone b { display: block; font-size: 1.05rem; margin-bottom: 4px; }
-.chkdone small { display: block; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+
 #chkPasteFold .filebtn { margin: 6px 0 10px; }
-.chkdone small b { display: inline; font-size: inherit; margin: 0; color: var(--ink); }
+
 .chkbar .btn:disabled { opacity: .45; cursor: default; }
 /* v2.88 Claude check (mockup A · Steps): pill in the start/History row, headline, 3-step tracker, "Your turn" box, list heads */
 .cpill { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; color: #121417; vertical-align: 1px; }
@@ -1427,11 +1410,7 @@ details.fold.chksent { margin: 4px 0 12px; }
 .hrow .thumb svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hrow .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hrow .open { min-width: 0; flex: 1 1 auto; }
-.packauto { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--card2, var(--card)); margin: 8px 0 4px; }
-.packauto[hidden] { display: none; }
-.packauto svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-top: 2px; }
-.packauto b { display: block; }
-.packauto small { display: block; color: var(--muted); }
+
 .packset .grow { min-width: 0; }
 .packset .sub, #ghCard .sub { font-size: 0.84rem; }
 #packRows .packset:last-child { border-bottom: 0; }
@@ -1451,13 +1430,10 @@ details.fold.chksent { margin: 4px 0 12px; }
 .ghok small { color: var(--muted); display: block; }
 .ghwarn { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--red, #e5534b) 16%, transparent); font-size: 0.88rem; }
 .ghwarn[hidden] { display: none; }
-.ghbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 
 /* ---------- v2.46: Profile tab = 4 cards (user OK, picture 23 "A") ---------- */
-#algSub:not(:empty)::before { content: " · "; }
-#avoidSub:empty + #algSub:not(:empty)::before { content: ""; }
-#setCard details.fold#rulesFold { margin-top: 4px; }   /* v2.70: a row with a line under it, like Sources */
-#packCard .offl { margin-top: 14px; }
+
+   /* v2.70: a row with a line under it, like Sources */
 
 /* v2.50: medicine fillers with a known effect (EMA) in Details */
 .medall ul { margin: 6px 0 0; padding-left: 18px; }
@@ -1504,10 +1480,6 @@ body.setup-open { overflow: hidden; }
 .startcards .scard:nth-child(4) { border-top-left-radius: 8px; }
 #scanner:not(.scanning) .camlinks { display: none; }
 /* Checking: a tap on a chip shows what is checked, under the chips */
-.cchip[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
-.checkinfo { flex: 1 0 100%; margin: 4px 0 0; scroll-margin-bottom: calc(var(--nav-h) + var(--sab) + 12px); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; }
-.checkinfo p { margin: 0 0 10px; }
-.checkinfo .btn { min-height: 44px; }
 
 /* ---------- v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on") ---------- */
 /* Every screen from the start tiles (and To check, Type the ingredients): no card; a slim top bar "‹ Title" that stays on top. */
@@ -1613,17 +1585,7 @@ body.setup-open { overflow: hidden; }
 .qbar.one .btn { flex: 1; font-weight: 700; }
 
 /* Settings: rows like the other cards (icon, title, grey line, ⌄), no triangle */
-details.rowfold { padding: 0; }
-details.rowfold > summary { list-style: none; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 0; font-weight: 400; }
-details.rowfold > summary::-webkit-details-marker { display: none; }
-.rficon { width: 44px; height: 44px; flex: none; border-radius: 14px; background: var(--card2); display: grid; place-items: center; color: var(--accent); }
-.rficon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.rftext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.rft { font-weight: 700; font-size: 1.02rem; color: var(--ink); }
-details.rowfold .count { display: block; color: var(--muted); font-weight: 500; font-size: 0.88rem; }
-.rfchev { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
-details.rowfold[open] > summary .rfchev { transform: rotate(180deg); }
-details.rowfold[open] { padding-bottom: 12px; }
+
 /* Sources: one box per source, a link, what the app takes from it, licence and date */
 .srchead { margin: 10px 0 6px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .srclist { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1632,7 +1594,6 @@ details.rowfold[open] { padding-bottom: 12px; }
 .srclist a::after { content: " ↗"; }
 .srclist .w { display: block; margin-top: 2px; font-size: 0.9rem; }
 .srclist .m { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
-
 
 /* ---------- v2.71 (user 30 Nov, chose "A · Clear + note") ---------- */
 /* a database list with only 1 ingredient: a note under the count; the answer stays */
@@ -1716,7 +1677,7 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 /* P2: plain headings with one short line what they do */
 #profile .prof-h { margin: 20px 0 8px; font-size: 1.02rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
 #profile .prof-h .ph-n { font-weight: 600; color: var(--muted); }
-#profile .prof-h .ph-note { display: block; margin-top: 1px; font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+
 /* P4: the cards at the bottom under one heading */
 .set-head { margin: 26px 2px 8px; font-size: 1.02rem; }
 
@@ -1769,7 +1730,7 @@ main:has(#tab-scan:not([hidden]) #scanner.fit:not([hidden])) { padding-bottom: c
 /* 4: quick capture */
 .caprow { margin: 10px 0 0; text-align: center; }
 .caprow .linkbtn { min-height: 44px; font-weight: 600; }
-#checkBar.cap .ocrlang { display: none; }
+
 .capwait { margin: 10px 0 0; font-size: 0.9rem; }
 
 /* v2.92: frames on the photo (mockup A3: numbers link photo and list) */
@@ -2110,10 +2071,7 @@ main:has(#tab-scan:not([hidden]) #scanner.scanning:not([hidden])) { padding-bott
 .hrow .sub .ctag.ic { color: var(--muted); }
 .hrow .sub .ctag.ic svg { width: 15px; height: 15px; margin: 0 0 0 6px; vertical-align: -3px; stroke-width: 2.6; }
 /* My lists: two parts at the top (the part you used last stays) */
-.listparts { margin: 4px 0 14px; }
-.listparts .seg { min-height: 44px; font-size: 0.92rem; line-height: 1.2; }
-#tab-list[data-part="set"] :is(#profile, #avoidCard, #taughtBox) { display: none !important; }
-#tab-list:not([data-part="set"]) :is(#ghCard, #packCard, #setCard) { display: none !important; }
+
 /* Without internet: the countries you do not have fold under "More countries" */
 #packRows .packmore { margin-top: 6px; }
 
@@ -2512,3 +2470,79 @@ body:has(#tab-scan:not([hidden]) #result.ans:not([hidden]):not(.rsheet)) .toast 
 .d-why { margin: 10px 0 0; font-weight: 600; line-height: 1.4; }
 /* a long page must not show in the gap between the bar and the tab bar */
 .qbar.qhome::after { content: ''; position: absolute; left: -16px; right: -16px; top: 100%; height: 10px; background: var(--bg); }
+
+/* ---------- v3.42 (mockup 4): History, Claude check, My lists, Settings ---------- */
+.lview[hidden], #listBar[hidden], #listHead[hidden], .hsrow[hidden] { display: none !important; }
+#listBar { margin-top: 0; }
+.histhead { align-items: center; min-height: 48px; }
+.histhead h2 { margin: 0; }
+.hbtns { display: flex; gap: 8px; }
+.iconbtn.hbtn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 14px; background: var(--card); color: var(--accent); border: 0; display: inline-grid; place-items: center; }
+.iconbtn.hbtn svg { width: 22px; height: 22px; stroke-width: 1.9; }
+#histEdit span { display: none; }
+#histEdit[aria-pressed="true"] { width: auto; padding: 0 14px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; }
+#histEdit[aria-pressed="true"] svg { display: none; } #histEdit[aria-pressed="true"] span { display: inline; }
+#tab-list > #listHead { margin-bottom: 12px; }
+/* Claude check row: 1 line */
+.srow.tocheck.one { min-height: 52px; padding: 6px 14px; margin-top: 10px; border-radius: 16px; }
+.srow.tocheck.one .lci { width: 34px; height: 34px; border-radius: 10px; }
+.srow.tocheck.one .lct { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.srow.tocheck.one .lct small { margin: 0; white-space: nowrap; overflow: visible; } .srow.tocheck.one .cpill { margin: 0; }
+/* 3 counts with words and the favourites in 1 row */
+.hpills { display: flex; gap: 8px; margin: 10px 0 0; } .hpills .hcount { display: contents; }
+.hpills .hc { flex: 1 1 22%; min-width: max-content; min-height: 56px; padding: 4px 5px; border-radius: 14px; flex-direction: column; align-items: center; justify-content: center; gap: 0; text-align: center; }
+.hpills .hc b { font-size: 1.15rem; } .hpills .hc .dot { display: none; } .hpills .hc span { max-width: 100%; font-weight: 650; font-size: .8rem; line-height: 1.15; }
+#histFilter { flex: 0 0 64px; } #histFilter button { width: 100%; height: 56px; display: flex; align-items: center; justify-content: center; gap: 6px; } #histFilter button b { font-size: 1.1rem; font-weight: 750; }
+#tab-history.none :is(.hpills, #histFindBox) { display: none !important; }
+#clearHistory { margin: 10px 0 0; width: 100%; color: var(--red-ink); justify-content: center; }
+.hrow .dot.mk, .hrow .dot { width: 20px; height: 20px; } .hrow .dot.mk { display: inline-grid; place-items: center; color: var(--bg); font-style: normal; font-weight: 800; font-size: 11.5px; line-height: 1; box-shadow: none; flex: none; }
+.hrow { min-height: 54px; } .hrow > .ctag { flex: none; color: var(--muted); } .hrow > .ctag svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; display: block; }
+/* Claude check */
+#checkPanel .chktrack { margin: 10px 0 18px; } #checkPanel .chktrack li { font-size: .86rem; }
+.chktrack li { position: relative; } .chktrack li + li::before { content: ''; position: absolute; top: 16px; right: calc(50% + 22px); width: calc(100% - 38px); height: 2px; background: var(--line); } .chktrack li.done + li::before { background: var(--green); }
+#checkPanel .chkturn { text-align: center; } #checkPanel .chkturn p { margin: 0; font-size: 1.12rem; font-weight: 650; } #checkPanel .chkturn p b.kw { color: var(--ink); font-size: 1.2rem; padding: 3px 10px; }
+.chklist .qrow { min-height: 56px; } .chklist .thumb { width: 38px; height: 38px; border-radius: 10px; } .chklist .qrow .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#chkPasteFold summary { color: var(--accent); font-weight: 600; }
+/* My lists */
+.lrows { background: var(--card); border-radius: 18px; margin: 0 0 12px; padding: 0 14px; } .lrows:empty { display: none; }
+.lrow { font: inherit; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); width: 100%; min-height: 54px; margin: 0; padding: 6px 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+button.lrow, summary.lrow { cursor: pointer; } .lrow:last-child, details:last-child > .lrow:only-child { border-bottom: 0; } .lrow[hidden] { display: none; }
+.lrow .li { width: 24px; height: 24px; flex: none; color: var(--accent); } .lrow .li svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.lrow .lt { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 600; font-size: 1rem; line-height: 1.3; } .lrow .lt small { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; margin-top: 1px; }
+.lrow .lv { flex: none; max-width: 60%; color: var(--muted); font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lrow .lv.go { color: var(--accent); font-weight: 700; } .lrow .lv.bad { color: var(--red-ink); font-weight: 650; } .lrow .lv.good { color: var(--green-ink); } .lrow .lv.good::before { content: '✓ '; }
+.lrow > .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lrow select { width: auto; max-width: 52%; min-height: 42px; border: 0; background-color: var(--card2, var(--bg)); border-radius: 12px; padding: 4px 10px; font-size: .95rem; } .lrow .switch { flex: none; }
+.lrow .iconbtn { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; color: var(--muted); margin-right: -10px; } .lrow .iconbtn svg { width: 20px; height: 20px; }
+.lrow button.lt { font: inherit; font-weight: 600; background: none; border: 0; padding: 6px 0; color: inherit; text-align: left; cursor: pointer; } .lrow button.lt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lrow button.lt[aria-expanded="true"] small { white-space: normal; }
+.taughtrow s { color: var(--muted); font-weight: 400; } .taughtrow { padding: 4px 0; }
+#profile { padding: 4px 14px 14px; margin-bottom: 12px; } #profile .prof-h { margin: 14px 0 8px; } #profHint { margin: 0 2px 10px; font-size: .95rem; }
+.pchip.more .chev { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; } .pchip.more.on { border-style: solid; color: var(--ink); }
+.lsub > .minor:first-child { margin-top: 0; } .lsub .row > input { min-height: 48px; } .btn.sqb { width: 52px; padding: 0; display: grid; place-items: center; } .btn.sqb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+#avoidList { margin: 12px 0; } #avoidList:empty { display: none; } #avoidList > li.lrow { padding: 2px 0; }
+.lline { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin: 4px 2px; color: var(--muted); } .lline.end { justify-content: flex-end; margin: 0; }
+#cosAlgList { max-height: none; } 
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .two .btn { margin: 0; justify-content: center; min-width: 0; padding: 8px 10px; min-height: 50px; } .lh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 22px 2px 8px; font-size: 1.02rem; } .lh small { color: var(--muted); font-weight: 500; font-size: .86rem; } .lh + .minor { margin: -4px 2px 8px; }
+.lsub .ghok { margin: 0 0 12px; } .lsub .ghok small { display: block; } .lsub .ghok small:last-child { margin-top: 6px; overflow-wrap: anywhere; } .ghsteps .ghform { display: grid; gap: 8px; flex: 1; } .ghsteps li > span { flex: 1; } .ghsteps a { font-weight: 650; } .ghsteps a::after { content: ' ↗'; } .ghsteps small { display: block; } #ghForm { margin: 0 0 12px; }
+.packauto2 { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; } .packauto2[hidden] { display: none; } .packauto2 svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#packRows details.fold { border: 0; padding: 0; margin: 0; } #packRows summary { list-style: none; } #packRows summary::-webkit-details-marker { display: none; } #packRows details[open] > summary .chev { transform: rotate(90deg); } #packRows details[open] > summary { border-bottom: 1px solid var(--line); }
+#offline { margin-bottom: 10px; border-top: 0; padding: 0 14px; } #packCard .wide { width: 100%; justify-content: center; }
+.lsub > h4:first-child, #srcBox > h4:first-child { margin-top: 0; }
+/* Start: the backup note is 1 line */
+.bknote { display: flex; align-items: center; gap: 10px; } .bknote p { flex: 1; margin: 0; min-width: 0; } .bknote .row2 { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; } .bknote .btn { min-height: 40px; padding: 6px 14px; margin: 0; width: auto; }
+
+.hrow .open .nmr { display: flex; align-items: center; gap: 6px; min-width: 0; } .hrow .open .nmr strong { min-width: 0; } .hrow .nmr .ctag { flex: none; color: var(--accent); } .hrow .nmr .ctag svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+#chkSend.icb svg { display: block; width: 22px; height: 22px; } #chkPasteFold { border: 0; }
+.taughtrow .lt b { display: inline; }
+#packRows details:not([open]) > summary.lrow { border-bottom: 0; }
+.lsub .ghok #ghOkRepo { white-space: pre-line; margin-top: 0; }
+.iconbtn.hbtn[hidden] { display: none; }
+/* My lists: the open group closes with the same button; search */
+.hlink { font: inherit; color: inherit; background: none; border: 0; padding: 0; min-height: 32px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; } .hlink .chev { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* v3.42 (user 17 Dec: "order them a bit better so they fit"): + / − in the title line, the chips fill their rows; a search in Food and Cosmetics */
+#profile .prof-h { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 4px; } #profile .prof-h .ph-n:empty { display: none; } #profile .prof-h + .pchips[hidden], .pbox[hidden], .pchips.finding, .pchips.res[hidden] { display: none; }
+#profile > .prof-h:not(:first-child) { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 10px; }
+.padd { margin-left: auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--card2, var(--bg)); color: var(--accent); cursor: pointer; } .padd svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.padd[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
+#profile .pchips.open { display: block; } #profile .pk + .pk { margin-top: 8px; } .pkind { margin: 12px 2px 6px; font-size: .86rem; font-weight: 600; color: var(--muted); } #profile .pchips.packed { display: grid; gap: 8px; } #profile .prow { display: flex; gap: 8px; } #profile .prow > .pchip { flex: 1 1 auto; justify-content: flex-start; }
+.pbox { margin: 2px 0 10px; } .pbox .hsearch { background: var(--card2, var(--bg)); } .pbox .res { margin-top: 10px; } .pchip small { color: var(--muted); font-weight: 500; font-size: .78rem; } .pbox .minor { margin: 6px 2px 0; }
+#profile .pchips.finding { display: none; }

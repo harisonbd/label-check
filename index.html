@@ -43,7 +43,7 @@
         <!-- v2.60 (user OK, mockup "Tiles open: B · back round · camera 360px · title same line · links on"): camera and number box are their own screens -->
         <div class="appbar" id="scanBar"><button class="iconbtn panel-back round" id="scanBack" type="button" data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="scanTitle"></h2></div>
         <div class="bknote" id="bkNote" hidden>
-          <p><strong id="bkTitle"></strong> <span data-t="bk.why">Your list, history and saved products are only on this phone.</span></p>
+          <p><strong id="bkTitle"></strong></p>
           <div class="row2"><button class="btn btn-primary" id="bkSave" type="button">Save backup</button><button class="linkbtn" id="bkLater" type="button" data-t="bk.later">Later</button></div>
         </div>
         <!-- v2.80 (user 3 Dec): no "What do you want to check?" line; the start screen fits on one page (fitStart) -->
@@ -271,30 +271,29 @@
           <div class="qbar grey"><button class="btn btn-primary" id="nfMain" type="button"></button><button class="btn btn-ghost" id="nfNext" type="button"></button></div>
         </section>
       <section id="checkPanel" class="panel" hidden>
-        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">Claude check</span> <span class="count" id="chkCount"></span></h2></div>
+        <div class="appbar"><button class="iconbtn panel-back round" type="button" data-back data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2><span data-t="chk.title">Claude check</span><span class="count sr-only" id="chkCount"></span></h2></div>
         <!-- v2.88 (user 5 Dec: "I don't know what was sent, if I'm waiting for something … or what is happening"; mockup
              "To check by Claude" -> A · Steps): one headline, 3 steps with the step that is now, a "Your turn" box, open lists -->
-        <p class="chkh" id="chkHeadline"></p>
+        <p class="chkh sr-only" id="chkHeadline"></p>
         <ol class="chktrack" id="chkSteps">
           <li data-s="1"><i>1</i><span></span></li>
           <li data-s="2"><i>2</i><span></span></li>
           <li data-s="3"><i>3</i><span></span></li>
         </ol>
-        <div class="chkturn" id="chkTurn" hidden><p id="chkTurnText"></p><small id="chkTurnSub"></small></div>
-        <div class="chkdone" id="chkDone" hidden><b id="chkDoneTitle"></b><small id="chkDoneSub"></small></div>
+        <div class="chkturn" id="chkTurn" hidden><p id="chkTurnText"></p></div>
         <div class="chklh" id="chkHeadRow" hidden><h3 class="chkhead" id="chkHead"></h3><small id="chkHeadWhen"></small></div>
         <ul class="qlist chklist" id="chkList"></ul>
         <div class="chklh" id="chkWaitRow" hidden><h3 class="chkhead" id="chkWaitHead"></h3><small id="chkWaitWhen"></small></div>
         <ul class="qlist chklist" id="chkSentList"></ul>
         <p class="minor" id="chkEmpty" data-t="chk.empty" hidden></p>
         <details class="fold" id="chkPasteFold">
-          <summary id="chkPasteSum" data-t="chk.paste">Claude replied with text? Paste it here</summary>
+          <summary id="chkPasteSum" data-t="chk.import">Import answer</summary>
           <textarea id="chkPaste" rows="5" data-t-aria="chk.paste"></textarea>
           <button class="btn btn-ghost" id="chkPasteBtn" type="button" data-t="chk.pasteGo">Import the text</button>
         </details>
         <p class="minor" id="chkLast"></p>
         <div class="qbar chkbar">
-          <button class="btn btn-primary" id="chkSend" type="button"></button>
+          <button class="btn btn-primary icb" id="chkSend" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5zM11.5 13.5L20 4"/></svg><span id="chkSendT"></span></button>
           <label class="btn btn-ghost filebtn" id="chkImport"><span data-t="chk.import">Import answer</span><input type="file" id="chkFile" accept=".json,.txt,application/json,text/plain" hidden></label>
         </div>
       </section>
@@ -338,214 +337,108 @@
 
 
     <!-- MY LIST TAB (avoid list, allergens, settings, rules, backup) -->
-    <section class="tab" id="tab-list" data-tab="list" hidden>
-      <h2 data-t="tab.list">My lists</h2>
-      <!-- v3.14 (user 9 Dec, mockup line "B · EU 14 list off · countries fold"): two parts at the top; Settings and backup was 2 screens down -->
-      <div class="typesegs listparts" id="listParts" role="group" data-t-aria="tab.list">
-        <button type="button" class="seg" data-part="lists" aria-pressed="true" data-t="list.partLists">Lists</button>
-        <button type="button" class="seg" data-part="set" aria-pressed="false" data-t="set.head">Settings and backup</button>
-      </div>
-      <!-- v3.40: "Checking: EU lists · Allergens" was on the start screen -->
-      <section class="checking" id="checking"></section>
-      <!-- v2.41 (user 27 Nov): "easy to navigate menu where you set up your profile ... allergens and products to avoid, like seed oils, gluten" -->
-      <section class="prof" id="profile" aria-labelledby="profAlgH">
-        <!-- v2.82 (user 3 Dec, mockup "P2 on, P3 on"): plain headings with one short line; your choices first and counted (renderProfile) -->
-        <h3 class="prof-h" id="profAlgH"><span class="ph-t" data-t="prof.alg">Allergens</span><span class="ph-n" id="profAlgN"></span><small class="ph-note" data-t="prof.algNote">Red in every result</small></h3>
+    <section class="tab" id="tab-list" data-tab="list" data-view="" hidden>
+      <div class="appbar" id="listBar"><button class="iconbtn panel-back round" id="listBack" type="button" data-t-aria="d.back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="listBarT"></h2></div>
+      <div class="histhead" id="listHead"><h2 data-t="tab.list">My lists</h2><button class="iconbtn hbtn" id="setOpen" type="button" data-lv="set" data-t-aria="ls.set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 12a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 1 1 6.4 0zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4.9a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.5a7 7 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-.9a7 7 0 0 0 2 1.2L10 21h4l.5-2.5a7 7 0 0 0 2-1.2l2.4.9 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></button></div>
+      <div class="lview" data-v="">
+        <div id="profAll">
+        <p class="minor" id="profHint" data-t="ls.hint" hidden></p>
+        <section class="prof" id="profile" aria-labelledby="profAlgH">
+        <h3 class="prof-h" id="profAlgH"><span class="ph-t" data-t="prof.alg"></span><span class="ph-n" id="profAlgN"></span></h3>
         <div class="pchips" id="profAlg" role="group" data-t-aria="prof.alg"></div>
-        <h3 class="prof-h" id="profFoodH"><span class="ph-t" data-t="prof.food">Avoid in food</span><span class="ph-n" id="profFoodN"></span><small class="ph-note" data-t="prof.foodNote">Red when a food has it</small></h3>
-        <div class="pchips" id="profFood" role="group" data-t-aria="prof.food"></div>
-        <h3 class="prof-h" id="profCosH"><span class="ph-t" data-t="prof.cos">Avoid in cosmetics</span><span class="ph-n" id="profCosN"></span><small class="ph-note" data-t="prof.cosNote">Red when a cosmetic has it</small></h3>
-        <div class="pchips" id="profCos" role="group" data-t-aria="prof.cos"></div>
-        <h3 class="prof-h" id="profDietH"><span class="ph-t" data-t="prof.diet">Diet</span><span class="ph-n" id="profDietN"></span><small class="ph-note" data-t="prof.dietNote">Shown in every result</small></h3>
+        <h3 class="prof-h" id="profFoodH"><span class="ph-t" data-t="ls.food"></span><span class="ph-n" id="profFoodN"></span></h3>
+        <div class="pbox" id="profFoodBox" hidden><div class="hsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0zM20 20l-4.6-4.6"/></svg><label class="sr-only" for="profFoodFind" data-t="ls.findFood"></label><input id="profFoodFind" type="search" data-t-ph="ls.findFood" autocomplete="off" autocapitalize="none" enterkeyhint="done"></div><div class="pchips res" id="profFoodRes" hidden></div></div>
+        <div class="pchips" id="profFood" role="group" data-t-aria="ls.food"></div>
+        <h3 class="prof-h" id="profCosH"><span class="ph-t" data-t="ls.cos"></span><span class="ph-n" id="profCosN"></span></h3>
+        <div class="pbox" id="profCosBox" hidden><div class="hsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0zM20 20l-4.6-4.6"/></svg><label class="sr-only" for="profCosFind" data-t="ls.findCos"></label><input id="profCosFind" type="search" data-t-ph="ls.findCos" autocomplete="off" autocapitalize="none" enterkeyhint="done"></div><div class="pchips res" id="profCosRes" hidden></div></div>
+        <div class="pchips" id="profCos" role="group" data-t-aria="ls.cos"></div>
+        <h3 class="prof-h" id="profDietH"><span class="ph-t" data-t="prof.diet"></span><span class="ph-n" id="profDietN"></span></h3>
         <div class="pchips" id="profDiet" role="group" data-t-aria="prof.diet"></div>
-      </section>
-      <!-- v2.36 (user: "fewer things on each screen"): one card per topic; only the avoid list starts open -->
-      <!-- v2.46 (user OK, picture 23 "A"): 4 cards: My list and allergens, Backup, Without internet, Settings -->
-      <!-- v2.82 (user 3 Dec, mockup "P4 on"): a heading over the cards; "My list and allergens" is "My own words" -->
-      <details class="lcard" id="avoidCard">
-        <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.4 6.4l11.2 11.2"/></svg></span><span class="lct"><strong data-t="list.card">My own words</strong><small><span id="avoidSub"></span><span id="algSub"></span></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="lcbody">
-        <form class="row" id="avoidForm" autocomplete="off">
-          <label class="sr-only" for="avoidInput" data-t="list.inputLabel">Ingredient to avoid</label>
-          <input id="avoidInput" data-t-ph="list.ph">
-          <button class="btn btn-primary" type="submit" data-t="list.add">Add</button>
-        </form>
-        <p class="minor lchelp" data-t="list.lead2"></p>
-          <ul class="plainlist" id="avoidList"></ul>
-        <p class="empty" id="avoidEmpty" data-t="list.empty"></p>
-          <div class="picks" id="picks" hidden></div>
-        <!-- v3.14: "All allergens -> Food allergens (EU 14)" left: the chips above have all 14 ("+ 6 more") -->
-          <details class="fold" id="cosAlgBox">
-          <summary><span data-t="alg.cos">Fragrance allergens in cosmetics</span> <span class="count" id="cosAlgCount"></span></summary>
-          <label class="sr-only" for="cosAlgSearch" data-t="alg.search"></label>
-          <input id="cosAlgSearch" type="search" data-t-ph="alg.search" autocomplete="off">
-          <div class="ticks" id="cosAlgList"></div>
-          <button class="btn btn-ghost small" id="cosAlgClear" type="button" data-t="alg.clear">Untick all</button>
-        </details>
+        <h3 class="prof-h" id="profOwnH"><button class="hlink" id="ownRow" type="button" data-lv="avoidCard"><span class="ph-t" data-t="ls.words"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></h3>
+        <div class="pbox" id="profOwnBox" hidden><form class="row" id="ownForm" autocomplete="off"><label class="sr-only" for="ownInput" data-t="list.inputLabel"></label><input id="ownInput" data-t-ph="ls.wordsPh"><button class="btn btn-primary sqb" type="submit" data-t-aria="list.add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></form><p class="minor" data-t="ls.wordsHelp"></p></div>
+        <div class="pchips" id="profOwn" role="group" data-t-aria="ls.words"></div>
+        </section>
+        <div class="lrows"><button class="lrow" type="button" data-lv="taughtBox" id="taughtRow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></span><span class="lt" data-t="taught.title"></span><span class="lv" id="taughtCount"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
         </div>
-      </details>
-      <details class="lcard" id="taughtBox" hidden>
-        <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span><span class="lct"><strong data-t="taught.title">Taught names</strong><small><span data-t="taught.fold"></span> <span class="count" id="taughtCount"></span></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="lcbody">
-        <div id="taughtList"></div>
-        <p class="minor" data-t="taught.note">Only on this phone. Included in the backup.</p>
-        </div>
-      </details>
-      <details class="lcard" id="ghCard">
-        <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/><path d="M12 15V10M9.5 12.5L12 10l2.5 2.5"/></svg></span><span class="lct"><strong data-t="bk.card">Backup</strong><small id="ghSub"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="lcbody">
-          <div id="ghSetup">
-            <p class="minor lchelp" data-t="gh.lead"></p>
-            <ol class="ghsteps">
-              <li><span><span data-t="gh.s1">Make a private repository</span><small><a href="https://github.com/new?name=label-check-backup&amp;visibility=private" target="_blank" rel="noopener">github.com/new</a> · <span data-t="gh.s1b">name label-check-backup · Private</span></small></span></li>
-              <li><span><span data-t="gh.s2">Make a key only for it</span><small><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" data-t="gh.s2a">Key on GitHub</a> · Contents: Read and write</small></span></li>
-              <li><span data-t="gh.s3">Paste the key here</span></li>
-            </ol>
-            <div class="ghform">
-              <label for="ghRepo" data-t="gh.repo">Repository</label>
-              <input id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="owner/label-check-backup">
-              <label for="ghToken" data-t="gh.key">Key (token)</label>
-              <input id="ghToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
-              <p class="ghwarn" id="ghMsg" role="alert" hidden></p>
-              <button class="btn btn-primary" id="ghConnect" type="button" data-t="gh.connect">Connect</button>
-            </div>
-            <p class="ghsafe" data-t="gh.safe">The key stays only on this phone. The app refuses a public repository.</p>
-          </div>
-          <div id="ghOn" hidden>
-            <div class="ghok"><b id="ghOkTitle"></b><small id="ghOkSub"></small></div>
-            <p class="ghwarn" id="ghErr" role="alert" hidden></p>
-            <p class="ghwarn" id="ghClassic" hidden data-t="gh.classic">This is an old-style key: it can open all your repositories. Better: a fine-grained key (github_pat_…) for this one repository only, with an end date.</p>
-            <p class="minor" data-t="gh.auto">It runs by itself: at most once a day, only after a change.</p>
-            <div class="ghbtns"><button class="btn btn-ghost" id="ghNow" type="button" data-t="gh.now">Back up now</button><button class="btn btn-ghost" id="ghRestore" type="button" data-t="gh.restore">Restore from the backup</button><button class="linkbtn" id="ghOff" type="button" data-t="gh.off">Turn off</button></div>
-          </div>
-        <h4 class="rules-sub" data-t="bk.file">Backup file</h4>
-        <p class="minor" data-t="backup.lead"></p>
-        <div class="row">
-          <button class="btn btn-ghost" id="exportBtn" type="button" data-t="backup.export">Export backup</button>
-          <label class="btn btn-ghost filebtn"><span data-t="backup.import">Import backup</span>
-            <input type="file" id="importInput" accept="application/json,.json" hidden>
-          </label>
-          <input type="file" id="frontInput" accept="image/*" capture="environment" hidden>
-        </div>
-        <p class="minor" id="bkLast"></p>
-        <h4 class="rules-sub" data-t="prod.title">Share products</h4>
-        <p class="minor" data-t="prod.lead"></p>
-        <div class="row">
-          <button class="btn btn-ghost" id="shareProdBtn" type="button" data-t="prod.share">Share my products</button>
-          <label class="btn btn-ghost filebtn"><span data-t="prod.import">Import products</span>
-            <input type="file" id="prodInput" accept="application/json,.json" hidden>
-          </label>
-        </div>
-      </details>
-      <details class="lcard" id="packCard">
-        <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5L12 4l8 3.5v9L12 20l-8-3.5z"/><path d="M4 7.5L12 11l8-3.5M12 11v9"/></svg></span><span class="lct"><strong data-t="pack.card">Without internet</strong><small><span id="packSub"></span></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="lcbody">
-          <p class="minor lchelp" data-t="pack.lead"></p>
-          <div class="packauto" id="packAuto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg><span><b data-t="pack.auto">Updates by itself every week</b><small id="packAutoSub"></small></span></div>
-          <div id="packRows"></div>
-          <progress class="readbar" id="packBar" max="100" value="0" hidden></progress>
-          <p class="minor" data-t="pack.src"></p>
-          <div class="offl" id="offline">
-          <strong data-t="off.title">Label reader without internet</strong>
-          <div class="ocrlang">
-            <label for="ocrEngine" data-t="ocr.engine">Reader</label>
-            <select id="ocrEngine" class="ocrsel">
-              <option value="paddle" data-t="ocr.engPaddle">New (Paddle)</option><option value="tess" data-t="ocr.engTess">Old (Tesseract)</option>
-            </select>
-          </div>
-          <span class="minor" id="offState"></span>
-          <button class="btn btn-ghost" id="offGet" type="button"></button>
-        </div>
-        </div>
-      </details>
-      <details class="lcard" id="setCard">
-        <summary><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span class="lct"><strong data-t="set.title">Settings</strong><small><span id="setSub"></span></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-        <div class="lcbody">
-          <div class="setting">
-          <label for="langSelect" class="grow" data-t="set.lang">Language</label>
-          <select id="langSelect">
-            <option value="auto" data-t="set.langAuto">Phone language</option>
+      </div>
+      <div class="lview" data-v="set">
+        <div class="lrows"><div class="lrow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0zM3.5 9h17M3.5 15h17M12 3c-2.5 3-2.5 15 0 18M12 3c2.5 3 2.5 15 0 18"/></svg></span><label class="lt" for="langSelect"><span data-t="set.lang"></span></label><select id="langSelect">
+            <option value="auto" data-t="ls.langAuto">Phone language</option>
             <option value="en">English</option>
             <option value="de">Deutsch</option>
             <option value="bg">Български</option>
-          </select>
+          </select></div><div class="lrow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg></span><label class="lt" for="themeSelect"><span data-t="set.theme"></span></label><select id="themeSelect">
+            <option value="auto" data-t="ls.auto">Like the phone</option>
+            <option value="light" data-t="ls.light">Light</option>
+            <option value="dark" data-t="ls.dark">Dark</option>
+          </select></div><div class="lrow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18L8 6l5 12M4.7 14h6.6M15 18l3-7.5 3 7.5M16 15.5h4"/></svg></span><label class="lt" for="bigSwitch"><span data-t="set.big"></span></label><span class="switch"><input type="checkbox" role="switch" id="bigSwitch"></span></div><div class="lrow" id="vibRow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v16H8zM4.5 8v8M19.5 8v8M2 10v4M22 10v4"/></svg></span><label class="lt" for="vibSwitch"><span data-t="ls.vib"></span><small id="vibNote" data-t="ls.vibNote"></small></label><span class="switch"><input type="checkbox" role="switch" id="vibSwitch"></span></div><div class="lrow" id="camStartRow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9v6M12 9v6M16 9v6"/></svg></span><label class="lt" for="camStartSwitch"><span data-t="ls.cam"></span></label><span class="switch"><input type="checkbox" role="switch" id="camStartSwitch"></span></div></div>
+        <div class="lrows"><button class="lrow" type="button" data-lv="ghCard"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18zM12 15V10M9.5 12.5L12 10l2.5 2.5"/></svg></span><span class="lt" data-t="bk.card"></span><span class="lv" id="ghSub"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="lrow" type="button" data-lv="packCard"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6 13a8.5 8.5 0 0 1 12 0M9 16.4a4.3 4.3 0 0 1 6 0M12 19.5h.01"/></svg></span><span class="lt" data-t="pack.card"></span><span class="lv" id="packSub"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+        <div class="lrows"><button class="lrow" type="button" data-lv="rulesFold"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4"/></svg></span><span class="lt" data-t="ls.rules"></span><span class="lv" id="rulesFoldVal"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="lrow" type="button" data-lv="srcFold"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg></span><span class="lt" data-t="src.title"></span><span class="lv" id="srcFoldVal"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="lrow" type="button" data-lv="logFold"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13a8 8 0 1 1-16 0a8 8 0 1 1 16 0zM12 9v4l3 2M10 2h4"/></svg></span><span class="lt" data-t="log.title"></span><span class="lv" id="logCount"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="lrow" type="button" data-lv="legalFold"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8.5 10V7a3.5 3.5 0 0 1 7 0v3"/></svg></span><span class="lt" data-t="ls.legal"></span><span class="lv" id="legalFoldVal"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+        <p class="verline" id="verLine">Label Check <span class="ver">v3.42</span></p>
+      </div>
+      <section class="lview lsub" data-v="avoidCard" id="avoidCard" data-title="ls.words">
+        <form class="row" id="avoidForm" autocomplete="off"><label class="sr-only" for="avoidInput" data-t="list.inputLabel"></label><input id="avoidInput" data-t-ph="ls.wordsPh"><button class="btn btn-primary sqb" type="submit" data-t-aria="list.add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></form>
+        <p class="minor" data-t="ls.wordsHelp"></p>
+        <ul class="plainlist lrows" id="avoidList"></ul><h3 class="lh" id="avoidGroupsH"><span data-t="ls.groups"></span></h3><ul class="plainlist lrows" id="avoidGroups"></ul><p class="empty" id="avoidEmpty" data-t="list.empty"></p><div class="picks" id="picks" hidden></div>
+      </section>
+      <section class="lview lsub" data-v="cosAlgBox" id="cosAlgBox" data-title="ls.frags">
+        <div class="hsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0zM20 20l-4.6-4.6"/></svg><label class="sr-only" for="cosAlgSearch" data-t="alg.search"></label><input id="cosAlgSearch" type="search" data-t-ph="ls.find" autocomplete="off"></div>
+        <p class="lline"><span id="cosAlgCount"></span><button class="linkbtn" id="cosAlgClear" type="button" data-t="alg.clear"></button></p>
+        <div class="ticks lrows" id="cosAlgList"></div>
+      </section>
+      <section class="lview lsub" data-v="taughtBox" id="taughtBox" data-title="taught.title"><div class="lrows" id="taughtList"></div></section>
+      <section class="lview lsub" data-v="ghCard" id="ghCard" data-title="bk.card">
+        <div id="ghOn" hidden>
+          <div class="ghok"><b id="ghOkTitle"></b><small id="ghOkSub"></small><small id="ghOkRepo"></small></div>
+          <p class="ghwarn" id="ghErr" role="alert" hidden></p><p class="ghwarn" id="ghClassic" hidden data-t="gh.classic"></p>
+          <div class="two"><button class="btn btn-primary icb" id="ghNow" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.now"></span></button><button class="btn btn-ghost icb" id="ghRestore" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.restore"></span></button></div>
+          <p class="lline end"><button class="linkbtn" id="ghOff" type="button" data-t="gh.off"></button></p>
         </div>
-        <div class="setting">
-          <label for="themeSelect" class="grow" data-t="set.theme">Colours</label>
-          <select id="themeSelect">
-            <option value="auto" data-t="set.themeAuto">Like the phone</option>
-            <option value="light" data-t="set.themeLight">Light</option>
-            <option value="dark" data-t="set.themeDark">Dark</option>
-          </select>
-        </div>
-        <div class="setting">
-          <label for="bigSwitch" class="grow" data-t="set.big">Big text</label>
-          <span class="switch"><input type="checkbox" role="switch" id="bigSwitch"></span>
-        </div>
-        <!-- v2.70 (user 30 Nov): the vibration note is under its own switch (it was under "Open on the barcode camera") -->
-        <div class="setting" id="vibRow">
-          <div class="grow"><label for="vibSwitch" data-t="set.vib">Vibrate on the result</label><span class="sub" id="vibNote" data-t="set.vibNote">1 short = Clear · 2 = Check · 3 = Avoid. Android only.</span></div>
-          <span class="switch"><input type="checkbox" role="switch" id="vibSwitch"></span>
-        </div>
-        <div class="setting" id="camStartRow">
-            <label for="camStartSwitch" class="grow" data-t="set.camStart">Open on the barcode camera</label>
-            <span class="switch"><input type="checkbox" role="switch" id="camStartSwitch"></span>
+        <div id="ghSetup">
+          <div class="lrows"><button class="lrow" type="button" id="ghSetBtn" aria-expanded="false" aria-controls="ghForm"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18zM12 15V10M9.5 12.5L12 10l2.5 2.5"/></svg></span><span class="lt" data-t="ls.noAuto"></span><span class="lv go" data-t="ls.setup"></span></button></div>
+          <div id="ghForm" hidden>
+            <p class="minor" data-t="ls.ghLead"></p>
+            <ol class="ghsteps">
+              <li><span><a href="https://github.com/new?name=label-check-backup&amp;visibility=private" target="_blank" rel="noopener" data-t="ls.g1"></a><small data-t="ls.g1b"></small></span></li>
+              <li><span><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" data-t="ls.g2"></a><small>Contents: Read and write</small></span></li>
+              <li><span class="ghform"><label class="sr-only" for="ghRepo" data-t="gh.repo"></label><input id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="owner/label-check-backup">
+              <label class="sr-only" for="ghToken" data-t="gh.key"></label><input id="ghToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+              <span class="ghwarn" id="ghMsg" role="alert" hidden></span><button class="btn btn-primary" id="ghConnect" type="button" data-t="ls.g3"></button><small class="ghsafe" data-t="ls.safe"></small></span></li>
+            </ol>
           </div>
-        <!-- v2.70 (user 30 Nov: "no triangle drop down menu"; asked for a separate "Sources" row with links): rows like the
-             other cards (icon, title, grey line, ⌄ on the right) -->
-        <!-- v3.27 (user 12 Dec, mockup A): scan log, only here; it also goes with every "Send to Claude" -->
-        <details class="fold rowfold" id="logFold">
-          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg></span><span class="rftext"><span class="rft"><span data-t="log.title">Scan log</span> <span id="logCount"></span></span><span class="count" data-t="log.sub">Speed of each scan</span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-          <div id="logBox"></div>
-          <p class="minor" data-t="log.note">Only on this phone. It goes with every "Send to Claude".</p>
-        </details>
-        <details class="fold rowfold" id="rulesFold">
-          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4"/></svg></span><span class="rftext"><span class="rft" data-t="rules.title">What the app checks</span><span class="count" data-t="rules.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-          <p class="minor" data-t="rules.lead"></p>
-        <div id="rulesBox"></div>
-        </details>
-        <details class="fold rowfold" id="srcFold">
-          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg></span><span class="rftext"><span class="rft" data-t="src.title">Sources</span><span class="count" data-t="src.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-          <div id="srcBox"></div>
-          <p class="minor" id="studiesNote" data-t="d.studiesNote">Research papers never set the level. Only official EU lists and reviews do.</p>
-          <div class="credit" id="credit"></div>
-        </details>
-        <!-- v2.52: privacy and legal notice (Austria: Offenlegung) -->
-        <details class="fold rowfold" id="legalFold">
-          <summary><span class="rficon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 10h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8.5 10V7a3.5 3.5 0 0 1 7 0v3"/></svg></span><span class="rftext"><span class="rft" data-t="legal.title">Privacy and legal notice</span><span class="count" data-t="legal.sub"></span></span><svg class="rfchev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-          <p class="minor" data-t="legal.privacy">No account, no ads, no tracking. A barcode goes to Open Food Facts / Open Beauty Facts to find the product. Your lists, products and photos stay on your phone. They leave it only when you share a file or set up your own GitHub backup.</p>
-          <p class="minor" id="legalOwner" hidden></p>
-        </details>
         </div>
-      </details>
-      <p class="verline" id="verLine">Label Check <span class="ver">v3.41</span></p>
+        <h3 class="lh"><span data-t="ls.file"></span><small id="bkLast"></small></h3>
+        <div class="two"><button class="btn btn-ghost icb" id="exportBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.save"></span></button><label class="btn btn-ghost filebtn icb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.restore"></span><input type="file" id="importInput" accept="application/json,.json" hidden></label></div>
+        <input type="file" id="frontInput" accept="image/*" capture="environment" hidden>
+        <h3 class="lh"><span data-t="ls.share"></span></h3><p class="minor" data-t="ls.shareNote"></p>
+        <div class="two"><button class="btn btn-ghost icb" id="shareProdBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.shareB"></span></button><label class="btn btn-ghost filebtn icb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg><span data-t="ls.imp"></span><input type="file" id="prodInput" accept="application/json,.json" hidden></label></div>
+      </section>
+      <section class="lview lsub" data-v="packCard" id="packCard" data-title="pack.card">
+        <p class="minor packauto2" id="packAuto" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg><span id="packAutoSub"></span></p>
+        <div class="lrows" id="packRows"></div><progress class="readbar" id="packBar" max="100" value="0" hidden></progress>
+        <h3 class="lh"><span data-t="ls.reader"></span><small id="offState"></small></h3>
+        <div class="lrows" id="offline"><div class="lrow"><span class="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg></span><label class="lt" for="ocrEngine"><span data-t="ocr.engine"></span></label><select id="ocrEngine">
+              <option value="paddle" data-t="ls.new1">New (Paddle)</option><option value="tess" data-t="ls.old1">Old (Tesseract)</option>
+            </select></div></div>
+        <button class="btn btn-ghost icb wide" id="offGet" type="button"></button>
+      </section>
+      <section class="lview lsub" data-v="logFold" id="logFold" data-title="log.title"><div id="logBox"></div><p class="minor" data-t="log.note"></p></section>
+      <section class="lview lsub" data-v="rulesFold" id="rulesFold" data-title="ls.rules"><p class="minor" data-t="rules.lead"></p><p class="minor" data-t="ls.traces"></p><div id="rulesBox"></div></section>
+      <section class="lview lsub" data-v="srcFold" id="srcFold" data-title="src.title"><div id="srcBox"></div><p class="minor" id="studiesNote" data-t="d.studiesNote"></p><div class="credit" id="credit"></div></section>
+      <section class="lview lsub" data-v="legalFold" id="legalFold" data-title="ls.legal"><p data-t="legal.privacy"></p><p class="minor" id="legalOwner" hidden></p></section>
     </section>
 
     <!-- HISTORY TAB -->
-    <section class="tab" id="tab-history" data-tab="history" hidden>
+    <section class="tab words" id="tab-history" data-tab="history" hidden>
       <!-- v2.82 (user 3 Dec, mockup "H1 on"): the ✕ marks and "Clear history" show only after "Edit" -->
-      <div class="histhead"><h2 data-t="hist.title">History</h2><button class="linkbtn" id="histEdit" type="button" aria-pressed="false" data-t="hist.edit">Edit</button></div>
-      <!-- v2.47: "To check by Claude" stays reachable here after sending (the start screen shows it only while something waits to be sent) -->
-      <button class="srow tocheck" id="histCheckRow" type="button" hidden>
-        <span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span>
-        <span class="lct"><strong data-t="chk.row">Claude check</strong><small id="histCheckSub"></small></span>
-        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-      <div class="hcount" id="histCount" role="group" data-t-aria="hist.countAria"></div>
-      <div class="hsrow">
-        <div class="hsearch">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
-          <label class="sr-only" for="histSearch" data-t="hist.search">Search your scans</label>
-          <input id="histSearch" type="search" data-t-ph="hist.search" autocomplete="off" enterkeyhint="search">
-        </div>
-        <div class="filt" id="histFilter" role="group">
-          <button type="button" data-f="favs" aria-pressed="false" data-t-aria="favs.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg></button>
-        </div>
-      </div>
+      <div class="histhead"><h2 data-t="hist.title">History</h2><span class="hbtns"><button class="iconbtn hbtn" id="histEdit" type="button" aria-pressed="false" data-t-aria="hist.edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span data-t="hist.editDone"></span></button></span></div>
+      <button class="srow tocheck one" id="histCheckRow" type="button" hidden><span class="lci" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M15 16.5l2 2 4-4.5"/></svg></span><span class="lct"><strong data-t="chk.row">Claude check</strong><small id="histCheckSub"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="hsrow" id="histFindBox" hidden><div class="hsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0zM20 20l-4.6-4.6"/></svg><label class="sr-only" for="histSearch" data-t="hist.search"></label><input id="histSearch" type="search" data-t-ph="ls.find" autocomplete="off" enterkeyhint="search"></div></div>
+      <div class="hpills" id="histPills"><div class="hcount" id="histCount" role="group" data-t-aria="hist.countAria"></div><div class="filt" id="histFilter" role="group"><button type="button" data-f="favs" aria-pressed="false" data-t-aria="favs.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg><b id="favN"></b></button></div></div>
+      <button class="btn btn-ghost icb" id="clearHistory" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13"/></svg><span data-t="ls.clear"></span></button>
       <div id="histAll">
         <ul class="plainlist prodlist" id="historyList"></ul>
         <p class="empty" id="historyEmpty" data-t="hist.empty"></p>
-        <button class="btn btn-ghost" id="clearHistory" type="button" hidden data-t="hist.clear">Clear history</button>
       </div>
       <div id="histFavs" hidden>
         <ul class="plainlist prodlist" id="favList"></ul>
@@ -607,6 +500,7 @@
   <script src="db.js"></script>
   <script src="barcode.js"></script>
   <script src="lineup-1.js"></script>
+  <script src="groups.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

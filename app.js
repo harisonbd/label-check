@@ -70,6 +70,15 @@
       { key: 'parabens', name: { en: 'Parabens', de: 'Parabene', bg: 'Парабени' }, terms: 'parabens, *paraben, parabene, парабен*' }
     ]
   };
+  // v3.42 (user 17 Dec: "the foods I think have more stuff we might want to avoid", "Diet other options? Keto?"): groups.js has 18 more
+  // food groups and 3 diets (names in 15 label languages, built by tools/build_groups.js). They count for food only, not for traces.
+  const GROUPS2 = window.LC_GROUPS || { food: [], diet: [], words: '' };
+  const FOOD_ORDER = ['sugar', 'gfs', 'sweet', 'malto', 'palm', 'seed', 'hard', 'msg', 'yeast', 'flav', 'colour', 'pres', 'nitrite', 'emul', 'phos', 'carr', 'starch', 'bha', 'caff', 'alc', 'pork', 'gel', 'insect', 'onion'];
+  PRESETS.food = PRESETS.food.concat(GROUPS2.food).sort((a, b) => FOOD_ORDER.indexOf(a.key) - FOOD_ORDER.indexOf(b.key));
+  PRESETS.diet = GROUPS2.diet;
+  const ALL_PRESETS = PRESETS.food.concat(PRESETS.cos, PRESETS.diet), presetBy = key => ALL_PRESETS.find(x => x.key === key) || null;
+  const inLang = o => (o ? o[LANG] || o.en : '');
+  const POLYOLS = new Set(['e420', 'e421', 'e953', 'e964', 'e965', 'e966', 'e967', 'e968']);   // sugar alcohols: on the label they count as carbohydrates
   const ALG_TOP = ['gluten', 'milk', 'eggs', 'nuts', 'peanuts', 'soybeans', 'sesame-seeds', 'fish'];
 
   // Vegan check (food): allergens that always come from animals, and animal ingredient words (EN / DE / BG).
@@ -194,32 +203,61 @@
     .replace(/\b[eE][\s\-‐-―]*(\d{3,4}[a-zA-Z]?)\b/g, 'e$1');
   const nrm = s => (window.LCDB ? LCDB.norm(joinE(s)) : String(s || '').toLowerCase());
 
-  const reCache = new Map();
+  const reCache = new Map(), listCache = new Map();
+  function termBody(term) {
+    const tt = nrm(String(term).replace(/\*/g, ' zzstarzz ')).replace(/ ?zzstarzz ?/g, '*');
+    return tt.replace(/\*/g, '').trim() ? tt.split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9\\u0430-\\u044f]*') : '';
+  }
   // Whole-word match. A * allows any letters there ("palm kernel*", "*siloxane").
   function termRe(term) {
     if (reCache.has(term)) return reCache.get(term);
-    const tt = nrm(String(term).replace(/\*/g, ' zzstarzz ')).replace(/ ?zzstarzz ?/g, '*');
-    let re = null;
-    if (tt.replace(/\*/g, '').trim()) {
-      const body = tt.split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9\\u0430-\\u044f]*');
-      re = new RegExp('(?:^| )' + body + '(?= |$)');
-    }
+    const body = termBody(term), re = body ? new RegExp('(?:^| )' + body + '(?= |$)') : null;
     reCache.set(term, re);
+    return re;
+  }
+  // v3.42: all names of one list item in one expression (Keto has about 1,000): most rows need 1 test, not 1,000
+  function listRe(text, flag) {
+    const k = flag + '|' + text;
+    if (!listCache.has(k)) {
+      if (listCache.size > 300) listCache.clear();
+      const b = String(text).split(',').map(x => termBody(x.trim())).filter(Boolean);
+      listCache.set(k, b.length ? new RegExp('(?:^| )(?:' + b.join('|') + ')(?= |$)', flag) : null);
+    }
+    const re = listCache.get(k); if (re) re.lastIndex = 0;
     return re;
   }
 
   const termsOf = item => item.text.split(',').map(s => s.trim()).filter(Boolean);
-
-  // First item of your list that matches one of the texts -> { item, term }.
-  function matchAvoid(texts) {
-    const hay = texts.filter(Boolean).map(nrm);
+  const itemTerms = item => { const ps = item.preset && presetBy(item.preset); return ps && ps.only ? ps.terms : item.text; };   // groups.js: the names stay there, not in your data
+  // does one list item match? hay = the normalised texts; o: { kind, trace, allergens } -> { item, term, name } or null
+  function matchItem(item, hay, o) {
+    const ps = item.preset ? presetBy(item.preset) : null, name = termsOf(item)[0];
+    if (ps && ps.only && ((o.kind && ps.only !== o.kind) || o.trace)) return null;
+    const not = ps && ps.not ? listRe(ps.not, 'g') : null, h = not ? hay.map(x => x.replace(not, ' | ')) : hay;
+    const text = itemTerms(item), all = listRe(text, '');
+    if (all && h.some(x => all.test(x))) {
+      const term = text.split(',').map(x => x.trim()).find(x => { const re = termRe(x); return re && h.some(y => re.test(y)); });
+      if (term) return { item, term, name };
+    }
+    const al = ps && ps.alg && (o.allergens || []).find(a => ps.alg.includes(a.id) && !a.trace);
+    return al ? { item, term: al.name, name } : null;
+  }
+  // First item of your list that matches one of the texts -> { item, term, name }. o.skip = groups that are decided another way.
+  function matchAvoid(texts, o) {
+    const hay = texts.filter(Boolean).map(nrm); o = o || {};
     for (const item of state.avoid) {
-      for (const term of termsOf(item)) {
-        const re = termRe(term);
-        if (re && hay.some(h => re.test(h))) return { item, term, name: termsOf(item)[0] };
-      }
+      if (o.skip && o.skip.includes(item.preset)) continue;
+      const m = matchItem(item, hay, o);
+      if (m) return m;
     }
     return null;
+  }
+  const dietOf = m => { const ps = m && m.item && m.item.preset ? presetBy(m.item.preset) : null; return ps && ps.hit ? ps : null; };   // "Not keto", "Not vegetarian"
+  // v3.42: the correct spelling of a name from the links file (it has no ä, ö, ü, ß, й): "mohren" -> "Möhren"
+  let SHOW = null;
+  function showName(n) {
+    if (!SHOW) SHOW = new Map(String(GROUPS2.words || '').split(' ').filter(Boolean).map(w => [LCDB.norm(w), w]));
+    return cap(String(n || '').split(' ').map(w => SHOW.get(w) || w).join(' '));
   }
 
   // ---------- Names ----------
@@ -580,14 +618,7 @@
     return cut ? 'cut' : typeof rd.conf === 'number' && rd.conf < READ_SURE ? 'blur' : '';
   }
 
-  function matchAvoidItem(item, texts) {
-    const hay = texts.map(nrm);
-    for (const term of termsOf(item)) {
-      const re = termRe(term);
-      if (re && hay.some(h => re.test(h))) return { item, term, name: termsOf(item)[0] };
-    }
-    return null;
-  }
+  const matchAvoidItem = (item, texts) => matchItem(item, texts.filter(Boolean).map(nrm), {});
 
   const numL = x => String(x).replace('.', LANG === 'en' ? '.' : ',');
   const DOSE_NEAR = 80;   // % of the EU limit from which a dose shows as "close to the limit"
@@ -722,7 +753,7 @@
     // v3.27 (user 12 Dec, audit: a pharmacy shampoo was "banned in the EU"): in a medicine, a substance on the EU cosmetics ban list
     // (Annex II) is the active substance: blue information, not red
     const medActive = !household && cosMed && r.level === 'b';
-    const mine = matchAvoid([r.text, r.found && r.name ? r.name : '']);
+    const mine = matchAvoid([r.text, r.found && r.name ? r.name : ''], { kind: 'cosmetic' });
     const tickedAllergen = !!(r.allergen && state.allergens.cos.includes(r.allergenRef));
     const fragAvoid = !!(state.avoidFragrance && (r.fragrance || r.allergen));
     const useHit = !household && use === 'leave' && (r.reasons || []).some(rinseOnly);
@@ -864,12 +895,16 @@
       named.forEach((r, i) => { r.pos = i + 1; });
       rows.splice(0, rows.length, ...named);
     }
+    // v3.42: Keto: the carbohydrates per 100 g decide when the product data has them; without them, names like sugar, starch, flour
+    const keto = state.avoid.find(i => i.preset === 'keto'), kp = keto ? presetBy('keto') : null, carb = kp && p.nut && typeof p.nut.carb === 'number' ? p.nut.carb : null;
+    const opt = { kind: 'food', skip: carb === null ? [] : ['keto'] };
     const out = rows.concat(extra).map(row => {
       let level = 'n';
       for (const x of [...row.additives, ...row.rules]) if (SEV[x.level] > SEV[level]) level = x.level;
       // v3.27: "Pflanzenöl (Sonnenblume)" = sunflower oil. v3.28: the label's own words first, so "Rapsöl" inside brackets stays the term
       // (the chip "Rapsöl (in Pflanzliche Öle und Fette)", not the whole group)
-      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name)]) || matchAvoid(LCDB.oilNames(row.text));
+      const o = Object.assign({ trace: !!row.trace, allergens: row.allergens }, opt);
+      const mine = matchAvoid([row.text, ...row.additives.map(a => a.e + ' ' + a.name)], o) || matchAvoid(LCDB.oilNames(row.text), opt);
       const ticked = row.allergens.filter(a => state.allergens.food.includes(a.id));
       row.traceOnly = row.allergens.length > 0 && row.allergens.every(a => a.trace);   // allergens only from "may contain traces"
       const vg = veganOf(row);
@@ -898,6 +933,18 @@
       row.sub = foodSub(row);
       return row;
     });
+    const dietRow = (item, label) => {   // a diet row that no single ingredient shows (the numbers or the product data say it)
+      const x = blank(null, '', label), ps = presetBy(item.preset);
+      Object.assign(x, { level: 'n', mine: { item, term: label, name: inLang(ps.name) }, tickedAllergens: [], vegan: { no: [], maybe: [] }, why: 'mine', group: 'red', fromData: true });
+      x.sub = { lvl: { text: inLang(ps.hit), g: 'red' }, parts: [t('tag.fromData')] };
+      out.push(x);
+    };
+    if (carb !== null && carb > (p.nut.ml ? kp.carbMl : kp.carb)) {
+      const has = out.some(r => !r.trace && r.text && matchItem(keto, [nrm(r.text)], {})), polyol = out.some(r => r.additives.some(a => POLYOLS.has(String(a.e).toLowerCase())));
+      if (has || !polyol) dietRow(keto, t('diet.carb', { n: numL(carb), u: p.nut.ml ? 'ml' : 'g' }));   // only sugar alcohols (chewing gum): no keto warning
+    }
+    const veg = state.avoid.find(i => i.preset === 'vegetarian'), vp = veg ? presetBy('vegetarian') : null;
+    if (vp && (p.analysis || []).includes(vp.data) && !out.some(r => !r.trace && r.text && matchItem(veg, [nrm(r.text), ...r.additives.map(a => nrm(a.e))], { allergens: r.allergens }))) dietRow(veg, inLang(vp.hit));
     // Open Food Facts says "not vegan", but no single ingredient showed it.
     if (state.vegan && (p.analysis || []).includes('en:non-vegan') && !out.some(r => r.vegan && r.vegan.no.length)) {
       const x = blank(null, '', t('tag.notVeganData'));
@@ -933,7 +980,7 @@
     const al = row.allergens.map(a => t('tag.foodAllergen', { name: cap(a.name) }));
     if (row.fromData) parts.push(t('tag.fromData'));
     if (row.why === 'b') return { lvl: { text: levelName('b'), g: 'red' }, parts };
-    if (row.why === 'mine') return { lvl: { text: t('tag.mine'), g: 'red' }, parts: parts.concat(al) };
+    if (row.why === 'mine') return { lvl: { text: dietOf(row.mine) ? inLang(dietOf(row.mine).hit) : t('tag.mine'), g: 'red' }, parts: parts.concat(al) };
     if (row.why === 'allergen') return { lvl: { text: t(row.traceOnly ? 'tag.tracesYours' : 'tag.allergenYours'), g: 'red' }, parts: row.tickedAllergens.map(a => cap(a.name)).concat(parts) };
     if (row.why === 'vegan') {
       const what = row.vegan.no.filter(n => n.toLowerCase() !== row.label.toLowerCase());
@@ -951,8 +998,8 @@
   // The name used in the one-line summary.
   function shortName(row) {
     if (row.why === 'mine') {   // v3.28: a group from the ready lists in your language ("Семенни масла", not "Seed oils")
-      const ps = row.mine.item && row.mine.item.preset ? PRESETS.food.concat(PRESETS.cos).find(x => x.key === row.mine.item.preset) : null;
-      return ps ? (ps.name[LANG] || ps.name.en) : cap(row.mine.name);
+      const ps = row.mine.item && row.mine.item.preset ? presetBy(row.mine.item.preset) : null;
+      return ps && ps.hit ? row.label : ps ? inLang(ps.name) : cap(row.mine.name);
     }
     if (row.why === 'allergen' && row.kind === 'food') return cap(row.tickedAllergens[0].name);
     if (row.why === 'vegan') return row.label;
@@ -971,6 +1018,7 @@
       if (counts.red > 1) return redText(rows) + '.';
       const r = rows.find(x => x.group === 'red');
       const key = { b: 'sum.red1.b', mine: 'sum.red1.mine', allergen: 'sum.red1.allergen', fragrance: 'sum.red1.fragrance', vegan: 'sum.red1.vegan', use: 'sum.red1.use' }[r.why];
+      if (r.why === 'mine' && dietOf(r.mine)) return r.label === inLang(dietOf(r.mine).hit) ? r.label + '.' : r.label + ': ' + inLang(dietOf(r.mine).hit) + '.';   // v3.42
       return t(key, { name: shortName(r) });
     }
     if (verdict === 'check') {
@@ -2483,8 +2531,10 @@
       // ("40 % Rosinen" from "40 % Rosinen (Rosinen, Sonnenblumenöl)")
       const term = String(r.mine.term || '').replace(/\*/g, '').trim();
       // v2.69 (Tuc: "Your list: Glutamate (e621) (E621)"): the group's own name in your language; no term it already shows
-      const ps = PRESETS.food.concat(PRESETS.cos).find(x => x.key === r.mine.item.preset), nm = ps ? (ps.name[LANG] || ps.name.en) : cap(r.mine.name);
+      const ps = presetBy(r.mine.item.preset), nm = ps ? inLang(ps.name) : cap(r.mine.name);
       const hidden = term && !nrm(shown || r.label || '').includes(nrm(term)) && !nrm(nm).includes(nrm(term));
+      if (ps && ps.hit && r.label === inLang(ps.hit)) return t('tag.fromData');   // only the product data says it
+      if (ps && ps.hit) return inLang(ps.hit) + (hidden ? ' (' + cap(term) + ')' : '');   // v3.42: "Not keto"
       return t('chip.mine') + ': ' + nm + (hidden ? ' (' + cap(term) + ')' : '');
     }
     const k = r.ask ? 'chip.ask' : r.why === 'dose' ? 'tag.dose' : r.why === 'doseNear' ? 'tag.doseNear' : r.why === 'medInfo' ? 'tag.medInfo' : r.why === 'medActive' ? 'tag.medActive' : r.why === 'formNotEU' ? 'tag.formNotEU' : r.why === 'annex' ? 'tag.annex' + r.annex.part : r.why === 'annexInfo' ? 'tag.annexInfo' : r.why === 'liqInfo' ? 'tag.liq' : r.why === 'recall' || r.why === 'recallFake' ? 'tag.recall' : r.why === 'b' ? 'chip.b' : r.why === 'use' ? 'chip.use' : r.why === 'mine' ? 'chip.mine' : r.why === 'allergen' ? (r.traceOnly ? 'chip.traces' : 'chip.yourAlg')
@@ -2928,8 +2978,8 @@
     const nm = r => {
       if (r.why === 'allergen' && r.tickedAllergens && r.tickedAllergens.length) return cap(r.tickedAllergens[0].name);
       if (r.why === 'mine' && r.mine) {
-        const ps = r.mine.item && r.mine.item.preset ? PRESETS.food.concat(PRESETS.cos).find(x => x.key === r.mine.item.preset) : null;
-        return ps ? ps.name[LANG] || ps.name.en : cap(r.mine.name || r.mine.term || r.label);
+        const ps = r.mine.item && r.mine.item.preset ? presetBy(r.mine.item.preset) : null;
+        return ps && ps.hit ? r.label : ps ? inLang(ps.name) : cap(r.mine.name || r.mine.term || r.label);
       }
       return r.label;
     };
@@ -2959,6 +3009,7 @@
     }
     return fmtDate(ms);
   }
+  const VMARK = { avoid: '✕', check: '!', ok: '✓', okyou: '✓' };
   const KIND_ICON = { food: 'food', cosmetic: 'bottle', household: 'spray' };
 
   // v2.76 (review item 3, A): a product with no name shows the start of its list ("Weizenmehl, Zucker, Salz…"),
@@ -2985,13 +3036,14 @@
           el('span', { class: 'tx' }, nm),                                 // v3.40: the day is in History
           el('span', { class: 'vv v-' + v.verdict }, el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }), el('span', { text: t('v.' + v.verdict) }))));
     }
-    const extra = whyLine(v);   // v2.82: what was found, not "2 red"
+    const extra = v.verdict === 'ok' ? '' : whyLine(v), br = p.brand && !LCDB.norm(name).includes(LCDB.norm(p.brand)) ? p.brand : '', sub = [br, extra].filter(Boolean).join(' · ');
     return el('li', { class: 'hrow' },
-      el('span', { class: 'dot ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true' }),
+      el('span', { class: 'dot mk ' + VERDICT_DOT[v.verdict], 'aria-hidden': 'true', text: VMARK[v.verdict] || '?' }),
       thumbOf(p),                                   // v2.44: product photo
       el('button', { class: 'open', type: 'button', onclick: () => openSaved(item.code), 'aria-label': name + ', ' + t('v.' + v.verdict) },
-        nm,
-        el('span', { class: 'sub' }, el('span', { class: 'st', text: [p.brand, extra].filter(Boolean).join(' · ') }), recallTag(item.code, !!(p.brand || extra)) || claudeTag(p, !!(p.brand || extra)))),   // v2.82: the day is a heading above; v2.83: one line, the Claude mark stays
+        el('span', { class: 'nmr' }, nm, p.claude && p.claude.changed ? null : claudeTag(p, false)),
+        sub || recallTag(item.code, false) || (p.claude && p.claude.changed) ? el('span', { class: 'sub' }, el('span', { class: 'st', text: sub }), recallTag(item.code, !!sub) || (p.claude && p.claude.changed ? claudeTag(p, !!sub) : null)) : null),
+   // v2.82: the day is a heading above; v2.83: one line, the Claude mark stays
       opts.remove ? opts.remove : icon(ICON.chev, 'chev'));
   }
 
@@ -3018,9 +3070,12 @@
     const vs = state.history.map(h => { const v = verdictOf(h.code, h.verdict).verdict; return v === 'okyou' ? 'ok' : v; });
     if (state.histV && !vs.includes(state.histV)) state.histV = null;
     $('histCount').replaceChildren(...HIST_COUNT.map(([v, g]) => el('button', {
-      type: 'button', class: 'hc ' + g, 'data-v': v, 'aria-pressed': String(state.histV === v),
-      onclick: () => { state.histV = state.histV === v ? null : v; renderHistory(); }
-    }, el('b', { text: String(vs.filter(x => x === v).length) }), el('span', { text: t('hist.c.' + v) }))));
+      type: 'button', class: 'hc ' + g, 'data-v': v, 'aria-pressed': String(state.histV === v && $('histFavs').hidden), 'aria-label': t('hist.c.' + v) + ': ' + vs.filter(x => x === v).length,
+      onclick: () => { const off = state.histV === v && $('histFavs').hidden; setHistFilter('all'); state.histV = off ? null : v; renderHistory(); }
+    }, el('i', { class: 'dot mk ' + g, 'aria-hidden': 'true', text: VMARK[v] }), el('b', { text: String(vs.filter(x => x === v).length) }), el('span', { text: t('hist.c.' + v) }))));
+    $('favN').textContent = String(state.favs.filter(c => state.products[c]).length);
+    $('tab-history').classList.toggle('none', !state.history.length && !state.favs.length);
+    $('histFindBox').hidden = !state.history.length;
     const q = (state.histQ || '').trim().toLowerCase();
     const list = state.history.filter((h, i) => (!state.histV || vs[i] === state.histV) && (!q || [productBy(h.code) || h].some(p => ((p.name || '') + ' ' + (p.brand || '')).toLowerCase().includes(q))));
     // v2.82 (user 3 Dec, mockup "H3 on"): "Today", "Yesterday" … as small headings over the rows
@@ -3045,7 +3100,7 @@
     histEditing = !!on;
     const tab = $('tab-history'), b = $('histEdit');
     if (tab) tab.classList.toggle('editing', histEditing);
-    if (b) { b.textContent = t(histEditing ? 'hist.editDone' : 'hist.edit'); b.setAttribute('aria-pressed', String(histEditing)); }
+    if (b) { b.setAttribute('aria-pressed', String(histEditing)); b.setAttribute('aria-label', t(histEditing ? 'hist.editDone' : 'hist.edit')); }
   }
   // v2.57 (user: "delete added or scanned items … without deleting the data for the databank"): ✕ takes the scan
   // out of History (and Recent) only. The product, its photo, your own reads and the "To check" data all stay,
@@ -3066,39 +3121,31 @@
     } }, icon(ICON.close));
   }
 
-  // Start screen: what is being checked, and the last 3 products.
-  // v2.58 (user OK, mockup "Checking B"): a tap on a chip shows what is checked, right under the chips; one button goes to the place to change it.
-  let checkOpen = null;
-  // v3.14 (user 9 Dec, mockup line "B · EU 14 list off · countries fold"): My lists has two parts, "Lists" (the chips, My own
-  // words, Taught names) and "Settings and backup" (Backup, Without internet, Settings). The app keeps the part you used last
-  // (only on this phone, not in the backup). The switch is no Back step.
-  function listPart(part, save) {
-    part = part === 'set' ? 'set' : 'lists';
+  // v3.42 (mockup 4, user 17 Dec "Lists A · counts with words · search open · settings gear"): My lists has views: '' = the lists,
+  // 'set' = Settings (the gear), and one screen per topic (Backup, Without internet, My words ...). Each is a step of the phone's Back.
+  function listView(v) {
     const tab = $('tab-list'); if (!tab) return;
-    tab.dataset.part = part;
-    tab.querySelectorAll('#listParts .seg').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.part === part)));
-    if (save !== false) store.set('listPart', part);
+    v = v || ''; if (v && v !== 'set' && !$(v)) v = '';
+    tab.dataset.view = v;
+    tab.querySelectorAll('.lview').forEach(x => { x.hidden = x.dataset.v !== v; });
+    $('listBar').hidden = !v; $('listHead').hidden = !!v;
+    if (v) { const k = v === 'set' ? 'ls.set' : $(v).dataset.title; $('listBarT').dataset.t = k; $('listBarT').textContent = t(k); }
+    if (v === 'packCard') { packInfo().then(renderPack); renderOffline(); }
+    if (v === 'ghCard') renderGh();
+    if (v === 'logFold') renderScanLog();
+    if (v === 'avoidCard') renderAvoid();                                 // v3.42: which words are foods is known when the data is there
   }
-  const listPartOf = id => { const e = $(id); return e && e.closest('#ghCard, #packCard, #setCard') ? 'set' : 'lists'; };
-  function openProfileAt(target, prep) {
-    go('list');
-    listPart(listPartOf(target));   // v3.14: the part with that card first
-    if (prep) prep();
-    setTimeout(() => { const e = $(target); if (e) e.scrollIntoView({ block: 'start', behavior: smooth() }); }, 80);
+  function openList(v) {
+    const d = (history.state && history.state.tab === 'list' && history.state.d) || 0;
+    pushState({ tab: 'list', lv: v, d: d + 1 }, '#list');
+    listView(v); window.scrollTo({ top: 0 });
   }
-  function checkInfo(k) {
-    const short = l => l.slice(0, 6).join(', ') + (l.length > 6 ? ' +' + (l.length - 6) : '');
-    if (k === 'eu') return [t('ci.eu'), t('rules.title'), () => openProfileAt('rulesFold', () => { $('setCard').open = true; $('rulesFold').open = true; })];
-    if (k === 'list') return [t('ci.list', { list: short(state.avoid.map(i => termsOf(i)[0])) }), t('ci.listBtn'), () => openProfileAt('avoidCard', () => { $('avoidCard').open = true; })];
-    if (k === 'alg') {
-      const food = DBINFO ? LCDB.foodAllergens(LANG).filter(x => state.allergens.food.includes(x.id)).map(x => cap(x.name)) : [];
-      const txt = [food.length ? t('ci.alg', { list: short(food) }) : '', state.allergens.cos.length ? t('ci.algCos', { n: state.allergens.cos.length }) : '',
-        food.length ? t('ci.traces') : ''].filter(Boolean).join(' ');
-      return [txt, t('ci.algBtn'), () => openProfileAt('profAlgH')];
-    }
-    if (k === 'frag') return [t('ci.frag'), t('ci.change'), () => openProfileAt('profCos')];
-    return [t('ci.vegan'), t('ci.change'), () => openProfileAt('profDiet')];
+  function listHome() {   // the tab "My lists" again: its steps are taken back
+    const d = history.state && history.state.tab === 'list' && history.state.d;
+    if (d) { try { history.go(-d); return; } catch (e) { /* at once */ } }
+    listView(''); window.scrollTo({ top: 0 });
   }
+
   // v2.80 (user 3 Dec: "the main page on 1 page without scrolling up or down, keep the lists in the bottom"): the start screen
   // fits between the top bar and the tab bar. Only when it does not fit: less space in the tiles (.fit), then lower tiles
   // (not under 96 px), then the 3rd recent product goes (.fit2). A tall phone keeps the screen as it was.
@@ -3135,32 +3182,7 @@
   let fitT = 0;
   const fitSoon = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fitStart); };
 
-  // v3.40 (simplify): "Checking: EU lists · Allergens" is at the top of My lists (it was on the start screen)
-  function renderChecking() {
-    const chips = [['eu', t('start.eu')]];
-    if (state.avoid.length) chips.push(['list', t('start.list', { n: state.avoid.length })]);
-    const alg = state.allergens.food.length + state.allergens.cos.length;
-    if (alg) chips.push(['alg', t('start.alg', { n: alg })]);
-    if (state.avoidFragrance) chips.push(['frag', t('start.frag')]);
-    if (state.vegan) chips.push(['vegan', t('start.vegan')]);
-    if (!chips.some(c => c[0] === checkOpen)) checkOpen = null;
-    let box = null;
-    if (checkOpen) {
-      const [txt, btn, fn] = checkInfo(checkOpen);
-      box = el('div', { class: 'checkinfo', id: 'checkInfo', role: 'region', 'aria-label': chips.find(c => c[0] === checkOpen)[1] },
-        el('p', { text: txt }), el('button', { class: 'btn btn-ghost', type: 'button', id: 'checkInfoBtn', text: btn, onclick: fn }));
-    }
-    $('checking').replaceChildren(el('span', { class: 'lbl', text: t('start.checking') }),
-      ...chips.map(([k, c]) => el('button', { class: 'cchip', type: 'button', text: c, 'data-k': k, 'aria-expanded': String(k === checkOpen), 'aria-controls': 'checkInfo',
-        onclick: () => {
-          checkOpen = checkOpen === k ? null : k; renderChecking();
-          const b = document.querySelector('#checking .cchip[data-k="' + k + '"]'); if (b) b.focus({ preventScroll: true });
-          if (checkOpen && $('checkInfo')) $('checkInfo').scrollIntoView({ block: 'nearest', behavior: smooth() });   // the box (and its button) above the tab bar
-        } })),
-      ...(box ? [box] : []));
-  }
   function renderStart() {
-    renderChecking();
     const items = state.history.slice(0, 3);
     $('recent').hidden = !items.length;
     $('recentList').replaceChildren(...items.map(h => productListItem(h, { start: true, time: h.time })));
@@ -3170,9 +3192,9 @@
     const due = g ? now - (g.ok || g.at || 0) > 7 * 864e5 && now - later > 7 * 864e5
       : (state.history.length || state.avoid.length || state.favs.length) && now - last > 30 * 864e5 && now - later > 7 * 864e5;
     $('bkNote').hidden = !due;
-    $('bkSave').textContent = t(g ? 'bk.open' : 'bk.save');
-    if (due) $('bkTitle').textContent = g ? t('bk.ghFail', { days: Math.floor((now - (g.ok || g.at || 0)) / 864e5) }) : last ? t('bk.old', { days: Math.floor((now - last) / 864e5) }) : t('bk.never');
-    $('bkLast').textContent = last ? t('bk.last', { date: fmtDate(last) }) : '';
+    $('bkSave').textContent = t(g ? 'bk.open' : 'ls.save');
+    if (due) $('bkTitle').textContent = g ? t('ls.ghFail', { days: Math.floor((now - (g.ok || g.at || 0)) / 864e5) }) : last ? t('ls.oldB', { days: Math.floor((now - last) / 864e5) }) : t('ls.no');
+    $('bkLast').textContent = last && !g ? fmtDate(last) : '';
     fitSoon();
   }
 
@@ -3264,7 +3286,8 @@
 
     // Personal reasons (your list, allergens, fragrance)
     const mineP = [];
-    if (r.mine) mineP.push(el('p', { text: t('d.mineWhy', { term: r.mine.term }) }));
+    if (r.mine && dietOf(r.mine)) mineP.push(el('p', { text: inLang(dietOf(r.mine).hit) + (r.mine.term === r.label ? '' : ': ' + r.mine.term) }), dietOf(r.mine).carb ? el('p', { class: 'minor', text: ketoNote(dietOf(r.mine)) }) : '');   // v3.42
+    else if (r.mine) mineP.push(el('p', { text: t('d.mineWhy', { term: r.mine.term }) }));
     if (r.fragAvoid) mineP.push(el('p', { text: t('d.fragranceWhy') }));
     if (r.useHit) mineP.push(el('p', { text: t('d.useWhy') }));
     if (r.vegan && state.vegan && r.vegan.no.length) mineP.push(el('p', { text: t('d.veganNo', { names: r.vegan.no.join(', ') }) }));
@@ -4906,11 +4929,10 @@
     const box = $('taughtList');
     if (!box) return;
     const items = Object.entries(state.taught).sort((x, y) => x[1].from.localeCompare(y[1].from));
-    $('taughtCount').textContent = '(' + items.length + ')';
     renderListCards();
-    box.replaceChildren(...(items.length ? items.map(([k, v]) => el('div', { class: 'taughtrow' },
-      el('div', { class: 'tr-main' }, el('s', { text: v.from }), el('b', { text: v.food ? (v.keep ? t('rd.keptAs') : v.to) : v.to ? niceName(v.to) : t('taught.noAuto') })),
-      el('button', { class: 'x', type: 'button', 'aria-label': t('taught.del', { from: v.from }), title: t('taught.del', { from: v.from }), text: '✕', onclick: () => (v.food ? untaughtKey(k) : untaught(v.from)) })))
+    box.replaceChildren(...(items.length ? items.map(([k, v]) => el('div', { class: 'lrow taughtrow' },
+      el('div', { class: 'lt' }, el('s', { text: v.from }), ' → ', el('b', { text: v.food ? (v.keep ? t('rd.keptAs') : v.to) : v.to ? niceName(v.to) : t('taught.noAuto') })),
+      el('button', { class: 'iconbtn', type: 'button', 'aria-label': t('taught.del', { from: v.from }), onclick: () => (v.food ? untaughtKey(k) : untaught(v.from)) }, icon(ICON.close))))
       : [el('p', { class: 'empty', text: t('taught.empty') })]));
   }
   // "Another ingredient…": the Find screen chooses the ingredient for this label name
@@ -9493,19 +9515,19 @@
 
   // ---------- My list: avoid list ----------
   function renderAvoid() {
-    $('avoidList').replaceChildren(...state.avoid.map(item => {
-      const parts = termsOf(item);
-      // v2.67: a group (Seed oils: about 140 names in 15 languages) shows its first names and "+N more", not a page of names
-      const also = item.preset && parts.length > 11 ? parts.slice(1, 9).join(', ') + ' ' + t('qa.more', { n: parts.length - 9 }) : parts.slice(1).join(', ');
-      return el('li', {},
-        el('span', { class: 'grow' },
-          el('strong', { text: parts[0] }),
-          parts.length > 1 ? el('span', { class: 'sub', text: t('list.also') + also }) : null
-        ),
-        el('button', { class: 'btn btn-ghost', type: 'button', text: t('list.remove'), 'aria-label': t('list.remove') + ': ' + parts[0], onclick: () => removeAvoid(item.id, true) })
-      );
-    }));
-    $('avoidEmpty').hidden = state.avoid.length > 0;
+    const own = ownIn('own'), groups = state.avoid.filter(i => (i.preset ? presetBy(i.preset) : kOf(i) !== 'own'));   // v3.42: My words | the names in Food, Cosmetics, Diet
+    const row = item => {
+      const ps = item.preset ? presetBy(item.preset) : null, name = ps ? inLang(ps.name) : cap(termsOf(item)[0]);
+      const list = itemTerms(item).split(',').map(x => x.trim()).filter((x, i, a) => x && nrm(x) !== nrm(name) && a.findIndex(y => nrm(y) === nrm(x)) === i), note = ps && ps.carb ? ketoNote(ps) + ' ' : '';
+      const few = note + list.slice(0, 8).join(', ') + (list.length > 8 ? ' ' + t('qa.more', { n: list.length - 8 }) : ''), small = list.length ? el('small', { text: few }) : null;
+      return el('li', { class: 'lrow' },
+        el('button', { class: 'lt own', type: 'button', 'aria-expanded': 'false', disabled: small ? null : true, onclick: e => { const b = e.currentTarget, on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(on)); small.textContent = on ? note + list.join(', ') : few; } },
+          el('span', { text: name }), small),
+        el('button', { class: 'iconbtn', type: 'button', 'aria-label': t('list.remove') + ': ' + name, onclick: () => removeAvoid(item.id, true) }, icon(ICON.close)));
+    };
+    $('avoidList').replaceChildren(...own.map(row));
+    $('avoidGroups').replaceChildren(...groups.map(row)); $('avoidGroupsH').hidden = !groups.length;
+    $('avoidEmpty').hidden = own.length > 0;
     renderListCards();
     renderProfile();
 
@@ -9534,10 +9556,10 @@
     renderHistory();
   }
 
-  function addAvoid(text) {
+  function addAvoid(text, k) {
     const clean = String(text || '').split(',').map(s => s.trim()).filter(Boolean).join(', ');
     if (!clean) return;
-    state.avoid.push({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), text: clean });
+    state.avoid.push(Object.assign({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), text: clean }, k ? { k } : {}));
     store.set('avoid', state.avoid);
     renderAvoid();
     settingsChanged();
@@ -9569,10 +9591,10 @@
       // v2.69: a group from before v2.41 has no key, only its first name ("palm oil"): it gets the key and the new names too
       const first = (termsOf(it)[0] || '').toLowerCase();
       if (!first) continue;
-      const ps = PRESETS.food.concat(PRESETS.cos).find(x => x.key === it.preset || (!it.preset && x.legacy && x.legacy === first));
+      const ps = ALL_PRESETS.find(x => x.key === it.preset || (!it.preset && x.legacy && x.legacy === first));
       if (!ps) continue;
       if (!it.preset) { it.preset = ps.key; changed = true; }
-      const want = termsOf(it)[0] + ', ' + ps.terms;
+      const want = ps.only ? termsOf(it)[0] : termsOf(it)[0] + ', ' + ps.terms;
       if (it.text !== want) { it.text = want; changed = true; }
     }
     if (changed) store.set('avoid', state.avoid);
@@ -9581,8 +9603,8 @@
   function togglePreset(ps) {
     const it = presetItem(ps);
     if (it) { removeAvoid(it.id); return; }
-    const nm = (ps.name[LANG] || ps.name.en).toLowerCase();
-    state.avoid.push({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), text: nm + ', ' + ps.terms, preset: ps.key });
+    const nm = inLang(ps.name).toLowerCase().replace(/,/g, '');
+    state.avoid.push({ id: 'a' + Date.now() + Math.random().toString(36).slice(2, 6), text: ps.only ? nm : nm + ', ' + ps.terms, preset: ps.key });   // v3.42: the names of groups.js are not copied
     store.set('avoid', state.avoid);
     renderAvoid();
     settingsChanged();
@@ -9592,7 +9614,6 @@
     return el('button', Object.assign({ type: 'button', class: 'pchip' + (on ? ' on' : ''), 'aria-pressed': String(!!on), onclick }, extra || {}),
       el('span', { class: 'pmark', 'aria-hidden': 'true', text: on ? '✓' : '+' }), label);
   }
-  let profAllAlg = false;
   // v2.82 (user 3 Dec, mockup "P3 on"): what you had chosen when the screen opened comes first in each group, and the heading
   // counts it ("Allergens · 2 chosen"). The order stays while you tap (no jumping); it is fresh on the next visit.
   let profFirst = null;
@@ -9659,40 +9680,151 @@
     el2.hidden = !(LEGAL.owner && LEGAL.place);
     if (!el2.hidden) el2.textContent = t('legal.owner', { owner: LEGAL.owner, place: LEGAL.place });
   }
-  const ownWordChip = id => el('button', { type: 'button', class: 'pchip more', id, text: t('prof.own'), onclick: () => {
-    $('avoidCard').open = true; $('avoidCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => $('avoidInput').focus(), 350); } });
+  const ketoNote = ps => t('diet.carbWhy', { max: ps.carb, ml: numL(ps.carbMl) });
+  // v3.42 (mockup 4 A): each group shows only what you chose and a "+". "+" shows the other choices, the same button ("−") closes the group
+  // again (user 17 Dec: "able to press again and close it leaving only your selected visible"). What you switch off stays in view until then.
+  const profOpen = new Set();
+  const algSorted = () => LCDB.foodAllergens(LANG).sort((x, y) => (ALG_TOP.indexOf(x.id) + 99) % 99 - (ALG_TOP.indexOf(y.id) + 99) % 99);
+  function toggleAllergen(id) {
+    const mine = state.allergens.food;
+    state.allergens.food = mine.includes(id) ? mine.filter(i => i !== id) : mine.concat(id);
+    store.set('allergens', state.allergens);
+    renderAllergens(); renderProfile(); settingsChanged();
+  }
+  function toggleVegan() { state.vegan = !state.vegan; store.set('vegan', state.vegan); renderProfile(); settingsChanged(); }
+  // every ready choice: { k, g: group, on, name, names: to search, go }
+  function profChoices() {
+    const all = l => [...new Set(['en', 'de', 'bg'].map(l))], out = [];
+    if (DBINFO) {
+      const by = {}; for (const l of ['en', 'de', 'bg']) for (const x of LCDB.foodAllergens(l)) (by[x.id] = by[x.id] || []).push(x.name);
+      for (const x of algSorted()) out.push({ k: 'a:' + x.id, g: 'profAlg', p: x.id, on: state.allergens.food.includes(x.id), name: cap(x.name), names: by[x.id], go: () => toggleAllergen(x.id) });
+    }
+    const preset = (g, ps) => ({ k: 'p:' + ps.key, g, p: ps.key, on: !!presetItem(ps), name: inLang(ps.name), names: all(l => ps.name[l]), terms: ps.terms, go: () => togglePreset(ps) });
+    PRESETS.food.forEach(ps => out.push(preset('profFood', ps)));
+    out.push({ k: 'frag', g: 'profCos', p: 'frag', on: !!state.avoidFragrance, name: t('prof.frag'), names: all(l => (TEXT[l] || {})['prof.frag'] || ''), go: () => setFragrance(!state.avoidFragrance) });
+    PRESETS.cos.forEach(ps => out.push(preset('profCos', ps)));
+    out.push({ k: 'vegan', g: 'profDiet', p: 'vegan', on: !!state.vegan, name: t('prof.vegan'), names: all(l => (TEXT[l] || {})['prof.vegan'] || ''), go: toggleVegan });
+    PRESETS.diet.forEach(ps => out.push(Object.assign(preset('profDiet', ps), { terms: '' })));
+    return out;
+  }
+  const choiceChip = c => pchip(c.on, c.name, c.go, { 'data-p': c.p });
+  // v3.42 (user 17 Dec: "add a search for food so you can add the foods there, the my words should be for extra things"): a name added in
+  // Food or Cosmetics is a chip there (item.k = 'food' | 'cos'); "My words" keeps only what you typed there ('own'). A word from before
+  // v3.42 has no k: a known food or additive goes to Food, a known cosmetic ingredient to Cosmetics, the rest stays in My words.
+  const guessK = new Map();
+  function kOf(i) {
+    if (i.k) return i.k;
+    if (!DBINFO) return 'own';
+    if (!guessK.has(i.text)) {
+      let k = 'own';
+      try { const w = termsOf(i).filter(x => !x.includes('*'));
+        if (w.some(x => LCDB.checkFood(x, LANG).additives.length || LCDB.knownFood(x))) k = 'food';
+        else if (w.some(x => { const r = LCDB.checkCosmetic(x, LANG); return r.length === 1 && r[0].found; })) k = 'cos';
+      } catch (e) { /* stays in My words */ }
+      guessK.set(i.text, k);
+    }
+    return guessK.get(i.text);
+  }
+  const ownIn = k => state.avoid.filter(i => !i.preset && kOf(i) === k);
+  const ownChip = i => pchip(true, cap(termsOf(i)[0]), () => removeAvoid(i.id, true), { 'data-i': i.id });
+  const FOOD_KIND = [['ls.kSugar', ['sugar', 'gfs', 'sweet', 'malto']], ['ls.kFat', ['palm', 'seed', 'hard']], ['ls.kAdd', ['msg', 'yeast', 'flav', 'colour', 'pres', 'nitrite', 'emul', 'phos', 'carr', 'starch', 'bha']], ['ls.kAnimal', ['pork', 'gel', 'insect']], ['ls.kOther', ['caff', 'alc', 'onion']]];
+  const PROF = [['profAlg', 'prof.alg', ''], ['profFood', 'ls.food', 'food'], ['profCos', 'ls.cos', 'cos'], ['profDiet', 'prof.diet', ''], ['profOwn', 'ls.words', 'own']];
   function renderProfile() {
     if (!$('profile')) return;
-    if (!profFirst) profFirst = new Set([...state.allergens.food.map(id => 'a:' + id), ...PRESETS.food.concat(PRESETS.cos).filter(ps => presetItem(ps)).map(ps => 'p:' + ps.key),
-      ...(state.avoidFragrance ? ['frag'] : []), ...(state.vegan ? ['vegan'] : [])]);
-    const firstOf = (arr, key) => arr.filter(x => profFirst.has(key(x))).concat(arr.filter(x => !profFirst.has(key(x))));
-    const nChosen = (id, n) => { const e = $(id); if (e) e.textContent = n ? ' · ' + t('prof.chosen', { n }) : ''; };
-    nChosen('profAlgN', state.allergens.food.length);
-    nChosen('profFoodN', PRESETS.food.filter(ps => presetItem(ps)).length);
-    nChosen('profCosN', PRESETS.cos.filter(ps => presetItem(ps)).length + (state.avoidFragrance ? 1 : 0));
-    nChosen('profDietN', state.vegan ? 1 : 0);
-    if (DBINFO) {
-      const all = LCDB.foodAllergens(LANG), mine = state.allergens.food;
-      const show = firstOf(profAllAlg ? all : all.filter(x => ALG_TOP.includes(x.id) || mine.includes(x.id)).sort((x, y) => (ALG_TOP.indexOf(x.id) + 99) % 99 - (ALG_TOP.indexOf(y.id) + 99) % 99), x => 'a:' + x.id);
-      $('profAlg').replaceChildren(...show.map(x => pchip(mine.includes(x.id), cap(x.name), () => {
-        state.allergens.food = mine.includes(x.id) ? mine.filter(i => i !== x.id) : mine.concat(x.id);
-        store.set('allergens', state.allergens);
-        renderAllergens(); renderProfile(); settingsChanged();
-      }, { 'data-p': x.id })),
-        // v2.70 (user 30 Nov: "What is this null?"): replaceChildren writes a null as the text "null" - only real nodes go in
-        ...(all.length > show.length ? [el('button', { type: 'button', class: 'pchip more', id: 'profAlgMore', text: t('prof.more', { n: all.length - show.length }), onclick: () => { profAllAlg = true; renderProfile(); } })] : []));
+    const list = profChoices(), any = state.avoid.some(i => !i.preset) || state.allergens.cos.length || list.some(c => c.on);
+    if (!profFirst) {                                                     // a fresh visit: your choices first; nothing chosen yet = all choices show
+      profFirst = new Set(list.filter(c => c.on).map(c => c.k)); profOpen.clear();
+      if (!any) ['profAlg', 'profFood', 'profCos', 'profDiet'].forEach(g => profOpen.add(g));
     }
-    $('profFood').replaceChildren(...firstOf(PRESETS.food, ps => 'p:' + ps.key).map(ps => pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })),
-      ownWordChip('profOwn'));
-    const cosChips = [['frag', pchip(!!state.avoidFragrance, t('prof.frag'), () => setFragrance(!state.avoidFragrance), { 'data-p': 'frag' })]]
-      .concat(PRESETS.cos.map(ps => ['p:' + ps.key, pchip(!!presetItem(ps), ps.name[LANG] || ps.name.en, () => togglePreset(ps), { 'data-p': ps.key })]));
-    $('profCos').replaceChildren(...firstOf(cosChips, x => x[0]).map(x => x[1]),
-      // v2.70 (user 30 Nov: "Add this option to cosmetics as well"): the same list (your words count for food and cosmetics)
-      ownWordChip('profOwnCos'));
-    // v2.46: the Vegan chip is the only vegan switch (the second switch in "Data and more" is gone)
-    $('profDiet').replaceChildren(pchip(!!state.vegan, t('prof.vegan'), () => {
-      state.vegan = !state.vegan; store.set('vegan', state.vegan); renderProfile(); settingsChanged();
-    }, { 'data-p': 'vegan' }));
+    $('profHint').hidden = !!any;
+    for (const [g, title, k] of PROF) {
+      const mine = list.filter(c => c.g === g), open = profOpen.has(g), first = mine.filter(c => profFirst.has(c.k)), rest = mine.filter(c => !profFirst.has(c.k));
+      // the button + / − is in the title line (the chips fill their rows)
+      const old = $(g + 'Add'), tog = el('button', { type: 'button', class: 'padd', id: g + 'Add', 'aria-expanded': String(open), 'aria-controls': g, 'aria-label': t(open ? 'ls.less' : 'ls.add', { g: t(title) }), onclick: () => {
+        if (open) { profOpen.delete(g); mine.forEach(c => (c.on ? profFirst.add(c.k) : profFirst.delete(c.k))); } else profOpen.add(g);
+        const f = $(g + 'Find'); if (f) f.value = '';
+        renderProfile(); const b = $(g + 'Add'); if (b) b.focus({ preventScroll: true });
+        if (!open && g === 'profOwn') $('ownInput').focus();
+      } }, icon(open ? 'M6 12h12' : ICON.plus));
+      if (old) old.replaceWith(tog); else $(g + 'H').append(tog);
+      const box = $(g + 'Box'); if (box) box.hidden = !open;
+      const mineOwn = k ? ownIn(k).map(ownChip) : [], fr = g === 'profCos' ? state.allergens.cos : [];
+      const frs = fr.length && fr.length <= 8 ? COS_ALLERGENS.filter(a => fr.includes(a.ref)).map(fragChip) : [];
+      const extra = g === 'profCos' && (open || fr.length > frs.length) ? [el('button', { type: 'button', class: 'pchip more' + (fr.length ? ' on' : ''), id: 'fragsOpen', onclick: () => openList('cosAlgBox') },
+        t('ls.fragsN', { n: fr.length > frs.length ? fr.length : COS_ALLERGENS.length || 77 }), icon(ICON.chev, 'chev'))] : [];
+      const on = first.concat(open ? [] : rest.filter(c => c.on)).map(choiceChip).concat(mineOwn, frs), chips = on.concat(open ? rest.map(choiceChip) : [], extra);
+      $(g).hidden = !chips.length;
+      // open: your choice first, then the others in full rows; foods by kind
+      const part = (name, ch) => (ch.length ? [...(name ? [el('p', { class: 'pkind', text: t(name) })] : []), el('div', { class: 'pchips pk' }, ...ch)] : []);
+      $(g).classList.toggle('open', open);                               // before the chips are measured
+      if (!open) $(g).replaceChildren(...chips);
+      else { $(g).replaceChildren(...part('', on), ...(g === 'profFood' ? FOOD_KIND.flatMap(([kn, keys]) => part(kn, rest.filter(c => keys.includes(c.p)).map(choiceChip))) : part('', rest.map(choiceChip).concat(extra))));
+        [...$(g).querySelectorAll('.pk')].slice(on.length ? 1 : 0).forEach(packChips); }
+      if (box && k !== 'own') renderFind(g);
+    }
+  }
+  function fragChip(a) { const on = state.allergens.cos.includes(a.ref); return pchip(on, niceName(a.name), () => { state.allergens.cos = on ? state.allergens.cos.filter(x => x !== a.ref) : state.allergens.cos.concat(a.ref); store.set('allergens', state.allergens); renderAllergens(); renderProfile(); settingsChanged(); }, { 'data-fr': a.ref }); }
+
+  // ---------- v3.42: search in Food and in Cosmetics ----------
+  let findT = 0;
+  // the ingredient with its names in the other label languages: "cinnamon" -> "Zimt", "канела" ... and German / Hungarian words that hold it ("Zimtpulver")
+  function linkTerms(g, shown) {
+    const names = LINKS.groups[g].flat(), en = LINKS.groups[g][0] || [], seen = new Set([LCDB.norm(shown)]), out = [shown];
+    const add = n => { if (!seen.has(n) && !n.split(' ').some((w, i, a) => a.length > 1 && seen.has(w) && w.length > 3)) { seen.add(n); out.push(n); } };
+    names.forEach(add);
+    if (en.length) { const re = new RegExp('(?:^| )(?:' + en.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?= |$)');
+      for (const x of LINKS.groups) { if (out.length > 150) break; if (x !== LINKS.groups[g] && (x[0] || []).some(n => re.test(n))) [1, 10].forEach(l => (x[l] || []).forEach(add)); } }
+    return out.join(', ');
+  }
+  function findNames(q) {   // additives and ingredients that start with the letters -> [{ name, sub, text or g }]
+    const nq = LCDB.norm(q), out = [], seen = new Set(); if (nq.length < 2) return out;
+    const addE = (e, s) => {
+      const k = String(e).toUpperCase(); if (seen.has(k)) return; seen.add(k);
+      const a = LCDB.checkFood(k, LANG).additives[0], name = a && a.name && LCDB.norm(a.name) !== LCDB.norm(k) ? cap(a.name) : k;
+      out.push({ name, sub: name === k ? '' : k, text: name.replace(/,/g, ' ') + (name === k ? '' : ', ' + k.toLowerCase()), s });
+    };
+    for (const h of LCDB.suggestNames(q, 'food', 12, LANG).filter(x => x.e).slice(0, 4)) addE(h.e, LCDB.norm(h.name) === nq || LCDB.norm(h.e) === nq ? 0 : 1.4);
+    if (LINKS) {
+      const li = LINK_LANGS.indexOf(LANG), hits = new Map();
+      for (const [n, ids] of LINKS.byName) {
+        const s = n === nq ? 0 : n.startsWith(nq) ? 1 : n.includes(' ' + nq) ? 3 : -1; if (s < 0) continue;
+        for (const [g, l] of ids) { const v = s + n.length / 100 + (l === li ? 0 : l < 3 ? 0.1 : 0.5), o = hits.get(g); if (!o || v < o.v) hits.set(g, { v, n }); }
+      }
+      for (const [g, x] of [...hits].sort((a, b) => a[1].v - b[1].v).slice(0, 14)) {
+        const e = LINKS.groups[g].flat().find(n => /^e\d{3,4}[a-z]?$/.test(n)); if (e) { addE(e, x.v); continue; }   // an additive: its number finds every name
+        const mine = (LINKS.groups[g][li] || [])[0] || x.n, name = x.n === nq && (LINKS.groups[g][li] || []).includes(x.n) ? cap(q.trim()) : showName(mine), k = LCDB.norm(name);
+        if (seen.has(k)) continue; seen.add(k);
+        out.push({ name, g, s: x.v, sub: [...new Set([0, 1, 2].map(l => (LINKS.groups[g][l] || [])[0]).concat(x.n).filter(n => n && n !== k).map(showName))].slice(0, 3).join(' · ') });
+      }
+    }
+    const num = x => /^e\d/.test(nq) ? parseInt((x.sub || x.name).slice(1), 10) || 0 : 0;   // E33 → E330, E331 …
+    return out.sort((a, b) => num(a) - num(b) || a.s - b.s).slice(0, 7);
+  }
+  const ownItem = name => state.avoid.find(i => !i.preset && LCDB.norm(termsOf(i)[0]) === LCDB.norm(name));
+  // what you type in the field of Food / Cosmetics: the chips of that group that fit, then names of the app; the last one = the word as typed
+  function renderFind(g) {
+    const f = $(g + 'Find'), box = $(g + 'Res'), q = f ? f.value.trim() : '', food = g === 'profFood', on = profOpen.has(g) && q.length >= 2;
+    if (!f) return;
+    box.hidden = !on; $(g).classList.toggle('finding', on);
+    if (!on) { box.replaceChildren(); return; }
+    const nq = LCDB.norm(q), start = n => { const x = LCDB.norm(n); return x.startsWith(nq) || x.includes(' ' + nq); };
+    const hits = nq ? profChoices().filter(c => c.g === g && (c.names.some(start) || (nq.length >= 3 && c.terms && c.terms.split(',').some(x => LCDB.norm(x).startsWith(nq))))) : [];
+    const rows = food ? findNames(q) : LCDB.suggestNames(q, 'cosmetic', 8, LANG).map(x => ({ name: niceName(x.name), text: niceName(x.name).replace(/,/g, ' ') }));
+    const frag = food || nq.length < 3 ? [] : COS_ALLERGENS.filter(a => a.names.some(n => LCDB.norm(n).startsWith(nq))).slice(0, 3), fn = new Set(frag.map(a => LCDB.norm(a.name)));
+    const chip = (name, sub, text) => { const it = ownItem(name), b = pchip(!!it, name, () => { if (it) removeAvoid(it.id, true); else addAvoid(text(), food ? 'food' : 'cos'); }); if (sub) b.append(el('small', { text: sub })); return b; };
+    const plain = cap(q.split(',')[0].trim()), same = rows.some(r => LCDB.norm(r.name) === LCDB.norm(plain)) || hits.some(c => LCDB.norm(c.name) === LCDB.norm(plain)) || fn.has(LCDB.norm(plain)), wait = food && !LINKS && linksTask;
+    box.replaceChildren(...hits.map(choiceChip), ...frag.map(fragChip), ...rows.filter(r => !fn.has(LCDB.norm(r.name)) && !hits.some(c => LCDB.norm(c.name) === LCDB.norm(r.name))).map(r => chip(r.name, /^E\d/.test(r.sub || '') ? r.sub : '', () => (r.g === undefined ? r.text : linkTerms(r.g, r.name)))),
+      ...(same || !plain || !nq || wait ? [] : [chip(plain, t('ls.justThis'), () => q)]));
+  }
+  function initFind() {
+    for (const g of ['profFood', 'profCos']) {
+      const f = $(g + 'Find'), load = () => { if (g === 'profFood' && !LINKS) linksLoad().then(() => renderFind(g)); };
+      f.addEventListener('focus', load);
+      f.addEventListener('input', () => { load(); clearTimeout(findT); findT = setTimeout(() => renderFind(g), f.value.trim() ? 120 : 0); });
+      f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); f.blur(); } else if (e.key === 'Escape') { f.value = ''; renderFind(g); } });
+    }
+    $('ownForm').addEventListener('submit', e => { e.preventDefault(); const f = $('ownInput'); if (f.value.trim()) { addAvoid(f.value, 'own'); f.value = ''; f.focus(); } });
+    let rw = 0; window.addEventListener('resize', () => { if (innerWidth !== rw && currentTab === 'list') { rw = innerWidth; renderProfile(); } });
   }
 
   // ---------- My list: allergens ----------
@@ -9731,21 +9863,13 @@
 
   // v2.36: the short line under each My list card title, so the closed cards still say what is inside
   function renderListCards() {
-    if (!$('avoidSub')) return;
-    const names = state.avoid.map(i => termsOf(i)[0]);
-    if (state.avoidFragrance) names.unshift(t('frag.chip'));
-    $('avoidSub').textContent = names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : '') : t('list.sub0');
-    const food = DBINFO ? LCDB.foodAllergens(LANG).filter(x => state.allergens.food.includes(x.id)).map(x => cap(x.name)) : [];
-    const parts = [food.slice(0, 3).join(', ') + (food.length > 3 ? ' +' + (food.length - 3) : '')].filter(Boolean);
-    if (state.allergens.cos.length) parts.push(t('alg.cosN', { n: state.allergens.cos.length }));
-    $('algSub').textContent = parts.length ? parts.join(' ') : t('alg.none');
-    const opt = id => { const s = $(id); return s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : ''; };
-    $('setSub').textContent = [opt('langSelect'), opt('themeSelect'), state.bigText ? t('set.big') : ''].filter(Boolean).join(' · ');
-    $('taughtBox').hidden = Object.keys(state.taught).length === 0;
+    if (!$('taughtRow')) return;
+    const n = Object.keys(state.taught).length;
+    $('taughtRow').hidden = !n; $('taughtCount').textContent = String(n);
   }
 
   function updateAllergenCounts() {
-    $('cosAlgCount').textContent = '(' + (state.allergens.cos.length ? t('alg.ticked', { n: state.allergens.cos.length }) + ' / ' : '') + COS_ALLERGENS.length + ')';
+    $('cosAlgCount').textContent = state.allergens.cos.length + ' / ' + COS_ALLERGENS.length;
     $('cosAlgClear').hidden = state.allergens.cos.length === 0;
     renderListCards();
     renderProfile();
@@ -10188,14 +10312,17 @@
     if (!$('ghCard')) return;
     const g = ghCfg();
     $('ghSetup').hidden = !!g; $('ghOn').hidden = !g;
+    const gs = $('ghSub'); gs.classList.toggle('bad', !!(g && g.err)); gs.classList.toggle('good', !!(g && !g.err && g.ok));
     if (!g) {
-      $('ghSub').textContent = t('gh.subNo');
+      const last = store.get('lastBackup', 0);
+      gs.textContent = last ? fmtDay(last) : t('ls.off');
       if (!$('ghRepo').value) { const o = /\.github\.io$/i.test(location.hostname) ? location.hostname.split('.')[0] : ''; $('ghRepo').value = o ? o + '/label-check-backup' : ''; }
       return;
     }
-    $('ghSub').textContent = ghBusy ? t('gh.busy') : g.err ? t('gh.subErr') : g.ok ? t('gh.subOk', { when: fmtWhen(g.ok) }) : t('gh.subWait');
-    $('ghOkTitle').textContent = t('gh.on', { repo: g.repo });
-    $('ghOkSub').textContent = g.ok ? t('gh.onSub', { when: fmtWhen(g.ok), n: g.n || 0, p: g.np || 0 }) : t('gh.subWait');
+    gs.textContent = ghBusy ? t('gh.busy') : g.err ? t('ls.notWork') : g.ok ? fmtWhen(g.ok) : '…';
+    $('ghOkTitle').textContent = g.ok ? fmtWhen(g.ok) : t('gh.subWait');
+    $('ghOkSub').textContent = g.ok ? tn('ls.ghP', g.n || 0) + ' · ' + tn('ls.ghF', g.np || 0) : '';
+    $('ghOkRepo').textContent = 'GitHub · ' + t('ls.ghAuto').toLowerCase() + '\n' + g.repo;
     $('ghErr').hidden = !g.err; $('ghErr').textContent = g.err ? g.err.text : '';
     $('ghClassic').hidden = !/^ghp_/.test(g.token || '');                // v2.56 (review): an old-style key opens all repos
     $('ghNow').disabled = $('ghRestore').disabled = ghBusy;
@@ -10221,7 +10348,8 @@
     document.querySelectorAll('#histFilter button').forEach(b => b.setAttribute('aria-pressed', String(f === 'favs')));
     $('histAll').hidden = f === 'favs';
     $('histFavs').hidden = f !== 'favs';
-    $('histCount').hidden = f === 'favs';
+    if (f === 'favs') state.histV = null;
+    document.querySelectorAll('#histCount .hc').forEach(b => { if (f === 'favs') b.setAttribute('aria-pressed', 'false'); });
   }
 
   // The barcode number box opens from a link (it is not needed often).
@@ -10261,7 +10389,7 @@
     if (tab !== 'scan') { stopCamera(); sheetOff(); }                  // v3.15: no sheet over another tab
     else fitSoon();
     if (tab !== 'history' && histEditing) setHistEdit(false);   // v2.82
-    if (tab === 'list') { profFirst = null; renderProfile(); }   // v2.82: your choices first, fresh each visit (fixed while you tap)
+    if (tab === 'list') { profFirst = null; ['profFoodFind', 'profCosFind', 'ownInput'].forEach(x => { $(x).value = ''; }); listView(''); renderProfile(); }   // v2.82: your choices first, fresh each visit (fixed while you tap)
     if (tab === 'history') ghAnswers();                          // v2.83
     window.scrollTo({ top: 0 });
   }
@@ -10295,6 +10423,7 @@
   function go(tab) {
     hideDetail();
     if (tab === currentTab) {
+      if (tab === 'list' && $('tab-list').dataset.view) listHome();      // v3.42: My lists again = back to the lists
       if (tab === 'scan' && !atHome()) goHome();                         // v3.18: Scan = the start screen
       return;
     }
@@ -10356,6 +10485,7 @@
     if (st.view !== 'scan' && !st.sheet && (stream || camStarting || $('scanner').classList.contains('scanning'))) stopCamera();   // v2.60 (v3.15: not under a sheet)
     if (!st.detail) hideDetail();
     if (st.tab !== currentTab) setTab(st.tab);
+    if (st.tab === 'list') listView(st.lv || '');
     if (st.tab !== 'scan') { if (!$('result').hidden) showScanner(); return; }   // v2.49: Back past a product closes it (Scan shows the start screen again)
     if (st.view === 'result') {
       const p = state.current && state.current.p.code === st.code ? state.current.p : productBy(st.code);
@@ -10473,7 +10603,7 @@
     const box = $('logBox');
     if (!box) return;
     const l = scanLog(), st = logStats(l);
-    $('logCount').textContent = l.length ? '(' + l.length + ')' : '';
+    $('logCount').textContent = l.length ? String(l.length) : '';
     if (!l.length) { box.replaceChildren(el('p', { class: 'empty', text: t('log.empty') })); return; }
     const tile = (v, k, cls) => el('div', { class: 'logtile' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('small', { text: t(k) }));
     const rows = l.slice(-30).reverse().map(e => {
@@ -10485,11 +10615,11 @@
             (e.found && e.path !== 'barcode' ? ' · ' + tn('log.toFix', e.fix || 0) + (e.fixed ? ' · ' + tn('log.fixed', e.fixed) : '') : '') })),
         el('span', { class: 'logs' + (e.ms > LOG_GOAL ? ' slow' : ' ok'), text: secs(e.ms) + ' s' }));
     });
-    const copy = el('button', { type: 'button', class: 'btn', id: 'logCopy', text: t('log.copy'), onclick: async () => {
+    const copy = el('button', { type: 'button', class: 'btn btn-ghost', id: 'logCopy', text: t('log.copy'), onclick: async () => {
       const x = scanLogExport(), text = 'Label Check scan log\n' + JSON.stringify(x.stats) + '\n' + x.lines.join('\n');
       try { await navigator.clipboard.writeText(text); toast(t('log.copied')); } catch (e) { toast(t('log.copyFail')); }
     } });
-    const clear = el('button', { type: 'button', class: 'btn ghost', id: 'logClear', text: t('log.clear'), onclick: e => {
+    const clear = el('button', { type: 'button', class: 'btn btn-ghost', id: 'logClear', text: t('log.clear'), onclick: e => {
       if (Date.now() - logClearAt > 4000) { logClearAt = Date.now(); e.target.textContent = t('log.clearAgain'); return; }
       logClearAt = 0; store.set('scanLog', []); renderScanLog(); toast(t('log.cleared'));
     } });
@@ -10575,7 +10705,8 @@
     initCam();
     $('torchBtn').addEventListener('click', toggleTorch);
     document.querySelectorAll('#histFilter button').forEach(b => b.addEventListener('click', () => setHistFilter(b.dataset.f, true)));
-    $('histSearch').addEventListener('input', e => { state.histQ = e.target.value; renderHistory(); });
+    $('histSearch').addEventListener('input', e => { state.histQ = e.target.value; if ($('histAll').hidden) setHistFilter('all'); renderHistory(); });   // v3.42: a search leaves the favourites
+    initFind();
     $('offGet').addEventListener('click', getOfflineReaders);
     $('recentAll').addEventListener('click', () => go('history'));
     document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', closePanel));
@@ -10637,7 +10768,7 @@
       clearTimeout(kindTimer); kindTimer = setTimeout(updateKindGuess, 400);
       clearTimeout(fixTimer); fixTimer = setTimeout(renderFixes, 700);
     });
-    $('bkSave').addEventListener('click', () => { if (!ghCfg()) { exportBackup(); return; } go('list'); listPart('set'); $('ghCard').open = true; setTimeout(() => $('ghCard').scrollIntoView({ block: 'start', behavior: smooth() }), 80); });
+    $('bkSave').addEventListener('click', () => { if (!ghCfg()) { exportBackup(); return; } go('list'); openList('set'); openList('ghCard'); });
     $('bkLater').addEventListener('click', () => { store.set('backupLater', Date.now()); renderStart(); });
     $('updReload').addEventListener('click', () => location.reload());
     $('shareClaude').addEventListener('click', () => { if (ocrFile) shareToClaude(ocrFile); else { claudeNext = true; $('photoInput').click(); } });
@@ -10671,12 +10802,9 @@
     $('histCheckRow').addEventListener('click', openCheck);
     $('chkFile').addEventListener('change', async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importAnswer(await f.text()); });
     $('chkPasteBtn').addEventListener('click', () => { if (importAnswer($('chkPaste').value)) { $('chkPaste').value = ''; $('chkPasteFold').open = false; } });
-    listPart(store.get('listPart', 'lists'), false);
-    $('listParts').addEventListener('click', e => {
-      const b = e.target.closest('.seg[data-part]'); if (!b) return;
-      listPart(b.dataset.part); window.scrollTo({ top: 0 });
-    });
-    $('packCard').addEventListener('toggle', () => { if ($('packCard').open) packInfo().then(renderPack); });
+    document.querySelectorAll('#tab-list [data-lv]').forEach(b => b.addEventListener('click', () => openList(b.dataset.lv)));
+    $('listBack').addEventListener('click', () => { try { history.back(); } catch (e) { openList(''); } });
+    listView('');
     $('camStartSwitch').addEventListener('change', e => { store.set('camStart', e.target.checked); setTimeout(renderListCards, 0); });
     $('vibSwitch').addEventListener('change', e => { state.vibrate = e.target.checked; store.set('vibrate', state.vibrate); if (state.vibrate) buzz('ok'); });
     try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* old browser */ }
@@ -10686,7 +10814,7 @@
     $('ghNow').addEventListener('click', () => ghBackup(true, true));
     $('ghRestore').addEventListener('click', ghRestore);
     $('ghOff').addEventListener('click', ghOff);
-    $('ghCard').addEventListener('toggle', () => { if ($('ghCard').open) renderGh(); });
+    $('ghSetBtn').addEventListener('click', () => { const f = $('ghForm'); f.hidden = !f.hidden; $('ghSetBtn').setAttribute('aria-expanded', String(!f.hidden)); });
     $('importInput').addEventListener('change', importBackup);
     $('shareProdBtn').addEventListener('click', shareProducts);
     $('prodInput').addEventListener('change', importProducts);
@@ -10710,7 +10838,7 @@
     renderFavs();
     renderHistory();
     renderRules();
-    Promise.all([dbReady, ownReady, frontLoad()]).then(() => { renderRules(); renderAllergens(); renderTaught(); renderFavs(); renderHistory(); renderPack(); renderToCheckRow(); renderGh(); recallsReady.then(recallWatch); });
+    Promise.all([dbReady, ownReady, frontLoad()]).then(() => { renderRules(); renderAllergens(); renderTaught(); renderFavs(); renderHistory(); renderPack(); renderToCheckRow(); renderGh(); renderScanLog(); recallsReady.then(recallWatch); });
     // v2.44: the pack updates and the GitHub backup run by themselves (a few seconds after the start, when back online, when you come back to the app)
     const autoJobs = () => { packAuto(); ghMaybe(); ghAnswers(); };   // v2.83: + Claude's answers
     setTimeout(autoJobs, 4000);
@@ -10951,12 +11079,12 @@
       const have = meta[part], pi = info && info.parts && info.parts[part], on = want.includes(part);
       const busy = packBusy && packBusy.part === part, newer = have && pi && pi.file && info.date > have.date;
       const st = busy ? t('pack.busy')
-        : have ? tn('pack.have', have.n, { n: fmtNum(have.n), date: fmtDate(Date.parse(have.date)) }) + (newer ? ' · ' + t('pack.newer') : '')
-        : pi ? (on ? t('pack.wait') + ' · ' + fmtMB(pi.bytes) : t('pack.no', { mb: fmtMB(pi.bytes) }))
+        : have ? fmtNum(have.n) + ' · ' + fmtDate(Date.parse(have.date)) + (newer ? ' · ' + t('pack.newer') : '')
+        : pi ? (on ? t('pack.wait') + ' · ' + fmtMB(pi.bytes) : fmtMB(pi.bytes))
         : info && packInfoCache ? (on ? t('pack.wait') : t('pack.notReady'))
         : info === null && packInfoCache ? t('pack.notReady') : on ? t('pack.wait') : t('pack.noInfo');
-      return el('div', { class: 'setting packset', 'data-part': part },
-        el('label', { class: 'grow', for: 'packSw-' + part }, el('span', { text: t('pack.' + part) }), el('span', { class: 'sub', id: 'packState-' + part, text: st })),
+      return el('div', { class: 'lrow packset', 'data-part': part },
+        el('label', { class: 'lt', for: 'packSw-' + part }, el('span', { text: t('pack.' + part) }), el('small', { id: 'packState-' + part, text: st })),
         el('span', { class: 'switch' }, el('input', { type: 'checkbox', role: 'switch', id: 'packSw-' + part, checked: on || null,
           onchange: e => packToggle(part, e.target.checked, e.target) })));
     });
@@ -10967,18 +11095,16 @@
     if (!top.length || !rest.length) $('packRows').replaceChildren(...rows);
     else {
       const more = el('details', { class: 'fold packmore', id: 'packMore' },
-        el('summary', {}, el('span', { text: t('pack.more') }), ' ', el('span', { class: 'count', text: '(' + rest.length + ')' })), ...rest);
+        el('summary', { class: 'lrow' }, el('span', { class: 'lt', text: t('pack.more') }), el('span', { class: 'lv', text: String(rest.length) }), icon(ICON.chev, 'chev')), ...rest);
       more.open = packMoreOpen;
       more.addEventListener('toggle', () => { packMoreOpen = more.open; });
       $('packRows').replaceChildren(...top, more);
     }
-    const extra = PACK_PARTS.filter(p => p !== 'main' && meta[p]).map(p => t('pack.' + p));
-    let sub = meta.main ? tn('pack.have', meta.main.n, { n: fmtNum(meta.main.n), date: fmtDate(Date.parse(meta.main.date)) }) : extra.length ? '' : t('pack.subNo');
-    if (extra.length) sub += (sub ? ' · ' : '') + '+ ' + extra.join(', ');
-    $('packSub').textContent = sub;
+    const nAll = PACK_PARTS.reduce((x, p) => x + ((meta[p] && meta[p].n) || 0), 0);
+    $('packSub').textContent = nAll ? fmtNum(nAll) : t('ls.off');
     const last = store.get('packCheck', 0);
     $('packAuto').hidden = !want.length;
-    $('packAutoSub').textContent = t('pack.autoSub', { when: last ? fmtDay(last) : t('pack.notYet') });
+    $('packAutoSub').textContent = t('ls.packAuto', { when: last ? fmtDay(last) : t('pack.notYet') });
     renderPackBar();
   }
 
@@ -11190,7 +11316,7 @@
       row.setAttribute('aria-label', t('chk.row') + ': ' + full);
     }
     const h = $('histCheckRow');
-    if (h) { h.hidden = !show; if (show) $('histCheckSub').replaceChildren(...chkRowSub(c)); }
+    if (h) { h.hidden = !show; if (show) { $('histCheckSub').replaceChildren(...[...$('toCheckSub').childNodes].map(x => x.cloneNode(true))); h.setAttribute('aria-label', row.getAttribute('aria-label')); } }
   }
   function openCheck() {
     if (currentTab !== 'scan') setTab('scan');   // v2.47: it opens from History too
@@ -11208,8 +11334,7 @@
   function chkRow(p, scan, tag, sub) {
     return el('li', {}, el('button', { type: 'button', class: 'qrow', onclick: () => openSaved(p.code) },
       el('span', { class: 'thumb', 'aria-hidden': 'true' }, icon(scan ? ICON.code : ICON.cam || 'M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7z')),
-      el('span', { class: 'qtx' }, el('strong', { text: p.name || (scan && firstNames(p)) || t('chk.noName') }), el('small', { text: sub })),
-      el('span', { class: 'tag ' + tag, text: t(tag === 'new' ? 'chk.tagNew' : tag === 'done' ? 'chk.tagDone' : 'chk.tagWait') })));
+      el('span', { class: 'qtx' }, el('strong', { text: p.name || firstNames(p) || t('chk.noName') }), sub ? el('small', { text: sub }) : null), icon(ICON.chev, 'chev')));
   }
   async function renderCheck() {
     const c = chkState(), repo = c.repo, last = c.last;
@@ -11219,7 +11344,7 @@
     // 3 steps: 1 send, 2 your turn (write "check" / send the file), 3 the answer; the step that is now is marked
     const cur = st === 'new' ? 1 : st === 'wait' ? 2 : st === 'done' ? 4 : 0;
     document.querySelectorAll('#chkSteps li').forEach(li => {
-      const n = +li.dataset.s, key = (repo ? 'chk.t' : 'chk.f') + n, sp = li.querySelector('span'), i = li.querySelector('i');
+      const n = +li.dataset.s, key = repo && n === 2 && st === 'wait' ? 'chk.pillTurn' : (repo ? 'ls.s' : 'ls.f') + n, sp = li.querySelector('span'), i = li.querySelector('i');
       sp.dataset.t = key; sp.textContent = t(key);
       li.classList.toggle('done', n < cur); li.classList.toggle('now', n === cur); li.classList.toggle('go', n === cur && st === 'new');
       i.textContent = n < cur ? '✓' : String(n);
@@ -11227,44 +11352,40 @@
     const kw = (s, w) => { const i = s.indexOf(w); return i < 0 ? [s] : [s.slice(0, i), el('b', { class: 'kw', text: w }), s.slice(i + w.length)]; };
     $('chkTurn').hidden = st !== 'wait';
     if (st === 'wait') {
-      $('chkTurnText').replaceChildren(el('b', { text: t('chk.turnLead') }), ' ', ...kw(t(repo ? 'chk.turn' : 'chk.turnFile'), 'check'));
-      $('chkTurnSub').textContent = t(repo ? 'chk.turnSub' : 'chk.turnFileSub');
+      $('chkTurnText').replaceChildren(...kw(t(repo ? 'ls.turn' : 'ls.turnFile'), 'check'));
     }
-    $('chkDone').hidden = st !== 'done';
-    if (st === 'done') { $('chkDoneTitle').textContent = t('chk.doneT'); $('chkDoneSub').textContent = tn('chk.doneS', c.la.n || 0); }
     const nPh = new Map(await Promise.all(toCheck().map(p => getPhotos(p.code).then(l => [p.code, l.length]))));
-    const photoRow = (p, tag) => chkRow(p, false, tag, [fmtDay(p.fetchedAt), t('chk.photoRow'), nPh.get(p.code) ? tn('chk.photos', nPh.get(p.code)) : t('chk.noPhoto'),
-      p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : ''].filter(Boolean).join(' · '));
-    const scanRow = (p, tag) => chkRow(p, true, tag, [fmtDay(p.fetchedAt), t('chk.scanRow'), p.claude && p.claude.changed ? t('hist.changed') : chkFrom(p)].filter(Boolean).join(' · '));
+    const photoRow = (p, tag) => chkRow(p, false, tag, p.claudeNote ? t('chk.claudeNote', { note: p.claudeNote }) : '');
+    const scanRow = (p, tag) => chkRow(p, true, tag, p.claude && p.claude.changed ? t('hist.changed') : String(p.ingredientsText || '').trim() ? '' : t('chk.noList'));
     // list 1: what goes now (or, when the answer came, what Claude checked)
     let rows1 = [], head1 = '', when1 = '';
-    if (nNew) { rows1 = c.waiting.map(p => photoRow(p, 'new')).concat(c.scans.map(p => scanRow(p, 'new'))); head1 = t('chk.lhNew', { n: nNew }); when1 = t('chk.notSent'); }
+    if (nNew) { rows1 = c.waiting.map(p => photoRow(p, 'new')).concat(c.scans.map(p => scanRow(p, 'new'))); head1 = t('ls.new') + ' · ' + nNew; when1 = ''; }
     else if (st === 'done') {
       const ps = (c.la.codes || []).map(code => productBy(code)).filter(Boolean);
-      rows1 = ps.map(p => chkRow(p, p.source !== 'label', 'done', [p.source === 'label' ? t('chk.photoRow') : t('chk.scanRow'), p.claudeNote || (p.claude && p.claude.note) || ''].filter(Boolean).join(' · ')));
-      head1 = t('chk.lhDone', { n: c.la.n || ps.length }); when1 = fmtDay(c.la.at);
+      rows1 = ps.map(p => chkRow(p, p.source !== 'label', 'done', p.claudeNote || (p.claude && p.claude.note) || ''));
+      head1 = t('ls.checked') + ' · ' + (c.la.n || ps.length); when1 = fmtDay(c.la.at);
     }
     $('chkHeadRow').hidden = !head1; $('chkHead').hidden = !head1;
     $('chkHead').textContent = head1; $('chkHeadWhen').textContent = when1;
     $('chkList').replaceChildren(...rows1);
     // list 2: sent, waiting for the answer (always open)
     $('chkWaitRow').hidden = !nSent;
-    $('chkWaitHead').textContent = t('chk.lhWait', { n: nSent });
-    $('chkWaitWhen').textContent = c.sentAt ? t('chk.sentWhen', { when: fmtDay(c.sentAt) }) : '';
+    $('chkWaitHead').textContent = t('ls.sent') + ' · ' + nSent;
+    $('chkWaitWhen').textContent = c.sentAt ? fmtDay(c.sentAt) : '';
     $('chkSentList').replaceChildren(...c.sentP.map(p => photoRow(p, 'sent')), ...c.sentS.map(p => scanRow(p, 'sent')));
     $('chkEmpty').hidden = st !== 'none';
     // v2.79: only the new ones go; the file way can send the photo reads again (the private backup has them already)
     const again = !nNew && c.sentP.length > 0 && !(repo && last);
-    $('chkSend').textContent = nNew ? tn('chk.send', nNew) : again ? tn('chk.sendAgain', c.sentP.length) : t('chk.nothing');
+    $('chkSendT').textContent = nNew ? t('ls.send', { n: nNew }) : again ? t('ls.again', { n: c.sentP.length }) : t('chk.nothing');
     $('chkSend').disabled = !nNew && !again;
     $('chkSend').hidden = !nNew && !again;
     // with the private backup the answer comes by itself: "Import answer" moves into the fold
     const pf = $('chkPasteFold'), imp = $('chkImport'), sum = $('chkPasteSum');
     if (repo && imp.parentElement !== pf) sum.after(imp);
     if (!repo && imp.parentElement === pf) $('chkSend').after(imp);
-    sum.dataset.t = repo ? 'chk.foldRepo' : 'chk.paste'; sum.textContent = t(sum.dataset.t);
+    sum.dataset.t = repo ? 'chk.import' : 'ls.paste'; sum.textContent = t(sum.dataset.t);
     const la = c.la;
-    $('chkLast').textContent = la && la.at && st !== 'done' ? tn('chk.earlier', la.n || 0, { date: fmtDay(la.at) }) : '';
+    $('chkLast').textContent = la && la.at && st !== 'done' ? t('ls.last', { date: fmtDay(la.at), n: la.n || 0 }) : '';
     renderToCheckRow();
   }
   async function sendCheck() {
@@ -11441,12 +11562,11 @@
     const st = $('offState'), btn = $('offGet');
     if (!missing) { st.textContent = t('off.noCache'); btn.hidden = true; return; }
     const have = OCR_ALL.filter(l => !missing.includes('ocr/lang/' + l + '.traineddata.gz'));
-    st.textContent = have.length === OCR_ALL.length && missing.length === 0 ? t('off.all')
-      : t('off.have', { list: have.length ? have.map(l => OCR_NAMES[l]).join(', ') : t('off.none'), n: have.length, of: OCR_ALL.length });
+    st.textContent = (have.length === OCR_ALL.length && !missing.length ? '✓ ' : '') + t('ls.langs', { n: have.length, of: OCR_ALL.length });
     const mb = missing.reduce((s, f) => s + (PADDLE_MB[f.split('/').pop()] || OCR_MB[(f.match(/lang\/(\w+)\./) || [])[1]] || (f.endsWith('.wasm') ? 2.9 : 0.1)), 0);
     btn.hidden = missing.length === 0;
     btn.disabled = false;
-    btn.textContent = t('off.get', { mb: Math.max(1, Math.round(mb)) });
+    btn.textContent = t('ls.get', { mb: Math.max(1, Math.round(mb)) });
   }
   async function getOfflineReaders() {
     const missing = await offlineMissing();
