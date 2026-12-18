@@ -1762,8 +1762,7 @@
           const x = items.find(y => unkState(y));
           if (!x) return;
           toggleDetails(true);
-          const k = a.rows.indexOf(x.r), b = document.querySelectorAll('#details .strip button')[k];
-          jumpTo(x.r.i, b || null);
+          jumpTo(x.r.i);
         } })) : null,
       you ? el('p', { class: 'qyou', text: tn(by === 'claude' ? 'cnt.claude' : 'cnt.you', you) }) : null);
   }
@@ -2001,6 +2000,90 @@
     msheet('algSheet', t('ans.algs'), el('h3', { class: 'msh', text: t('ans.algs') }), el('div', { class: 'ansrows' }, rows.map(r =>
       ansRow('info', rdot(null, 'info'), rowTitle(r).title, '', [...new Set((r.allergens || []).filter(x => !x.trace).map(x => cap(x.name)))].join(', '), () => closeMore().then(() => openDetail(r.i))))));
   }
+  // ---------- v3.43 (user 18 Dec, mockup 6: "Answer C · in it on · 100 g on · most off · checked on | Strip C") ----------
+  // Under the tiles: "In it" = what the names are, by kind (the 11 "info" of a shower gel = 6 fragrance allergens, 3 preservatives,
+  // 2 colours; the fragrance; food: the additives), "Per 100 g" for food with numbers (Nutri-Score, NOVA, fat, saturates, sugars,
+  // salt: low / medium / high by the UK front-of-pack limits), "Checked with" (EU lists, your allergens, your lists; a tap = My lists).
+  const GRANK = { red: 4, orange: 3, info: 2, green: 1, nodata: 0 };
+  function inItBox(p, a) {
+    const rows = a.rows, out = [], cos = p.kind === 'cosmetic' || p.kind === 'household';
+    const annex = r => JSON.stringify(((r.src && r.src.reasons) || []).map(x => x.source && x.source.label));
+    const top = list => list.reduce((g, r) => (GRANK[r.accepted ? 'orange' : r.group] > GRANK[g] ? (r.accepted ? 'orange' : r.group) : g), 'nodata');
+    const names = (list, n) => { const xs = [...new Set(list.map(r => r.label))]; return xs.slice(0, n).join(', ') + (xs.length > n ? ' +' + (xs.length - n) : ''); };
+    const add = (key, list, n) => { if (list.length) out.push([top(list), tn(key, list.length), names(list, n || 3), list]); };
+    if (cos) {
+      const fa = rows.filter(r => r.fragrance && r.allergen), used = new Set(fa);
+      const of = test => { const l = rows.filter(r => !used.has(r) && test(r)); l.forEach(r => used.add(r)); return l; };
+      const pr = of(r => /Annex V\b/.test(annex(r))), co = of(r => /Annex IV\b/.test(annex(r)) || /^CI \d{5}\b/i.test(r.label)), uv = of(r => /Annex VI\b/.test(annex(r)));
+      const rest = rows.filter(r => !used.has(r) && (r.group === 'info'));
+      add('ans.fa', fa); add('ans.pres', pr); add('ans.col', co); add('ans.uv', uv); add('ans.oth', rest);
+      const fr = rows.filter(r => r.fragrance && !r.allergen);
+      if (fr.length) out.push([top(fr), t('ans.frag'), names(fr, 3), fr]);
+    } else {
+      const ad = rows.filter(r => r.additives && r.additives.length);
+      const codes = [...new Set(ad.flatMap(r => r.additives.map(x => String(x.code || x.e || '').replace(/^E(\d+)([A-Z])$/, (m, d, l) => 'E' + d + l.toLowerCase()))).filter(Boolean))];
+      if (ad.length) out.push([top(ad), tn('ans.add', codes.length || ad.length), codes.slice(0, 6).join(', ') + (codes.length > 6 ? ' +' + (codes.length - 6) : ''), ad]);
+    }
+    if (!out.length) return null;
+    return el('div', { class: 'g2more', id: 'qInIt' }, el('h3', { class: 'g2h', text: t('ans.inIt') }),
+      el('div', { class: 'ansrows' }, out.map(([g, n, s, list]) => ansRow(g, rdot(null, g), n, s, '', e => (list.length === 1 ? openDetail(list[0].i, e.currentTarget) : openGroup(g))))));
+  }
+  function per100Box(p) {
+    if (p.kind === 'cosmetic' || p.kind === 'household') return null;
+    const n = p.nut || {}, has = v => v !== null && v !== undefined && v !== '' && isFinite(+v), ml = !!n.ml;
+    // UK front-of-pack limits per 100 g (drinks per 100 ml): low ≤ the first number, high > the second
+    const L = [['ans.fat', n.fat, ml ? [1.5, 8.75] : [3, 17.5]], ['ans.sat', n.sat, ml ? [0.75, 2.5] : [1.5, 5]], ['ans.sug', n.sugar, ml ? [2.5, 11.25] : [5, 22.5]], ['ans.salt', n.salt, ml ? [0.3, 0.75] : [0.3, 1.5]]].filter(x => has(x[1]));
+    const ns = /^[a-e]$/i.test(p.nutriscore || '') ? p.nutriscore.toLowerCase() : '', nova = [1, 2, 3, 4].includes(+p.nova) ? +p.nova : 0;
+    if (!L.length && !ns && !nova) return null;
+    const f = x => String(+(+x).toFixed(x >= 10 ? 0 : x >= 1 ? 1 : 2)).replace('.', LANG === 'en' ? '.' : ',');
+    return el('div', { class: 'g2more', id: 'qPer100' }, el('h3', { class: 'g2h', text: t(ml ? 'ans.per100ml' : 'ans.per100') }),
+      el('div', { class: 'g2card' },
+        ns || nova ? el('div', { class: 'g2badges' },
+          ns ? el('span', { class: 'nscore', role: 'img', 'aria-label': t('chip.nutri', { g: ns.toUpperCase() }) }, ...'abcde'.split('').map(c => el('i', { class: c === ns ? 'on' : null, text: c.toUpperCase() }))) : null,
+          nova ? el('span', { class: 'nova', text: 'NOVA ' + nova + ' · ' + t('nova.' + nova) }) : null) : null,
+        L.length ? el('div', { class: 'nlev n' + L.length }, L.map(([k, v, [lo, hi]]) => {
+          const lv = +v <= lo ? 0 : +v > hi ? 2 : 1;
+          return el('div', { class: 'nl l' + lv }, el('small', { text: t(k) }), el('b', { text: f(v) + '\u00a0g' }), el('span', { class: 'lv', text: t('ans.lv' + lv) }));
+        })) : null));
+  }
+  function checkedBox(p) {
+    const cos = p.kind === 'cosmetic' || p.kind === 'household', parts = [t('ans.chkEU')];
+    if (cos) { const n = state.allergens.cos.length; if (n) parts.push(t('ans.chkFa', { n })); }
+    else {
+      const nm = new Map(LCDB.foodAllergens(LANG).map(x => [x.id, x.name]));
+      const mine = state.allergens.food.map(id => cap(nm.get(id) || id));
+      parts.push(mine.length ? t('ans.chkAlg', { x: mine.join(', ') }) : t('ans.chkNoAlg'));
+    }
+    const words = state.avoid.filter(i => (cos ? kOf(i) !== 'food' : kOf(i) !== 'cos')).length;
+    if (words) parts.push(t('ans.chkLists', { n: words }));
+    return el('button', { type: 'button', class: 'g2card g2chk', id: 'qChecked', onclick: () => { const b = document.querySelector('.tabbar button[data-go=list]'); if (b) b.click(); } },
+      el('div', {}, el('span', { class: 'g2h', text: t('ans.chk') }), el('ul', {}, parts.map(x => el('li', { text: x })))), icon(ICON.chev, 'chev'));
+  }
+
+  // v3.43 (mockup 6 "Strip C"): the colour strip had no words (user 18 Dec: "this random string of colors without context gives no info");
+  // a switch "Groups | Label order" takes its place. Label order = every name in the order of the label, with its colour; a tap = its screen.
+  function orderSwitch(a) {
+    if (a.verdict === 'unknown' || !a.rows.length || a.noList) return null;
+    const b = (on, k) => el('button', { type: 'button', class: 'seg', 'aria-pressed': String(!!state.ingOrder === on), text: t(k), onclick: () => setOrder(on) });
+    return el('div', { class: 'ordsegs', id: 'ordSegs', role: 'group', 'aria-label': t('ord.aria') }, b(false, 'ord.groups'), b(true, 'ord.label'));
+  }
+  function setOrder(on) {
+    state.ingOrder = !!on;
+    document.querySelectorAll('#ordSegs .seg').forEach((x, i) => x.setAttribute('aria-pressed', String(!!i === state.ingOrder)));
+    const d = $('details'); if (d) d.classList.toggle('lo', state.ingOrder && !!$('lorder'));
+  }
+  function orderList(p, a, fx) {
+    if (a.verdict === 'unknown' || !a.rows.length || a.noList) return null;
+    // the names the app did not recognise are striped, as in the count bar on the answer card (v2.81)
+    const unk = new Set(p && !okedBy(p) ? readItems(p, a).filter(x => unkState(x) && x.r.group !== 'red' && x.r.group !== 'orange').map(x => x.r) : []);
+    return el('ol', { class: 'lorder', id: 'lorder', 'aria-label': t('ord.label') }, a.rows.map(r => {
+      const g = r.accepted ? 'orange' : r.group, title = (r.pos ? '#' + r.pos + ' ' : '') + r.label + (r.part ? ' · ' + t('d.part', { name: r.part }) : '');
+      return el('li', { 'data-i': r.i }, el('button', { type: 'button', class: 'g-' + g + (unk.has(r) ? ' unk' : '') + (fx.has(r) ? ' fx' : ''), title, 'aria-label': title + ', ' + t('g.' + r.group),
+        onclick: e => openDetail(r.i, e.currentTarget) },
+        el('span', { class: 'pos', text: r.pos ? '#' + r.pos : '–' }), el('i', { class: 'dot g-' + g, 'aria-hidden': 'true' }),
+        el('span', { class: 'nm' }, r.label, r.part ? el('small', { text: t('d.part', { name: r.part }) }) : null)));
+    }));
+  }
   function g2Card(p, a, rc, ask2, askK) {
     const v = shownV(a), word = t('v.' + v), items = readItems(p, a), fx = fixOf(p, items), seg = ringOf(items, fx);
     const nOf = c => seg.filter(x => x === c).length, fixN = fx.length, go = () => fixOpen(p, a, rc);
@@ -2062,6 +2145,7 @@
       el('button', { type: 'button', class: 'qaccbtn undo', text: t('qa.undoAccept'), 'aria-label': t('qa.undoAria', { name: r.label }), onclick: () => acceptRow(p, r, false) })))) : null;
     return el('section', { class: 'qa g2 v-' + v, id: 'answer', 'aria-label': word }, ...[
       hero, rows.length ? el('div', { class: 'ansrows', id: 'qList' }, rows) : null, card, second, tileRow,
+      inItBox(p, a), per100Box(p), a.rows.length ? checkedBox(p) : null,   // v3.43 (mockup 6, Answer C)
       why2 ? el('p', { class: 'g2small', id: 'capHint', text: why2 }) : null,
       shortDbList(p, a) ? el('div', { class: 'qshort', id: 'qShort' }, icon(ICON.info), el('p', { text: t('short.note') })) : null,
       chgLine(p),
@@ -2217,23 +2301,7 @@
       el('strong', { text: t(a.meds.some(m => m.warn) ? 'med.head' : 'med.none') }),
       a.meds.some(m => m.warn) ? el('ul', {}, a.meds.filter(m => m.warn).map(m => el('li', {}, el('b', { text: m.name + ': ' }), m.warn))) : null) : null;
     // v3.41: the answer says what and why; here only what it does not say
-    return el('div', { class: 'dtop', id: 'dtop' }, ...(a.verdict === 'partial' ? answerLines(a, p) : []), knownLine(p, a), doseAll, medAll, a.supplement ? el('p', { class: 'qk1', id: 'suppNote', text: t('note.supp') }) : null, stripOf(a, p));
-  }
-
-  // The colour strip (label order; a tap jumps to the ingredient). v2.34: at the top of "Details" (it was on the answer card).
-  // Not when the photo text may not be the list (it would show colours of the wrong text).
-  function stripOf(a, p) {
-    if (a.verdict === 'unknown' || !a.rows.length || a.noList) return null;
-    // v2.81: the names the app did not recognise are striped here too, as in the count bar on the answer card
-    const unk = new Set(p && !okedBy(p) ? readItems(p, a).filter(x => unkState(x) && x.r.group !== 'red' && x.r.group !== 'orange').map(x => x.r) : []);
-    return el('div', { class: 'dstrip' },
-      el('div', { class: 'strip' + (a.rows.length > 30 ? ' dense' : ''), role: 'group', 'aria-label': t('strip.aria') },
-        a.rows.map(r => el('button', {
-          type: 'button', class: 'g-' + (r.accepted ? 'orange' : r.group) + (unk.has(r) ? ' unk' : ''),
-          title: (r.pos ? '#' + r.pos + ' ' : '') + r.label + (r.part ? ' · ' + t('d.part', { name: r.part }) : ''),
-          'aria-label': (r.pos ? '#' + r.pos + ' ' : '') + r.label + ', ' + t('g.' + r.group),
-          onclick: e => { toggleDetails(true); jumpTo(r.i, e.currentTarget); }
-        }))));
+    return el('div', { class: 'dtop', id: 'dtop' }, ...(a.verdict === 'partial' ? answerLines(a, p) : []), knownLine(p, a), doseAll, medAll, a.supplement ? el('p', { class: 'qk1', id: 'suppNote', text: t('note.supp') }) : null, orderSwitch(a));   // v3.43: the switch in place of the strip
   }
 
   // v3.41: only for "Not sure yet": what is missing and "Fix the text" (the rows of the answer say the rest)
@@ -2478,7 +2546,7 @@
     const box = $('groups');
     if (!box || !state.current) return;
     const { a, p } = state.current;
-    if (a.verdict === 'unknown') { box.replaceChildren(); return; }
+    if (a.verdict === 'unknown') { box.replaceChildren(); const lo = $('lorder'); if (lo) lo.remove(); return; }
     const cosmeticKind = p.kind === 'cosmetic' || p.kind === 'household';
     const parts = [];
     // v3.41: the names to fix are their own group on top (before: counted as "Clear": tile 4, group 6). The head opens "Fix names" (a typed
@@ -2521,6 +2589,10 @@
       ));
     }
     box.replaceChildren(...parts);
+    // v3.43: the names in label order, after the groups (the switch shows one or the other)
+    const old = $('lorder'), ol = state.filter ? null : orderList(p, a, fx);
+    if (old) old.remove(); if (ol) box.after(ol);
+    $('details').classList.toggle('lo', !!state.ingOrder && !!ol);
   }
 
   // Short coloured tag on the right of a row.
@@ -2579,17 +2651,16 @@
     );
   }
 
-  function jumpTo(i, block) {
+  function jumpTo(i) {
     const r = state.current && state.current.a.rows[i];
     if (!r) return;
+    if (state.ingOrder) setOrder(false);                             // v3.43: the row is in its group
     if (state.filter && state.filter !== r.group) {
       state.filter = null;
       document.querySelectorAll('#tiles .tile').forEach(b => b.setAttribute('aria-pressed', 'false'));
     }
     state.open[r.group] = true; state.open.fix = true;
     renderGroups();
-    document.querySelectorAll('.strip .mark').forEach(b => b.classList.remove('mark'));
-    if (block) block.classList.add('mark');
     const li = document.querySelector('#groups li[data-i="' + i + '"]');
     if (li) {
       li.scrollIntoView({ behavior: smooth(), block: 'center' });
@@ -6012,7 +6083,7 @@
     const aria = t(l.far ? 'cam.back' : l.green ? 'cam.lineIn' : 'cam.lineAria', { i: l.i });
     if (aria !== l.aria) { box.setAttribute('aria-label', aria); l.aria = aria; }
     if (l.done) return;
-    const can = l.green && autoOn() && camMeter && camMeter.st === 'ok' && !camShooting && !sweep && camMode === 'photo' && partsList.length < MAX_PARTS && $('blurSheet').hidden;
+    const can = l.green && autoOn() && camMeter && camMeter.st === 'ok' && !camShooting && !sweep && camMode === 'photo' && partsList.length < MAX_PARTS;
     if (!can) return;
     l.done = true;
     if (navigator.webdriver) window.LC_LINE_SHOT = (window.LC_LINE_SHOT || 0) + 1;   // tests
@@ -6041,7 +6112,7 @@
   // v3.40: the photo camera is as high as fits above the small photos and "Check" (PCAM_UNDER stays free from the start, so nothing
   // jumps after photo 1), at most PCAM_MAX, and never so high that the sides of the picture are cut: the width you see, so the
   // line-up with the last photo and the width of the box, stays as it was (min(46vh, 340px)); only more above and below.
-  const PCAM_MAX = 600, PCAM_UNDER = 172;
+  const PCAM_MAX = 760, PCAM_UNDER = 190;   // v3.43: 3 steps + Gallery / Type (or the photos + Check) under the camera
   function fitPhotoCam() {
     const view = $('camView'), v = $('camVideo'), bar = document.querySelector('.tabbar');
     if (!view || !camUiOn() || !bar) return;
@@ -6110,6 +6181,7 @@
   async function openCam(keep, files) {
     if (!keep) { clearParts(); }
     camOpen = true;
+    camAtOnce = cgOnce; cgOnce = false; cg.seen = false;              // v3.43: opened from the start screen
     $('labelPanel').scrollIntoView({ behavior: 'auto', block: 'start' });
     camFromPhoto = photoShown;                                      // came from the photo screen: "Close camera" goes back there
     setCamUi(true);
@@ -6128,7 +6200,7 @@
     try {
       camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 2160 } }, audio: false });
     } catch (e) {
-      closeCam(true);
+      closeCam(!camAtOnce);                                         // v3.43: opened at once: back to the Label screen (Gallery, Type)
       toast(e && e.name === 'NotAllowedError' ? t('toast.camBlocked') : t('toast.camFail'));
       return;
     }
@@ -6164,7 +6236,7 @@
     if (sweep) { clearInterval(sweep.timer); if (sweep.best && sweep.best.bmp.close) sweep.best.bmp.close(); sweep = null; $('shutter').classList.remove('stop'); }
     if (camStream) camStream.getTracks().forEach(x => x.stop());
     camStream = null;
-    stopMeter(); $('blurSheet').hidden = true; blurPart = null;
+    stopMeter();
     lineStop();                                                     // v3.35
     const v = $('camVideo'); v.srcObject = null;
   }
@@ -6221,7 +6293,7 @@
         if (!best || !addPart(new File([best.blob], nm, { type: 'image/jpeg' }), cut && cut.blob !== best.blob ? new File([cut.blob], nm, { type: 'image/jpeg' }) : null, cut && cut.box, cut && cut.cut, true, strip)) return;
         partsList[partsList.length - 1].joined = shotJoin;            // v3.38: the small pictures join
         if (n > 1) toast(t('cam.bestN', { n }));
-        if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) openBlur(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable
+        if (ref && best.sc >= 1 && best.sc < ref * CAM_BLUR) cgBlurry(partsList[partsList.length - 1]);   // < 1: a flat picture, not measurable (v3.43: no question, it goes)
         else saved = true;
       } finally { camShooting = false; camShotDone(saved); }
       return;
@@ -6334,7 +6406,7 @@
   // Score = variance of the Laplacian of the middle of the picture (where the box is) at 240 px wide. Measured on 6 label photos
   // from Open Food Facts: sharp 1,500-5,500; blur 0.6 px 330-1,150; blur 1.2 px 30-110. CAM_MIN = text there and not very blurry.
   const CAM_MIN = 300, CAM_OK = 0.6, CAM_BLUR = 0.35, CAM_DARK = 45, CAM_GLARE = 0.04;
-  let camMeter = null, camShooting = false, blurPart = null;
+  let camMeter = null, camShooting = false;
   // v3.08 (UX walk point 3, user 8 Dec: "A · flash on · ring on · slot on · fly off · extra tap sign"): a shutter tap shows at once.
   // Before, nothing changed until the photo was saved (up to 3 full-size photos + the sharpness check + the cut to the box), and a
   // 2nd tap in that time was dropped with no sign. Now at the tap: a buzz, a short white flash, a spinning ring on the button,
@@ -6409,6 +6481,7 @@
     setTimeout(() => refocusBox(true), 700);
     camMeter.timer = setInterval(meterTick, 300);
     setCamStatus('focus');
+    cgStart();                                                      // v3.43
   }
   function stopMeter() {
     if (camMeter) clearInterval(camMeter.timer);
@@ -6528,25 +6601,128 @@
       return await new Promise(res => cv.toBlob(b => res(b ? URL.createObjectURL(b) : null), 'image/jpeg', 0.8));
     } catch (e) { return null; }
   }
-  function openBlur(part) {
-    blurPart = part;
-    $('blurSheet').hidden = false;
-    $('blurAgain').focus();
+  // ---------- v3.43: the guide in the label camera (user 18 Dec, mockup 5: "Camera B, all on · turn guide: rail · table picture on") ----------
+  // One sign at a time over the picture (what to do now), corner marks in its colour, 3 steps with small moving pictures under the camera,
+  // a moving help the first 3 times ("?" shows it again), the first photo by itself when the list is sharp, "Check" by itself 4 s after the
+  // last photo when you stop turning, and for a round pack 2 rails: the part you have is a blue wagon that slides to the gate (there the
+  // next photo is taken); too high or too low = the wagon leaves the rails. The reader, the line-up and the photo code stay as they were.
+  // Tests: the automatic parts (at once, first photo, help, Check) only with window.LC_CG (the old checks tap themselves).
+  const cgAuto = () => !navigator.webdriver || !!window.LC_CG;
+  const GI = { list: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9.5h8M8 12.5h8M8 15.5h5',
+    hold: 'M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15',
+    back: 'M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7', light: 'M15 14c.2-1 .7-1.7 1.5-2.5A6 6 0 1 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4',
+    tilt: 'M8.5 3.5l10 3.2-4.4 13.8-10-3.2zM21 15.5a10 10 0 0 1-3 5M18 18.2v2.6h2.6', turn: 'M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5', undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+    ok: 'M5 12.5l4.5 4.5L19 7', up: 'M12 20V5M5 12l7-7 7 7', down: 'M12 4v15M5 12l7 7 7-7', blur: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4',
+    pic: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15 8.5h.01', pen: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4' };
+  const CG_DY = 0.04, CG_SELF = 4000, CG_FIRST = 900, CG_DEMO = 7800;
+  let cg = { ok: 0, blur: 0, self: 0, demo: false, demoEnd: 0, sign: '', seen: false, timer: 0 }, cgOnce = false, camAtOnce = false;
+  function cgSign() {   // the ONE thing to do now: [text key, colour]
+    const m = camMeter, n = partsList.length, now = Date.now(), l = line;
+    if (now < cg.blur) return ['blur', 'bad'];
+    if (camShooting) return ['hold', 'good'];
+    if (now < camSavedUntil) return ['ok', 'good', { n: camSavedN }];
+    if (!m) return ['list', ''];
+    if (m.st === 'dark') return [$('camTorch').hidden ? 'lightNo' : 'light', 'bad'];
+    if (m.st === 'glare') return ['tilt', 'bad'];
+    if (n && cgDy()) return [cgDy() > 0 ? 'up' : 'down', 'bad'];   // the label left the rails (l.dy = its height now, from the line-up)
+    if (n && l && l.far) return ['undo', 'bad'];
+    if ((m.st === 'hold' || m.st === 'far') && !n && m.peak < CAM_MIN) return now - Math.max(m.holdSince, cg.demoEnd) > 6000 ? ['back', 'bad'] : ['list', ''];   // no sharp text seen yet
+    if (m.st === 'far') return ['back', 'bad'];
+    if (m.st === 'hold') return ['hold', 'bad'];
+    if (n) return l && l.edge != null && l.edge < 0.93 ? ['go', 'turn'] : [n > 1 ? 'more' : 'turn', 'turn'];
+    if (m.st === 'ok') return cgAuto() ? ['hold', 'good'] : ['tap', 'good'];
+    return ['list', ''];
   }
-  function closeBlur(again) {
-    $('blurSheet').hidden = true;
-    const i = partsList.indexOf(blurPart);
-    if (again && i >= 0) { URL.revokeObjectURL(blurPart.url); partsList.splice(i, 1); renderParts(); refocusBox(true); }
-    blurPart = null;
+  const cgDy = () => { const l = line; return l && l.edge != null && l.dy != null && Math.abs(l.dy) > CG_DY ? l.dy : 0; };
+  function cgRail() {
+    const r = $('camRail'), on = !!(partsList.length && line);
+    r.hidden = !on; $('photoCam').classList.toggle('railon', on);
+    if (!on) return;
+    const l = line, e = l.edge == null ? 1 : Math.max(0, Math.min(1, l.edge)), off = cgDy(), w = r.querySelector('.wag');
+    r.className = 'camrail' + (off > 0 ? ' low' : off < 0 ? ' high' : '') + (e < 0.93 ? ' go' : '') + (Date.now() < camSavedUntil ? ' got' : '');
+    w.style.width = (e * 100).toFixed(1) + '%'; w.style.transform = 'translateY(' + Math.round((l.dy || 0) * $('camView').clientHeight) + 'px)';
+  }
+  function cgDraw() {
+    const b = $('camSign'); if (!b) return;
+    const [k, c, v] = cgSign(), key = LANG + k + c + (v ? v.n : '');
+    if (cg.sign !== key) {
+      cg.sign = key; b.className = 'camsign ' + c + ' k-' + k;
+      b.replaceChildren(icon(GI[k === 'go' || k === 'more' ? 'turn' : k === 'lightNo' ? 'light' : k === 'tap' ? 'ok' : k]), el('b', { text: t('cg.' + k, v) }));
+    }
+    $('photoCam').dataset.cg = c; cgRail();
+    const n = partsList.length + keptOff(), left = cg.self ? Math.max(0, Math.ceil((cg.self - Date.now()) / 1000)) : 0;
+    $('photoCam').classList.toggle('has', n > 0);
+    const rd = $('ocrRead'); if (left) rd.dataset.n = String(left); else delete rd.dataset.n;
+    const st = $('camSteps'), cur = n ? 3 : camMeter && camMeter.st === 'ok' || camShooting ? 2 : 1;
+    st.querySelectorAll('li').forEach((x, i) => { x.classList.toggle('done', i + 1 < cur); x.classList.toggle('now', i + 1 === cur); });
+    $('camMore').hidden = n > 0 || !!capMode;
+  }
+  function cgTick() {   // the first photo by itself (as the camera after "Not found" does since v3.31), then "Check" by itself when you stop
+    if (!camStream || !camMeter || !camUiOn()) return;
+    const now = Date.now(), n = partsList.length;
+    if (cgAuto() && !n && !camShooting && camMeter.st === 'ok' && !cg.demo && camMode === 'photo' && !sweep) {
+      if (!cg.ok) { cg.ok = now; lineRing('hold'); } else if (now - cg.ok > CG_FIRST) { cg.ok = 0; lineRing('shot'); onShutter(); setTimeout(() => lineRing(''), 500); }
+    } else if (cg.ok) { cg.ok = 0; lineRing(''); }
+    if (cgAuto() && n && !capMode && !(ocrBusy || partsBusy)) {
+      const still = !camShooting && !cgDy() && (!line || line.edge == null || line.edge > 0.93);   // not while the wagon is off the rails
+      if (!still) cg.self = 0; else if (!cg.self) cg.self = now + CG_SELF; else if (now > cg.self) { cg.self = 0; $('ocrRead').click(); }
+    } else cg.self = 0;
+    if (cg.demo && now > cg.demoEnd) cgDemo(false);
+    cgDraw();
+  }
+  function cgDemo(on) {
+    cg.demo = on; cg.demoEnd = on ? Date.now() + CG_DEMO : 0;
+    const d = $('camDemo'); d.hidden = !on;
+    if (on) { d.classList.remove('run'); void d.offsetWidth; d.classList.add('run'); }
+  }
+  function cgStart() {   // the live view is on: a fresh start; the moving help the first 3 times
+    cg.ok = 0; cg.self = 0; cg.sign = '';
+    const k = store.get('camDemo', 0);
+    if (cgAuto() && !partsList.length && !keptOff() && !cg.seen && k < 3) { cgDemo(true); store.set('camDemo', k + 1); }
+    cg.seen = true;
+    clearInterval(cg.timer); cg.timer = setInterval(() => { if (!camOpen) { clearInterval(cg.timer); cg.timer = 0; return; } cgTick(); }, 150);
+  }
+  function cgBlurry(part) {   // v3.43: a blurry photo goes, no question; the sign says it and the next photo is taken (by itself or by you)
+    const i = partsList.indexOf(part);
+    if (i >= 0) { URL.revokeObjectURL(part.url); if (part.thumb) URL.revokeObjectURL(part.thumb); partsList.splice(i, 1); }
+    cg.blur = Date.now() + 1500; renderParts(); refocusBox(true); cgDraw();
+  }
+  const CG_PIC = {   // 3 small moving pictures: a pack in the frame, a steady phone, a bottle on a table that turns
+    s1: '<svg viewBox="0 0 96 72" aria-hidden="true"><g class="p1"><rect x="30" y="14" width="36" height="46" rx="3" class="pk"/><path d="M36 24h24M36 31h24M36 38h24M36 45h15" class="ln"/></g><path d="M20 18v-8h10M66 10h10v8M76 56v8H66M30 64H20v-8" class="fr"/></svg>',
+    s2: '<svg viewBox="0 0 96 72" aria-hidden="true"><rect x="31" y="6" width="34" height="60" rx="6" class="ph"/><path d="M37 22h22M37 29h22M37 36h14" class="ln"/><circle cx="48" cy="55" r="5" class="sh"/><circle cx="48" cy="55" r="9" class="rg"/></svg>',
+    s3: id => '<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M41 6h14v9c6 3 9 8 9 14v33a4 4 0 0 1-4 4H36a4 4 0 0 1-4-4V29c0-6 3-11 9-14z" class="pk"/><clipPath id="' + id + '"><rect x="33" y="31" width="30" height="26"/></clipPath><g clip-path="url(#' + id + ')"><g class="mv"><path d="M20 37h60M20 44h52M20 51h60" class="ln" stroke-dasharray="9 4"/></g></g><path d="M22 60c8 9 44 9 52 0M74 60l1-7M74 60l-7 0" class="ar"/><path d="M8 67h80" class="tb"/></svg>' };
+  function cgInit() {
+    const cv = $('camView'), html = s => { const d = document.createElement('div'); d.innerHTML = s; return d.firstElementChild; };
+    cv.append(el('button', { type: 'button', id: 'camSign', class: 'camsign', 'aria-live': 'polite', onclick: e => { e.stopPropagation(); if (/k-light/.test(e.currentTarget.className) && !$('camTorch').hidden) $('camTorch').click(); } }),
+      html('<div class="camframe" id="camFrame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'),
+      html('<div class="camrail" id="camRail" hidden aria-hidden="true"><span class="wag"></span><i class="rt"></i><i class="rb"></i><span class="gate"></span><span class="chev"><b></b><b></b><b></b></span></div>'),
+      html('<div class="camdemo" id="camDemo" hidden><div class="cd"><figure class="a">' + CG_PIC.s1 + '<figcaption></figcaption></figure><figure class="b">' + CG_PIC.s2 + '<figcaption></figcaption></figure><figure class="c">' + CG_PIC.s3('cgClipA') + '<figcaption></figcaption></figure><p><i></i><i></i><i></i></p></div></div>'));
+    $('camDemo').addEventListener('click', e => { e.stopPropagation(); cgDemo(false); });
+    $('camWide').before(el('button', { type: 'button', class: 'camx camhow', id: 'camHow', onclick: e => { e.stopPropagation(); cgDemo(!cg.demo); } }, '?'));
+    const steps = el('ol', { class: 'camsteps', id: 'camSteps' }, ...['s1', 's2', 's3'].map(k => { const li = html('<li>' + (k === 's3' ? CG_PIC.s3('cgClipB') : CG_PIC[k]) + '<b></b></li>'); li.dataset.k = k; return li; }));
+    // Gallery and Type stay in the camera (the Label screen with them is one Back away)
+    const gal = el('button', { type: 'button', class: 'btn btn-ghost', id: 'cgGal' }, icon(GI.pic), el('span', {}));
+    gal.addEventListener('click', () => { $('photoPick').click(); closeCam(); });
+    const typ = el('button', { type: 'button', class: 'btn btn-ghost', id: 'cgType' }, icon(GI.pen), el('span', {}));
+    typ.addEventListener('click', () => { const p = labelFor; closeCam(true); openType(p); });
+    $('camView').after(steps, el('div', { class: 'cammore', id: 'camMore' }, gal, typ));
+    cgText();
+  }
+  function cgText() {
+    if (!$('camDemo')) return;
+    [...$('camDemo').querySelectorAll('figcaption')].forEach((x, i) => { x.textContent = t('cg.' + ['s1', 's2', 'table'][i]); });
+    $('camSteps').querySelectorAll('li').forEach(li => { li.querySelector('b').textContent = t('cg.' + (li.dataset.k === 's3' ? 'table' : li.dataset.k)); });
+    $('camHow').setAttribute('aria-label', t('cg.how'));
+    $('cgGal').lastElementChild.textContent = t('lbl.gallery'); $('cgType').lastElementChild.textContent = t('type.short');
+    cg.sign = '';
   }
   function initCam() {
-    $('blurAgain').addEventListener('click', () => closeBlur(true));
-    $('blurUse').addEventListener('click', () => closeBlur(false));
+    cgInit();
     $('takePhoto').addEventListener('click', () => openCam());
     $('shutter').addEventListener('click', onShutter);
     $('modePhoto').addEventListener('click', () => { if (!sweep) setCamMode('photo'); });
     $('modeSweep').addEventListener('click', () => { if (!sweep) setCamMode('sweep'); });
-    $('camClose').addEventListener('click', () => (history.state && history.state.view === 'cam' ? history.back() : closeCam(true)));
+    $('camClose').addEventListener('click', () => { if (camAtOnce && !capMode) { goHome(); return; } return history.state && history.state.view === 'cam' ? history.back() : closeCam(true); });   // v3.43: ✕ = the start screen
     $('camView').addEventListener('click', tapFocus);
     $('camZoom').addEventListener('input', async () => {
       const tr = camStream && camStream.getVideoTracks()[0];
@@ -9968,6 +10144,7 @@
     LANG = pickLang();
     verdictCache.clear();
     applyTexts();
+    cgText();                                                       // v3.43: the camera guide
     renderAll();
   }
 
@@ -10660,7 +10837,7 @@
     $('setupInfoBtn').addEventListener('click', () => { const box = $('setupInfo'), open = box.hidden; box.hidden = !open; $('setupInfoBtn').setAttribute('aria-expanded', String(open)); });
     renderLegal();
     dbReady.then(() => { if (DBINFO && needsSetup()) openSetup(); }).catch(() => {});
-    $('cardLabel').addEventListener('click', () => openLabel(null));
+    $('cardLabel').addEventListener('click', () => { openLabel(null); if (cgAuto()) { cgOnce = true; openCam(); } });   // v3.43: the camera at once (the Label screen is one Back away)
     // The Find screen lives on the Scan tab: switch there first (from My list / History it stayed hidden)
     ['codeLink', 'codeLinkCam'].forEach(id => $(id).addEventListener('click', () => showCodeForm(true)));
     ['nameLink', 'nameLinkCam'].forEach(id => $(id).addEventListener('click', () => { stopCamera(); openSearch(); }));   // v2.53

@@ -435,12 +435,13 @@ with sync_playwright() as p:
     pg.click('#groups .grp.g-green .grp-head')
     ok(pg.locator('#groups .chiplist .gchip').count() == 7, 'Clear group shows 7 name chips')
     ok('Fragrance · Fragrance' not in pg.inner_text('#result'), 'no "Fragrance · Fragrance"')
-    ok(pg.locator('.strip-ends').count() == 0 and pg.get_attribute('.strip button:nth-child(14)', 'title').startswith('#14'), 'strip stays in label order (v2.14: no "first / last" words)')
-    ok(pg.locator('.strip button').count() == 14, '14 blocks in the strip')
+    ok(pg.get_attribute('#lorder li:nth-child(14) button', 'title').startswith('#14'), 'Label order (v3.43, was the strip) stays in label order')
+    ok(pg.locator('#lorder button').count() == 14, '14 names in Label order')
     ok(no_side_scroll(pg), 'no sideways scroll')
     pg.screenshot(path=os.path.join(SHOTS, 'en-cosmetic.png'))
-    pg.click('.strip button:nth-child(9)')
-    ok(pg.locator('#groups li.flash').count() == 1, 'strip block jumps to the ingredient')
+    pg.click('#ordSegs .seg:nth-child(2)'); pg.click('#lorder li:nth-child(9) button'); pg.wait_for_timeout(300)
+    ok(pg.is_visible('#detail'), 'v3.43: Label order: a tap on name 9 opens it (it was a strip block that jumped to it)')
+    pg.go_back(); pg.wait_for_timeout(200); pg.click('#ordSegs .seg:nth-child(1)')
     pg.click('#groups li:has-text("Methylisothiazolinone") .row-btn')
     ok(pg.is_visible('#detail') and 'Regulation (EU) 2016/1198' in pg.inner_text('#detailBody'), 'detail shows reason + source')
     pg.go_back(); pg.wait_for_timeout(200)
@@ -804,7 +805,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.locator('.topbar .ver').count() == 0 and pg.text_content('#tab-list .ver') == 'v3.42' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: the title on one line, left of EN | BG; v3.40: the version is in Settings' % tag)
+        ok(pg.locator('.topbar .ver').count() == 0 and pg.text_content('#tab-list .ver') == 'v3.43' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: the title on one line, left of EN | BG; v3.40: the version is in Settings' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -881,8 +882,8 @@ with sync_playwright() as p:
     rename(pg, 'Моят колбас')
     pg.evaluate("LC.lookup('9001234567890', true)"); pg.wait_for_timeout(500); pg.wait_for_selector('#result:not([hidden]) #answer')
     ok(pg.inner_text('#prodName') == 'Моят колбас', 'your name wins over the Open Food Facts name after a new lookup')
-    show_details(pg); pg.click('#details .strip button'); pg.wait_for_timeout(200)   # v2.34: the strip is at the top of Details
-    ok(pg.is_visible('#details') and pg.locator('#groups li.flash').count() == 1, 'strip block opens "Подробности" and jumps to the ingredient')
+    show_details(pg); pg.wait_for_timeout(200)   # v3.43: the switch Groups | Label order is at the top of Details (it was the strip)
+    ok(pg.is_visible('#details') and pg.is_visible('#ordSegs') and pg.locator('#ordSegs .seg').all_inner_texts() == ['Групи', 'Ред на етикета'], 'v3.43: "Подробности" has the switch Групи | Ред на етикета')
     # type guess
     pg.click('.tabbar button[data-go=scan]'); pg.click('#cardLabel')
     pg.fill('#labelText', SHOWER); pg.wait_for_timeout(700)
@@ -1067,7 +1068,7 @@ with sync_playwright() as p:
     ctx, pg = new_page(b, base, 'bg-BG', dark=True)
     TEACH = 'AQUA, GLYCERN, CETEARYL ALCOHOL, Bienenwachs, PANTHENOL, PHENOXYETANOL, PARFUM'
     read_label(pg, TEACH, 'cosmetic')
-    ok(pg.locator('.strip .g-nodata').count() == 1 and pg.locator('.strip .g-green').count() == 5 and pg.locator('.strip .g-info').count() == 1 and pg.locator('.strip .nf').count() == 0,
+    ok(pg.locator('#lorder button.g-nodata').count() == 1 and pg.locator('#lorder button.g-green').count() == 5 and pg.locator('#lorder button.g-info').count() == 1 and pg.locator('#lorder button.nf').count() == 0,
        'strip: Bienenwachs grey (no data); GLYCERN and PHENOXYETANOL corrected by the app (green / info)')
     ok(pg.locator('#legend').count() == 0 and pg.locator('#qTiles .num').all_inner_texts() == ['1', '5'] and fix_head(pg) == 'Провери 1 име' and card_fits(pg) and no_side_scroll(pg),
        'v3.41: a tile for every colour with a number: 1 info, 5 clear; "Провери 1 име" (%s)' % pg.locator('#qTiles .num').all_inner_texts())
@@ -1105,7 +1106,7 @@ with sync_playwright() as p:
     ok('Научено от теб' in pg.inner_text('#detail .d-tags') and pg.inner_text('#taughtCard p') == 'На етикета пише Bienenwachs. Ти научи приложението, че това е Beeswax.',
        'detail of a taught name: tag "Научено от теб", "На етикета пише Bienenwachs…"')
     pg.click('#undoTeach'); pg.wait_for_selector('#detail', state='hidden'); pg.wait_for_timeout(200)
-    ok(pg.inner_text('#toast') == 'Премахнато: Bienenwachs' and pg.locator('.strip .g-nodata').count() == 1, '"Отмени": Bienenwachs is unknown (grey) again')
+    ok(pg.inner_text('#toast') == 'Премахнато: Bienenwachs' and pg.locator('#lorder button.g-nodata').count() == 1, '"Отмени": Bienenwachs is unknown (grey) again')
     # (a) corrected by the app: "Не е това" keeps it unknown and remembers that
     open_ingr(pg)
     if pg.locator('#groups .grp.g-green .grp-head[aria-expanded=false]').count(): pg.click('#groups .grp.g-green .grp-head')
@@ -1114,7 +1115,7 @@ with sync_playwright() as p:
        'detail of GLYCERN: tag "Поправено от приложението", "Прочетено е GLYCERN. Приложението го брои като Glycerin."')
     pg.screenshot(path=os.path.join(SHOTS, 'v213-auto-detail-bg.png'))
     pg.click('#notThis'); pg.wait_for_selector('#detail', state='hidden'); pg.wait_for_timeout(200)
-    ok(pg.inner_text('#toast') == 'Добре: GLYCERN остава непознато.' and pg.locator('.strip .g-nodata').count() == 2
+    ok(pg.inner_text('#toast') == 'Добре: GLYCERN остава непознато.' and pg.locator('#lorder button.g-nodata').count() == 2
        and pg.evaluate("JSON.parse(localStorage.getItem('lc.taught')).glycern.no") == 'GLYCERIN', '"Не е това": GLYCERN stays unknown (grey), remembered on the phone')
     open_ingr(pg)
     pg.locator('#groups .grp.g-fix .gchip', has_text='GLYCERN').click(); pg.wait_for_selector('#detail:not([hidden])')
@@ -1143,7 +1144,7 @@ with sync_playwright() as p:
     ok('Коя от тези е?' in pg.inner_text('#teachCard') and pg.inner_text('#teachChoice0') == 'Laureth-1' and pg.locator('#teachCard [id^=teachChoice]').count() == 3,
        '(c) Laureth-B: "Коя от тези е?" with Laureth-1 / -2 / -3')
     pg.click('#teachChoice1'); pg.wait_for_selector('#detail', state='hidden'); pg.wait_for_timeout(200)
-    ok(pg.evaluate("JSON.parse(localStorage.getItem('lc.taught'))['laureth b'].to") == 'LAURETH-2' and pg.locator('.strip .g-nodata').count() == 0, 'choosing Laureth-2: taught, nothing grey left')
+    ok(pg.evaluate("JSON.parse(localStorage.getItem('lc.taught'))['laureth b'].to") == 'LAURETH-2' and pg.locator('#lorder button.g-nodata').count() == 0, 'choosing Laureth-2: taught, nothing grey left')
     # the fix box does not offer a name you answered
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -1153,7 +1154,7 @@ with sync_playwright() as p:
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
     read_label(pg, 'Zucker, Wsxq lorem, Bnmz ipsum, Plkr dolor', 'food')
-    ok(pg.locator('.strip .g-nodata').count() == 0 and card_fits(pg), 'food: no grey blocks')
+    ok(pg.locator('#lorder button.g-nodata').count() == 0 and card_fits(pg), 'food: no grey blocks')
     # My list: taught names (incl. "не поправяй"), delete; backup
     with pg.expect_download() as dl:
         pg.click('.tabbar button[data-go=list]'); open_card(pg, 'ghCard'); pg.click('#exportBtn')
@@ -1217,7 +1218,7 @@ with sync_playwright() as p:
     for loc, lang, nd, pick in [('en-GB', 'en', 'No data', 'Choose the ingredient…'), ('de-DE', 'de', 'Keine Daten', 'Zutat auswählen…')]:
         ctx, pg = new_page(b, base, loc, width=320)
         read_label(pg, 'Aqua, Glycern, Bienenwachs, Cetearyl Alcohol, Parfum', 'cosmetic')
-        ok(card_fits(pg) and no_side_scroll(pg) and pg.locator('.strip .g-nodata').count() == 1, '%s 320 px light: card fits, 1 grey block (Glycern corrected)' % lang.upper())
+        ok(card_fits(pg) and no_side_scroll(pg) and pg.locator('#lorder button.g-nodata').count() == 1, '%s 320 px light: card fits, 1 grey block (Glycern corrected)' % lang.upper())
         see_unknown(pg); pg.wait_for_timeout(300)
         ok(pg.inner_text('#grpFix .ttl') == {'en': 'Check 1 name', 'de': '1 Namen prüfen'}[lang], '%s: the group "%s"' % (lang.upper(), pg.inner_text('#grpFix .ttl')))
         pg.locator('#groups li.flash .gchip').click(); pg.wait_for_selector('#detail:not([hidden])')
@@ -1236,10 +1237,10 @@ with sync_playwright() as p:
     ok(pg.locator('#fixBtn, #fixTile').count() == 0 and pg.locator('#againBtn').count() == 0 and pg.inner_text('#nextBtn') == 'Сканирай друг' and pg.get_attribute('#homeBtn', 'aria-label') == 'Начало' and pg.inner_text('#homeBtn') == ''
        and 'btn-primary' in pg.get_attribute('#nextBtn', 'class') and 'btn-ghost' in pg.get_attribute('#homeBtn', 'class')
        and pg.evaluate("getComputedStyle(document.getElementById('qBar')).position") == 'sticky', 'v2.34 / v3.07 / v3.18: nothing to fix (all names known); bottom bar: blue "Сканирай друг" + "Начало"')
-    ok(pg.locator('#details .strip button').count() == 6, 'v2.34: the colour strip is at the top of Details')
+    ok(pg.locator('#lorder button').count() == 6, 'v3.43: Label order has the 6 names (it was the colour strip)')
     ok(pg.is_hidden('#details') and pg.locator('#chkLine, #legend, #endsLine').count() == 0, 'v3.41: Ingredients is closed; no "Проверено" chips, no legend')
     open_ingr(pg); pg.wait_for_timeout(300)
-    ok(pg.is_visible('#details') and pg.is_visible('.dstrip') and not pg.is_visible('#answer') and pg.inner_text('#resTitle') == 'Съставки' and pg.evaluate('history.state.ing') == 1, 'v3.41: ⋯ -> Съставки is its own screen: title, the colour strip, the groups; its own step')
+    ok(pg.is_visible('#details') and pg.is_visible('#ordSegs') and not pg.is_visible('#answer') and pg.inner_text('#resTitle') == 'Съставки' and pg.evaluate('history.state.ing') == 1, 'v3.41: ⋯ -> Съставки is its own screen: title, the colour strip, the groups; its own step')
     pg.screenshot(path=os.path.join(SHOTS, 'v214-green-details-bg.png'))
     pg.click('.tabbar button[data-go=scan]')
     if pg.is_hidden('#cardLabel'): pg.click('.tabbar button[data-go=scan]')
@@ -1292,7 +1293,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v160')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v161')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1344,7 +1345,7 @@ with sync_playwright() as p:
 
     ctx, pg = new_page(b, base, 'en-GB')
     read_label(pg, SHOWER, 'cosmetic', 'Shower gel')
-    ok(pg.locator('#endsLine').count() == 0 and pg.locator('#details .strip button').count() == 14, 'v3.41: the strip has 14 blocks and no words under it')
+    ok(pg.locator('#endsLine').count() == 0 and pg.locator('#lorder button').count() == 14, 'v3.41/v3.43: Label order has the 14 names')
     ok(pg.locator('#typeChip').count() == 0 and pg.inner_text('#prodSub') == 'Cosmetic', 'v2.34: you chose the type, so no type line; the type is in the top line')
     to_answer(pg); pg.click('#prodBtn'); pg.wait_for_selector('#moreMenu .seg'); pg.click('#moreMenu .seg:has-text("Food")'); pg.wait_for_function("!document.getElementById('moreMenu')"); pg.wait_for_timeout(200)   # v3.41: the type is in the product sheet
     ok(pg.evaluate('LC.state.current.p.kind') == 'food' and pg.inner_text('#prodSub') == 'Food' and pg.evaluate('LC.state.current.p.kindSet') is True,
@@ -1936,16 +1937,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v160'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v161'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v160' not in keys: break
+        if 'label-check-v161' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v160' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v161' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -4038,8 +4039,8 @@ with sync_playwright() as p:
     pg.click('#fixBtn'); pg.wait_for_selector('#fixScreen')
     ok('Flubbelkraut' in pg.inner_text('#fxsRead'), 'v3.07: the tap opens "Fix names" at "Flubbelkraut" (%s)' % pg.inner_text('#fxsRead'))
     fx_back(pg); open_ingr(pg)
-    r = pg.evaluate("(() => { const s = [...document.querySelectorAll('#details .strip button')]; return { open: !document.getElementById('details').hidden, unk: s.map((b, i) => b.classList.contains('unk') ? i : -1).filter(i => i >= 0) }; })()")
-    ok(r['open'] and r['unk'] == [2], 'v2.81: in Ingredients block 3 is striped (%s)' % r)
+    r = pg.evaluate("(() => { const s = [...document.querySelectorAll('#lorder button')]; return { open: !document.getElementById('details').hidden, unk: s.map((b, i) => b.classList.contains('unk') ? i : -1).filter(i => i >= 0) }; })()")
+    ok(r['open'] and r['unk'] == [2], 'v2.81/v3.43: in Ingredients name 3 is striped in Label order (%s)' % r)
     ctx.close()
     ctx, pg = new_page(b, base, 'en-GB')
     # colour words, dot lists with an unclosed bracket, the maker line, "and", "not manufactured with"
@@ -4416,10 +4417,9 @@ with sync_playwright() as p:
     ok(r['v'] == 'avoid' and r['traces'] == ['eggs'], 'v2.85: milk (your allergen) found inside the brackets; "May also contain Egg" = traces (%s %s)' % (r['v'], r['traces']))
     pg.evaluate("LC.showProduct(LC.state.products['4056489387893'])"); pg.wait_for_timeout(600)
     open_ingr(pg); pg.wait_for_timeout(200)
-    sb = pg.locator('.strip button[title*="Apple Juice"]')
-    ok(sb.count() == 1 and sb.get_attribute('title') == '#22 Apple Juice · part of: 20% Chilli Dip', 'v2.85: "Apple Juice" from the dip is its own block: "%s"' % (sb.get_attribute('title') if sb.count() else '-'))
-    sb.click(); pg.wait_for_timeout(500)
-    pg.locator('#groups li', has_text='Apple Juice').first.click(); pg.wait_for_timeout(500)
+    sb = pg.locator('#lorder button[title*="Apple Juice"]')
+    ok(sb.count() == 1 and sb.get_attribute('title') == '#22 Apple Juice · part of: 20% Chilli Dip', 'v2.85: "Apple Juice" from the dip is its own name in Label order: "%s"' % (sb.get_attribute('title') if sb.count() else '-'))
+    pg.click('#ordSegs .seg:nth-child(2)'); sb.click(); pg.wait_for_timeout(500)
     meta = pg.inner_text('.d-meta') if pg.locator('.d-meta').count() else ''
     ok('part of: 20% Chilli Dip' in meta, 'v2.85: the detail says "part of: 20%% Chilli Dip" (%s)' % meta)
     ok(no_side_scroll(pg), 'v2.85: no sideways scroll')
@@ -4568,16 +4568,14 @@ with sync_playwright() as p:
         ok(pg.inner_text('#camHint') == words[0] and pg.evaluate("document.getElementById('shutter').classList.contains('ok') && document.getElementById('photoCam').dataset.st === 'ok'"),
            'v2.87 %s: sharp: "%s" with a green dot, green box and green shutter ring (%s)' % (loc, words[0], pg.inner_text('#camHint')))
         pg.click('#shutter'); pg.wait_for_timeout(900)
-        ok(pg.locator('#thumbs .tn').count() == 1 and pg.is_hidden('#blurSheet'), 'v2.87 %s: a sharp first photo is kept at once, no card' % loc)
+        ok(pg.locator('#thumbs .tn').count() == 1 and pg.locator('#blurSheet').count() == 0, 'v2.87 %s: a sharp first photo is kept at once, no card' % loc)
+        # v3.43 (mockup 5): a blurry photo goes at once, without a question; the sign says it and the next photo is taken
         pg.evaluate("window.LC_PHOTO = [20, 40, 30]"); pg.click('#shutter')
-        pg.wait_for_selector('#blurSheet', state='visible', timeout=8000)
+        pg.wait_for_function("() => document.getElementById('camSign').textContent === LC.t('cg.blur')", timeout=8000)
         toast = pg.evaluate("document.getElementById('toast').textContent")
-        ok(pg.locator('#thumbs .tn').count() == 2 and words[3] in toast and pg.inner_text('#blurTitle') == words[4],
-           'v2.87 %s: blurry: 3 photos, the sharpest kept ("%s"), then the card "%s" (%s)' % (loc, words[3], words[4], toast))
-        pg.click('#blurAgain'); pg.wait_for_timeout(300)
-        ok(pg.locator('#thumbs .tn').count() == 1 and pg.is_hidden('#blurSheet'), 'v2.87 %s: "Take again" removes the blurry photo' % loc)
-        pg.click('#shutter'); pg.wait_for_selector('#blurSheet', state='visible', timeout=8000); pg.click('#blurUse'); pg.wait_for_timeout(300)
-        ok(pg.locator('#thumbs .tn').count() == 2 and pg.is_hidden('#blurSheet'), 'v2.87 %s: "Use it" keeps the blurry photo' % loc)
+        ok(pg.locator('#thumbs .tn').count() == 1 and words[3] in toast, 'v2.87/v3.43 %s: blurry: 3 photos tried ("%s"), the blurry one goes at once, the sign "%s" (%s)' % (loc, words[3], pg.text_content('#camSign'), toast))
+        pg.evaluate("window.LC_PHOTO = [900]"); pg.wait_for_timeout(1700); pg.click('#shutter'); pg.wait_for_timeout(900)
+        ok(pg.locator('#thumbs .tn').count() == 2, 'v3.43 %s: the next sharp photo is kept' % loc)
         pg.evaluate("window.LC_LIVE = 50"); pg.wait_for_timeout(1200)
         h1 = pg.inner_text('#camHint'); pg.wait_for_timeout(3300); h2 = pg.inner_text('#camHint')
         ok(h1 == words[1] and h2 == words[2] and pg.evaluate("document.getElementById('shutter').classList.contains('wait')"),
@@ -7388,7 +7386,7 @@ with sync_playwright() as p:
           kept: k.hidden ? null : k.textContent, keptAria: k.getAttribute('aria-label'), keptImg: !k.hidden && !k.querySelector('img').hidden && (k.querySelector('img').getAttribute('src') || '').slice(0, 15),
           next: n.hidden ? null : n.textContent, nextAria: n.getAttribute('aria-label'), nums: tn.map(x => x.querySelector('s').textContent),
           jn: tn.map(x => x.classList.contains('jn')), ticks: document.querySelectorAll('#thumbs .tjn').length, gaps: tn.slice(1).map((x, i) => Math.round(R(x).left - R(tn[i]).right)),
-          alts: tn.map(x => x.querySelector('img').alt), old: !!q('camGhost') || !!q('camLineUp') || !!q('lineDot') || !!q('lineRing'), side: document.documentElement.scrollWidth - innerWidth }); }"""
+          alts: tn.map(x => x.querySelector('img').alt), wag: Math.round(R(document.querySelector('#camRail .wag')).width), railOn: !q('camRail').hidden && q('photoCam').classList.contains('railon'), old: !!q('camGhost') || !!q('camLineUp') || !!q('lineDot') || !!q('lineRing'), side: document.documentElement.scrollWidth - innerWidth }); }"""
     def shot335(pg, n):
         pg.click('#shutter'); pg.wait_for_function("n => document.querySelectorAll('#thumbs .tn:not(.wait)').length === n", arg=n, timeout=15000); pg.wait_for_timeout(300)
     def open335(pg):
@@ -7417,17 +7415,17 @@ with sync_playwright() as p:
        'v3.35/v3.38: photo 1: no blue, the usual hint and card; no ring, no dot, no Photo / Sweep switch')
     shot335(pg, 1)
     pg.wait_for_function("() => LC.lineOf().found", timeout=8000); pg.wait_for_timeout(400); g1 = pg.evaluate(L335)
-    ok(g1['on'] and g1['i'] == 1 and g1['found'] and not g1['green'] and abs(g1['edge'] - 1) < 0.02 and abs(g1['band'] - g1['view']) <= 4 and g1['bandLeft'] == 0 and g1['bandH'] > 300
-       and g1['bandBg'] == 'rgba(70, 150, 255, 0.3)' and g1['bandOp'] == '1' and g1['tag'] == '✓ have it' and g1['back'] == '' and g1['wk'] and g1['wms'] is not None
+    ok(g1['on'] and g1['i'] == 1 and g1['found'] and not g1['green'] and abs(g1['edge'] - 1) < 0.02 and abs(g1['wag'] - g1['view']) <= 4 and g1['railOn']
+       and g1['tag'] == '✓ have it' and g1['back'] == '' and g1['wk'] and g1['wms'] is not None
        and g1['aria'] == 'Blue = what photo 1 has. Turn slowly: the next photo is taken by itself.',
-       'v3.38: after photo 1 (not turned yet): the whole view is blue ("✓ have it"), photo 1\'s edge found where it was (%.3f) by the worker (%s ms there), not green (%s)' % (g1['edge'], g1['wms'] and round(g1['wms']), {k: g1[k] for k in ('band', 'view', 'bandH', 'last', 'ms')}))
+       'v3.38/v3.43: after photo 1 (not turned yet): the whole rail wagon is blue (v3.43: the rails show it, not a band), photo 1\'s edge found where it was (%.3f) by the worker (%s ms there), not green (%s)' % (g1['edge'], g1['wms'] and round(g1['wms']), {k: g1[k] for k in ('wag', 'view', 'railOn', 'last', 'ms')}))
     ok(g1['lite'] and g1['hint'] == 'none' and g1['head'] == 'none' and g1['sum'] == 'none' and g1['next'] == '2' and g1['nextAria'] == 'Photo 2: not taken yet' and g1['kept'] is None and g1['nums'] == ['1'] and g1['side'] <= 0,
        'v3.35: text-light camera for photo 2: no hint line, no "Your photos" heading and line; the card = photo 1 + a dashed slot "2" (%s)' % {k: g1[k] for k in ('hint', 'head', 'sum', 'next', 'nums')})
     pg.screenshot(path=os.path.join(SHOTS, 'v338-blue-en.png'))
     # turn the label: the blue part follows 1:1; a narrow strip (here 25 %) = the photo is taken by itself at once, "Photo 2 ✓ joined"
     pg.evaluate("window.LC_AUTO = true; window.__cam.x = 270"); pg.wait_for_timeout(700); g = pg.evaluate(L335)
-    ok(g['found'] and abs(g['edge'] - 0.625) < 0.02 and abs(g['band'] - g['edge'] * g['view']) <= 3 and not g['green'] and (pg.evaluate("window.LC_LINE_SHOT || 0") == 0),
-       'v3.38: turned part of the way: the blue part = photo 1\'s edge found at %.3f (62.5 %%) = %d px of %d, no photo yet' % (g['edge'], g['band'], g['view']))
+    ok(g['found'] and abs(g['edge'] - 0.625) < 0.02 and abs(g['wag'] - g['edge'] * g['view']) <= 3 and not g['green'] and (pg.evaluate("window.LC_LINE_SHOT || 0") == 0),
+       'v3.38/v3.43: turned part of the way: the blue wagon = photo 1\'s edge found at %.3f (62.5 %%) = %d px of %d, no photo yet' % (g['edge'], g['wag'], g['view']))
     pg.evaluate("window.__cam.x = 540"); pg.wait_for_function("() => (window.LC_LINE_SHOT || 0) >= 1", timeout=8000); g = pg.evaluate("LC.lineOf()")
     pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 2", timeout=15000); pg.wait_for_timeout(150); g2 = pg.evaluate(L335)
     pg.screenshot(path=os.path.join(SHOTS, 'v338-joined-en.png'))
@@ -7439,7 +7437,7 @@ with sync_playwright() as p:
     # the rest with a test value for the match (LC_LINE = where the edge is found; null = no match; LC_LINE_WEAK = found but not sure enough)
     pg.evaluate("window.LC_AUTO = false; window.LC_LINE = 0.6"); pg.wait_for_timeout(500); g = pg.evaluate(L335)
     pg.evaluate("window.LC_LINE = 0.5"); pg.wait_for_timeout(500); g5 = pg.evaluate(L335)
-    ok(g['found'] and abs(g['band'] - 0.6 * g['view']) <= 3 and not g['green'] and not g5['green'] and g5['back'] == '', 'v3.38: 60 %% / 50 %% blue: not yet (the zone is 15-45 %%), no "Back a little"')
+    ok(g['found'] and abs(g['wag'] - 0.6 * g['view']) <= 3 and not g['green'] and not g5['green'] and g5['back'] == '', 'v3.38: 60 %% / 50 %% blue: not yet (the zone is 15-45 %%), no "Back a little"')
     pg.evaluate("window.LC_LINE_WEAK = true; window.LC_LINE = 0.3"); pg.wait_for_timeout(700); g = pg.evaluate(L335)
     ok(g['found'] and not g['green'], 'v3.38: in the zone but the match not sure enough (the strict test): no green, no photo')
     pg.evaluate("window.LC_LINE_WEAK = false"); pg.wait_for_timeout(400); g = pg.evaluate(L335)
@@ -7749,7 +7747,7 @@ with sync_playwright() as p:
         pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300); bar('lists'); list_part(pg, 'lists')
         c1 = [pg.is_visible('#profFoodAdd'), pg.is_visible('.ver')]; list_part(pg, 'set'); c2 = [pg.is_visible('#profFoodAdd'), pg.is_visible('.ver'), pg.inner_text('#verLine')]; list_part(pg, 'lists')
         ok(all(not v[0] and v[1] <= 12 and v[2] <= 0 for v in bars.values()) and len(bars) == 8, '%s: the app bar is only on Start (%s)' % (tag, bars))
-        ok(c1 == [True, False] and c2 == [False, True, 'Label Check v3.42'], '%s: My lists: the groups; the version at the end of Settings (%s)' % (tag, c2))
+        ok(c1 == [True, False] and c2 == [False, True, 'Label Check v3.43'], '%s: My lists: the groups; the version at the end of Settings (%s)' % (tag, c2))
         pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(400)
         ok(pg.evaluate("!!document.querySelector('.topbar').offsetParent"), '%s: back on Start: the app bar is there' % tag)
         ctx.close()
@@ -7818,7 +7816,7 @@ with sync_playwright() as p:
     def show341(pg, code):
         pg.evaluate("c => LC.lookup(c)", code); pg.wait_for_function("c => LC.state.current && LC.state.current.p.code === c && !document.getElementById('result').hidden && !!document.getElementById('answer')", arg=code, timeout=15000); pg.wait_for_timeout(400)
     S341 = """() => { const R = e => e.getBoundingClientRect(), q = s => document.querySelector(s), vis = e => !!e && !!e.offsetParent;
-        const rows = [...document.querySelectorAll('#answer .ansr')];
+        const rows = [...document.querySelectorAll('#qList .ansr')];
         return { w: q('#answer .qw').innerText, sum: (q('#qSum') || {}).innerText || '', rows: rows.map(r => [r.id, (r.className.match(/g-(\\w+)/) || [])[1], r.tagName, r.querySelector('.n').innerText.split('\\n')[0], r.querySelector('.w').innerText, !!r.querySelector('.chev')]),
           h: rows.filter(r => r.tagName === 'BUTTON').map(r => Math.round(R(r).height)), cut: rows.filter(r => r.scrollWidth > r.clientWidth + 1).length,
           tiles: [...document.querySelectorAll('#qTiles .g2t')].map(t => t.querySelector('.num').innerText), ring: (q('#qCount b') || {}).innerText || '',
@@ -7837,7 +7835,7 @@ with sync_playwright() as p:
         opened = []
         for i, r in enumerate(g['rows']):
             if r[2] != 'BUTTON' or r[0] in ('qAlg', 'qMore'): continue
-            pg.locator('#answer .ansr').nth(i).click(); pg.wait_for_selector('#detail:not([hidden])'); pg.wait_for_timeout(200)
+            pg.locator('#qList .ansr').nth(i).click(); pg.wait_for_selector('#detail:not([hidden])'); pg.wait_for_timeout(200)
             opened.append(all(x in pg.inner_text('#detail') for x in r[3].split(' · ')) and pg.locator('#detail .dbad').count() == 1 and not pg.evaluate("!!document.getElementById('groups') && !!document.getElementById('groups').offsetParent")); pg.go_back(); pg.wait_for_timeout(350)
         ok(len(opened) >= 2 and all(opened) and pg.is_visible('#answer'), '%s: a tap on a red or orange row opens only that name; Back = the answer (%s)' % (tag, opened))
         # 3. the blue row: the other allergens. 1-2 here (mustard, wheat) -> a short list with only these -> the name -> Back = the answer
@@ -7877,7 +7875,7 @@ with sync_playwright() as p:
         pg.click('#moreClose'); pg.wait_for_timeout(350)
         # 9. "OK for me" on the screen of an orange name
         show341(pg, '4000000341004'); g = pg.evaluate(S341); i = next(k for k, r in enumerate(g['rows']) if r[1] == 'orange'); nm = g['rows'][i][3]
-        pg.locator('#answer .ansr').nth(i).click(); pg.wait_for_selector('#detOk'); pg.click('#detOk'); pg.wait_for_timeout(600); g3 = pg.evaluate(S341)
+        pg.locator('#qList .ansr').nth(i).click(); pg.wait_for_selector('#detOk'); pg.click('#detOk'); pg.wait_for_timeout(600); g3 = pg.evaluate(S341)
         ok(g['w'] == T['orange'] and pg.is_visible('#answer') and pg.locator('#qAcc .undo').count() == 1 and nm not in [r[3] for r in g3['rows']], '%s: "%s": "OK for me" on the screen of "%s": it leaves the list, with Undo' % (tag, g['w'], nm))
         pg.click('#qAcc .undo'); pg.wait_for_timeout(400)
         ok(pg.locator('#qAcc').count() == 0 and nm in [r[3] for r in pg.evaluate(S341)['rows']], '%s: Undo: it is back in the list' % tag)
@@ -7917,9 +7915,9 @@ with sync_playwright() as p:
         pg.wait_for_selector('#result.rsheet', timeout=15000); pg.evaluate("window.__code = ''"); pg.wait_for_timeout(700)
         seen.append(pg.locator('#rsHint').count() == 1 and pg.is_visible('#rsHint'))
         if k == 0:
-            pg.screenshot(path=os.path.join(SHOTS, 'v341-sheet.png')); nm = pg.locator('#answer .ansr .n').first.inner_text().split('\n')[0]
+            pg.screenshot(path=os.path.join(SHOTS, 'v341-sheet.png')); nm = pg.locator('#qList .ansr .n').first.inner_text().split('\n')[0]
             ok(pg.get_attribute('#rsHome', 'aria-label') == 'Home' and pg.inner_text('#rsHome').strip() == '', 'v3.41: over the camera: the Home icon')
-            pg.locator('#answer .ansr').first.click(); pg.wait_for_selector('#detail:not([hidden])'); pg.wait_for_timeout(400)
+            pg.locator('#qList .ansr').first.click(); pg.wait_for_selector('#detail:not([hidden])'); pg.wait_for_timeout(400)
             ok(all(x in pg.inner_text('#detail') for x in nm.split(' · ')) and not pg.evaluate("document.getElementById('result').classList.contains('rsheet')"), 'v3.41: over the camera: a tap on "%s" opens it at once' % nm)
             pg.go_back(); pg.wait_for_timeout(500); ok(pg.is_visible('#answer') and pg.is_hidden('#detail'), 'v3.41: Back = the whole answer'); pg.go_back(); pg.wait_for_timeout(600)
     ok(seen == [True, True, True, False], 'v3.41: the help line "tap for more" is there for the first 3 products only (%s)' % seen)
@@ -8023,6 +8021,163 @@ with sync_playwright() as p:
     ctx, pg = ctx342('en-GB', 390, 844, False, seed=False); pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300)
     ok(pg.is_visible('#profHint') and [len(on342(pg, g)) for g in ('profAlg', 'profFood', 'profCos', 'profDiet')] == [14, 24, 5, 4], 'v3.42: nothing chosen yet: all choices show, with one hint')
     pg.click('#profAlg .pchip[data-p=milk]'); pg.click('#profAlgAdd'); pg.wait_for_timeout(100); ok(on342(pg, 'profAlg') == ['milk'], 'v3.42: − closes the allergens: only Milk stays'); ctx.close(); b342.close()
+
+    # v3.43 (user 18 Dec, mockup 5: "Camera B · opens at once on · first photo by itself on · help on · check by itself on", then "rail" and
+    # "table picture on"): Label on the start screen opens the camera at once; 1 sign at a time over the picture; 3 steps with small moving
+    # pictures under it; a moving help the first 3 times ("?" again); the first photo by itself; "Check" by itself 4 s after the last photo;
+    # 2 rails with a wagon for a round pack; Gallery and Type in the camera; a blurry photo goes without a question; ✕ = the start screen.
+    print('\nv3.43: the guide in the label camera')
+    b343 = force_tess(p.chromium.launch())
+    def ctx343(loc, cg=True, demo=0, dark=False, w=390):
+        ctx = b343.new_context(viewport={'width': w, 'height': 844}, device_scale_factor=2, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block')
+        ctx.add_init_script("try { localStorage.setItem('lc.camStart', 'false'); if (!sessionStorage.getItem('v343')) { sessionStorage.setItem('v343', '1'); localStorage.setItem('lc.camDemo', '%d'); } } catch (e) {}" % demo)
+        if cg: ctx.add_init_script("window.LC_CG = true;")
+        ctx.add_init_script(CAM335)
+        ctx.route('https://world.openfoodfacts.org/**', fake_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 900")
+        return ctx, pg
+    G343 = """() => { const q = id => document.getElementById(id), R = x => x.getBoundingClientRect(), v = R(q('camView')), s = q('camSign'), tb = R(document.querySelector('.tabbar'));
+        return { sign: s ? s.textContent : null, cls: s ? s.className : '', demo: !q('camDemo').hidden, steps: [...document.querySelectorAll('#camSteps li')].map(x => [x.textContent, x.className]),
+          more: !q('camMore').hidden && !!q('camMore').offsetParent, gal: q('cgGal').textContent, type: q('cgType').textContent, rail: !q('camRail').hidden, railCls: q('camRail').className,
+          railon: q('photoCam').classList.contains('railon'), has: q('photoCam').classList.contains('has'), cg: q('photoCam').dataset.cg, n: document.querySelectorAll('#thumbs .tn:not(.wait)').length,
+          view: history.state && history.state.view, start: !q('photoStart').hidden, cam: !q('photoCam').hidden, rdN: q('ocrRead').dataset.n || '', camH: Math.round(v.height),
+          signIn: R(s).left >= v.left && R(s).right <= v.right, under: Math.round(tb.top - R(q('camMore').hidden ? q('checkBar') : q('camMore')).bottom),
+          stepsH: Math.round(R(q('camSteps')).height), side: document.documentElement.scrollWidth - innerWidth, demoN: localStorage.getItem('lc.camDemo'),
+          how: q('camHow').getAttribute('aria-label'), hint: q('camHint').textContent }; }"""
+    g = lambda pg: pg.evaluate(G343)
+    # 1. EN, the first time: the camera at once, the moving help, the steps, Gallery and Type
+    ctx, pg = ctx343('en-GB')
+    pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(600)
+    s = g(pg)
+    ok(s['cam'] and not s['start'] and s['view'] == 'cam', 'v3.43: Label on the start screen opens the camera at once (%s)' % {k: s[k] for k in ('cam', 'start', 'view')})
+    ok(s['demo'] and s['demoN'] == '1', 'v3.43: the first time the moving help shows (count %s)' % s['demoN'])
+    ok([x[0] for x in s['steps']] == ['Show the list', 'Hold still', 'Stand it, turn it'] and s['more'] and s['gal'] == 'Gallery' and s['type'] == 'Type' and s['how'] == 'How it works',
+       'v3.43: 3 steps under the camera (table picture), Gallery and Type, "?" = How it works (%s)' % s['steps'])
+    pics = pg.evaluate("[...document.querySelectorAll('#camDemo figcaption')].map(x => x.textContent).concat([document.querySelectorAll('#camSteps .tb').length, document.querySelectorAll('#camDemo .tb').length])")
+    ok(pics == ['Show the list', 'Hold still', 'Stand it, turn it', 1, 1], 'v3.43: the help has 3 pictures; the 3rd stands on a table (%s)' % pics)
+    ok(s['n'] == 0, 'v3.43: no photo while the help shows (%d)' % s['n'])
+    pg.screenshot(path=os.path.join(SHOTS, 'v343-en-help.png'))
+    pg.click('#camDemo'); pg.wait_for_timeout(200); ok(not g(pg)['demo'], 'v3.43: a tap closes the help')
+    # 2. the first photo by itself
+    pg.wait_for_function("() => document.querySelectorAll('#thumbs .tn:not(.wait)').length === 1", timeout=12000); pg.evaluate("window.LC_LINE = 0.7"); pg.wait_for_timeout(300); s = g(pg)
+    ok(s['n'] == 1 and s['has'] and not s['more'], 'v3.43: the first photo is taken by itself when the list is sharp; Gallery / Type go (%s)' % {k: s[k] for k in ('n', 'has', 'more')})
+    pg.wait_for_timeout(1500); s = g(pg)
+    ok(s['sign'] in ('Round? Turn it', 'Keep turning') and s['cls'].split()[1] == 'turn' and s['cg'] == 'turn', 'v3.43: then the sign says to turn, in blue (%s, %s)' % (s['sign'], s['cls']))
+    ok([x[1] for x in s['steps']] == ['done', 'done', 'now'], 'v3.43: steps 1 and 2 ✓, step 3 now (%s)' % s['steps'])
+    # 3. the rails: the label too low / too high
+    pg.evaluate("window.LC_LINE = 0.98; window.LC_LINE_Y = 0.12"); pg.wait_for_timeout(1200); s = g(pg)
+    ok(s['rail'] and s['railon'] and 'low' in s['railCls'] and s['sign'] == 'A bit higher' and s['cg'] == 'bad', 'v3.43: the wagon leaves the rails: "A bit higher", orange (%s, %s)' % (s['sign'], s['railCls']))
+    pg.screenshot(path=os.path.join(SHOTS, 'v343-en-rail.png'))
+    pg.evaluate("window.LC_LINE_Y = -0.12"); pg.wait_for_timeout(800); s = g(pg)
+    ok('high' in s['railCls'] and s['sign'] == 'A bit lower', 'v3.43: … and "A bit lower" (%s)' % s['sign'])
+    # 4. Check by itself: 4 s still after the last photo (the seconds on the button)
+    pg.evaluate("window.LC_LINE_Y = 0"); pg.wait_for_timeout(1500); s = g(pg)
+    ok(s['rdN'] in ('1', '2', '3') and pg.text_content('#ocrRead') == 'Check', 'v3.43: "Check" counts down while you hold still (%s)' % s['rdN'])
+    pg.wait_for_function("() => !document.getElementById('rdLine').hidden || document.getElementById('photoCam').hidden", timeout=9000)
+    ok(True, 'v3.43: … and checks by itself')
+    ctx.close()
+    # 5. ✕ = the start screen; the phone's Back = the Label screen (Gallery, Type, Quick capture); no help after 3 times; "?" shows it
+    ctx, pg = ctx343('en-GB', demo=3)
+    pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(500)
+    ok(not g(pg)['demo'] and g(pg)['demoN'] == '3', 'v3.43: after 3 times no help by itself')
+    pg.click('#camHow'); pg.wait_for_timeout(200); d1 = g(pg)['demo']; pg.click('#camHow', force=True); pg.wait_for_timeout(200)
+    ok(d1, 'v3.43: "?" shows the help again')
+    pg.click('#camClose'); pg.wait_for_timeout(900)
+    st = pg.evaluate("[!document.getElementById('cardLabel').offsetParent, document.getElementById('labelPanel').hidden, !!(history.state && history.state.view), document.getElementById('camVideo').srcObject === null]")
+    ok(st == [False, True, False, True], 'v3.43: ✕ goes to the start screen, the camera stops ([tile hidden, label hidden, view, stopped] %s)' % st)
+    pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(400)
+    pg.go_back(); pg.wait_for_timeout(600)
+    ok(pg.is_visible('#takePhoto') and pg.is_hidden('#photoCam') and pg.evaluate("document.getElementById('camVideo').srcObject === null"), 'v3.43: the phone\'s Back = the Label screen (Take a photo, Gallery, Type)')
+    pg.go_back(); pg.wait_for_timeout(500); ok(pg.is_visible('#cardLabel'), 'v3.43: … and Back again = the start screen')
+    # Type and Gallery in the camera
+    pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(400)
+    pg.click('#cgType'); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#typePanel') and pg.evaluate("document.getElementById('camVideo').srcObject === null"), 'v3.43: Type in the camera opens Type, the camera stops')
+    pg.go_back(); pg.wait_for_timeout(500); pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(400)
+    if not pg.is_visible('#cardLabel'): pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(400)
+    pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(400)
+    with pg.expect_file_chooser(timeout=4000) as fc: pg.click('#cgGal')
+    pg.wait_for_timeout(500)
+    ok(fc.value is not None and pg.is_hidden('#photoCam') and pg.evaluate("document.getElementById('camVideo').srcObject === null"), 'v3.43: Gallery in the camera opens the phone\'s photos, the camera stops')
+    fc.value.set_files(photo); pg.wait_for_function("() => !document.getElementById('rdLine').hidden || !document.getElementById('result').hidden", timeout=15000)
+    ok(True, 'v3.43: … and a chosen photo is read'); ctx.close()
+    # 6. without LC_CG (the older checks): the Label screen as before; a blurry photo goes, no question
+    ctx, pg = ctx343('en-GB', cg=False)
+    pg.click('#cardLabel'); pg.wait_for_timeout(400)
+    ok(pg.is_visible('#takePhoto') and pg.is_hidden('#photoCam') and pg.locator('#blurSheet').count() == 0, 'v3.43 tests: no LC_CG = the Label screen; no blur question in the page')
+    ctx.close()
+    # 7. BG / DE, dark, 360 px: the words, nothing cut, all under the camera seen without scrolling
+    for loc, dark, w, want in (('bg-BG', True, 390, ['Покажи списъка', 'Дръж неподвижно', 'Сложи и завърти']), ('de-DE', False, 360, ['Liste zeigen', 'Ruhig halten', 'Hinstellen, drehen']), ('en-GB', False, 320, ['Show the list', 'Hold still', 'Stand it, turn it'])):
+        ctx, pg = ctx343(loc, demo=3, dark=dark, w=w)
+        pg.evaluate("window.LC_CAM_SCORE = (k, sc, i) => 5")   # not sharp yet: no photo by itself
+        pg.click('#cardLabel'); pg.wait_for_selector('#camVideo', state='visible'); pg.wait_for_timeout(900); s = g(pg)
+        cut = pg.evaluate("[...document.querySelectorAll('#camSteps b, #cgGal span, #cgType span, #camSign b')].filter(x => x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1).map(x => x.textContent)")
+        ok([x[0] for x in s['steps']] == want and s['signIn'] and s['under'] >= 0 and s['side'] == 0 and not cut and s['camH'] >= 330,
+           'v3.43 %s %s %d px: steps %s, sign inside, all above the tab bar (%d px left), camera %d px, nothing cut %s' % (loc, 'dark' if dark else 'light', w, [x[0] for x in s['steps']], s['under'], s['camH'], cut))
+        pg.screenshot(path=os.path.join(SHOTS, 'v343-%s-%s-%d.png' % (loc[:2], 'dark' if dark else 'light', w)))
+        ctx.close()
+    # v3.43 (user 18 Dec, mockup 6: "Answer C · in it on · 100 g on · most off · checked on | Strip C"): under the tiles "In it", "Per 100 g"
+    # (food), "Checked with"; on Ingredients a switch "Groups | Label order" in place of the colour strip ("random string of colors … useless")
+    GEL343 = 'Aqua, Sodium Laureth Sulfate, Cocamidopropyl Betaine, Sodium Chloride, Glycerin, Parfum, Panthenol, Citric Acid, Sodium Benzoate, Potassium Sorbate, Limonene, Linalool, Hexyl Cinnamal, Hydrolyzed Oats, Tocopherol, Citronellol, Benzyl Salicylate, Coumarin, Sodium Salicylate, Disodium EDTA, CI 19140, CI 42090'
+    OAT343 = 'Oat flakes 52 %, wheat flour, sugar, sunflower oil, honey, salt, raising agent: sodium bicarbonate, emulsifier: lecithins (soya), colour: E160a, preservative: potassium sorbate, flavouring'
+    def show343(pg, kind, text, extra=''):
+        pg.evaluate("([k, t, x]) => LC.showProduct(Object.assign({ code: k === 'cosmetic' ? '4000000000051' : '4000000000020', kind: k, source: 'off', name: 'Example', ingredientsText: t, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() }, x ? JSON.parse(x) : {}))", [kind, text, extra])
+        pg.wait_for_timeout(900)
+    A343 = """() => ({ inIt: [...document.querySelectorAll('#qInIt .ansr')].map(b => [b.querySelector('.n').firstChild.textContent, (b.querySelector('.n i') || {}).textContent || '', b.className.split(' ')[1]]),
+        per: document.getElementById('qPer100') ? { h: document.querySelector('#qPer100 .g2h').textContent, ns: (document.querySelector('#qPer100 .nscore .on') || {}).textContent || '', nova: (document.querySelector('#qPer100 .nova') || {}).textContent || '',
+          lv: [...document.querySelectorAll('#qPer100 .nl')].map(x => [x.querySelector('small').textContent, x.querySelector('b').textContent, x.querySelector('.lv').textContent]) } : null,
+        chk: [...document.querySelectorAll('#qChecked li')].map(x => x.textContent), chkH: (document.querySelector('#qChecked .g2h') || {}).textContent || '',
+        below: Math.round(document.querySelector('.tabbar').getBoundingClientRect().top - document.getElementById('qChecked').getBoundingClientRect().bottom), side: document.documentElement.scrollWidth - innerWidth })"""
+    ctx, pg = ctx343('en-GB', cg=False)
+    pg.evaluate("LC.state.allergens.food = ['milk', 'celery']")
+    show343(pg, 'cosmetic', GEL343); s = pg.evaluate(A343)
+    ok([x[0] for x in s['inIt']] == ['6 fragrance allergens', '3 preservatives', '2 colours', 'Fragrance'] and s['inIt'][0][1] == 'Limonene, Linalool, Hexyl Cinnamal +3' and s['inIt'][3][1] == 'Parfum'
+       and [x[2] for x in s['inIt']] == ['g-info', 'g-info', 'g-info', 'g-green'], 'v3.43 answer: "In it" says what the 11 info are (%s)' % s['inIt'])
+    ok(s['per'] is None and s['chkH'] == 'Checked with' and s['chk'] == ['EU lists'] and s['side'] == 0, 'v3.43 answer: a cosmetic has no "Per 100 g"; "Checked with: EU lists" (%s)' % s['chk'])
+    pg.screenshot(path=os.path.join(SHOTS, 'v343-en-answer-gel.png'))
+    pg.click('#qInIt .ansr:nth-child(2)'); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#details') and pg.evaluate("!document.getElementById('grp-info').hidden"), 'v3.43 answer: a tap on "3 preservatives" opens Ingredients at Info')
+    ok(pg.locator('#details .strip').count() == 0 and pg.is_visible('#ordSegs') and pg.locator('#ordSegs .seg').all_inner_texts() == ['Groups', 'Label order']
+       and pg.get_attribute('#ordSegs .seg:nth-child(1)', 'aria-pressed') == 'true' and pg.is_hidden('#lorder'), 'v3.43 Ingredients: no colour strip; the switch "Groups | Label order", Groups on')
+    pg.click('#ordSegs .seg:nth-child(2)'); pg.wait_for_timeout(200)
+    L = pg.evaluate("[...document.querySelectorAll('#lorder li')].map(li => li.querySelector('.pos').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.dot').className)")
+    ok(len(L) == 22 and L[0] == '#1 Aqua dot g-green' and L[8] == '#9 Sodium Benzoate dot g-info' and pg.is_hidden('#groups > .grp.g-info'), 'v3.43 Ingredients: Label order = the 22 names in order, each with its colour (%s …)' % L[:2])
+    pg.click('#lorder li:nth-child(9) button'); pg.wait_for_timeout(500)
+    ok(pg.is_visible('#detail') and 'Sodium Benzoate' in pg.inner_text('#detail'), 'v3.43 Ingredients: a tap on a name opens it')
+    pg.go_back(); pg.wait_for_timeout(400)
+    ok(pg.get_attribute('#ordSegs .seg:nth-child(2)', 'aria-pressed') == 'true' and pg.is_visible('#lorder'), 'v3.43 Ingredients: Back keeps Label order')
+    pg.screenshot(path=os.path.join(SHOTS, 'v343-en-label-order.png'))
+    pg.click('#ordSegs .seg:nth-child(1)'); pg.wait_for_timeout(200); ok(pg.is_hidden('#lorder') and pg.is_visible('#groups > .grp.g-info'), 'v3.43 Ingredients: Groups again')
+    # food: additives, per 100 g with the UK limits, your allergens
+    pg.go_back(); pg.wait_for_timeout(300)
+    show343(pg, 'food', OAT343, json.dumps({'allergens': ['en:gluten', 'en:soybeans'], 'nutriscore': 'd', 'nova': 4, 'nut': {'kcal': 470, 'fat': 19, 'sat': 2.2, 'carb': 64, 'sugar': 24, 'prot': 8, 'salt': 0.6}}))
+    s = pg.evaluate(A343)
+    ok(s['inIt'] == [['4 additives', 'E500, E322, E160a, E202', 'g-info']] or s['inIt'] == [['4 additives', 'E500, E322, E160a, E202', 'g-green']], 'v3.43 answer, food: "4 additives" with the E numbers (%s)' % s['inIt'])
+    ok(s['per'] == {'h': 'Per 100 g', 'ns': 'D', 'nova': 'NOVA 4 · ultra-processed', 'lv': [['Fat', '19\u00a0g', 'high'], ['Saturates', '2.2\u00a0g', 'medium'], ['Sugars', '24\u00a0g', 'high'], ['Salt', '0.6\u00a0g', 'medium']]},
+       'v3.43 answer, food: Per 100 g: Nutri-Score D, NOVA 4, fat high, saturates medium, sugars high, salt medium (%s)' % s['per'])
+    ok(s['chk'] == ['EU lists', 'your allergens: Milk, Celery'], 'v3.43 answer, food: "Checked with" names your allergens (%s)' % s['chk'])
+    pg.screenshot(path=os.path.join(SHOTS, 'v343-en-answer-food.png'), full_page=True)
+    show343(pg, 'food', 'Water, sugar, carbon dioxide, citric acid', json.dumps({'nut': {'fat': 0, 'sat': 0, 'sugar': 10.6, 'salt': 0.01, 'ml': True}}))
+    s = pg.evaluate(A343)
+    ok(s['per'] and s['per']['h'] == 'Per 100 ml' and [x[2] for x in s['per']['lv']] == ['low', 'low', 'medium', 'low'], 'v3.43 answer, a drink: per 100 ml with the drink limits (sugars 10.6 g = medium) (%s)' % (s['per'],))
+    ctx.close()
+    for loc, dark, w in (('bg-BG', True, 320), ('de-DE', False, 360)):
+        ctx, pg = ctx343(loc, cg=False, dark=dark, w=w)
+        show343(pg, 'cosmetic', GEL343); s = pg.evaluate(A343)
+        cut = pg.evaluate("[...document.querySelectorAll('#qInIt .n, #qChecked li, #qChecked .g2h')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent)")
+        ok(len(s['inIt']) == 4 and s['side'] == 0 and not cut, 'v3.43 answer %s %d px: "In it" %s, nothing cut %s' % (loc, w, [x[0] for x in s['inIt']], cut))
+        pg.screenshot(path=os.path.join(SHOTS, 'v343-%s-answer-%d.png' % (loc[:2], w)))
+        show343(pg, 'food', OAT343, json.dumps({'nutriscore': 'd', 'nova': 4, 'nut': {'fat': 19, 'sat': 2.2, 'sugar': 24, 'salt': 0.6}}))
+        cut = pg.evaluate("[...document.querySelectorAll('#qPer100 .nl small, #qPer100 .nl b, #qPer100 .nl .lv, #qPer100 .nova')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent)")
+        ok(not cut and pg.evaluate("document.documentElement.scrollWidth - innerWidth") == 0, 'v3.43 answer %s %d px: Per 100 g fits (%s)' % (loc, w, cut))
+        pg.click('#tile-green'); pg.wait_for_timeout(400); pg.click('#ordSegs .seg:nth-child(2)'); pg.wait_for_timeout(200)
+        ok(pg.locator('#lorder li').count() == 11 and pg.evaluate("document.documentElement.scrollWidth - innerWidth") == 0, 'v3.43 Ingredients %s %d px: Label order, no sideways scroll' % (loc, w))
+        ctx.close()
+    ctx, pg = ctx343('en-GB', demo=3)
+    K = pg.evaluate("() => { const T = window.LC_TEXT, ks = Object.keys(T.en).filter(k => k.startsWith('cg.')); return { n: ks.length, miss: ['de', 'bg'].map(l => ks.filter(k => !T[l][k] || (T.en[k].includes('{n}') !== T[l][k].includes('{n}')))) }; }")
+    ok(K['n'] == 19 and K['miss'] == [[], []], 'v3.43: the %d guide texts are in EN, DE and BG (%s)' % (K['n'], K['miss']))
+    ctx.close(); b343.close()
 
 
 srv.shutdown()
