@@ -1649,16 +1649,17 @@
     const askK = photo && p.source === 'label' && known && !typedP && !marksOn(p) && !((p.read && p.read.photos) >= 2) && !okedBy(p) ? askOf(p) : '';
     // v2.70 (user 30 Nov: "If it's all clear and checked why do we need the photo the label option?"; chose "Hide on Clear"):
     // a Clear result from a database or our list shows only "Next product"; "Photo the label" is in the ⋯ menu.
+    const side = known ? sideOf(p, a) : '';                            // v3.44: the photo shows the wrong side of the pack
     r.replaceChildren(...[
       // v2.49 (user 28 Nov): a visible Back on the result, like the other screens. Everything here is saved at once.
       // v3.07 (G2): the top bar has the product (thumb, name, brand · kind) and the ⋯ menu; under it the ring, the word and the tiles.
       // "Fix N names" is the "✎ N names to fix" line and tile; "Ingredients" and the Open Food Facts line are in the ⋯ menu.
       g2Bar(p),
-      known ? g2Card(p, a, rc, ask2, askK) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
+      known ? g2Card(p, a, rc, ask2, askK, side) : answerCard(p, a),   // "No ingredients": today's card (no list = no ring)
       view === 'read' ? rc : null,   // v2.33: "What the app read" (v3.41: its own screen, from the ⋯ menu or "See all N names")
-      photo && p.source === 'label' && a.weak && !typedP ? edgeAgainRow(p) : null,   // v3.15
+      photo && p.source === 'label' && a.weak && !typedP && !side ? edgeAgainRow(p) : null,   // v3.15
       (grey && photo && !a.unrec && !known) ? el('div', { class: 'qtip', id: 'capHint' }, icon(ICON.scan), el('p', { text: t('cap.' + (a.weak || (a.unknown ? 'Glare' : 'Few'))) })) : null,
-      p.kind === 'cosmetic' && known && needsUse(p, a) ? useBar(p) : null,
+      p.kind === 'cosmetic' && known && !side && needsUse(p, a) ? useBar(p) : null,
       el('div', { id: 'details', class: 'details', hidden: known ? !state.detailsOpen : null }, ...[
         known ? detailsTop(p, a) : null,
         productChips(p, a),
@@ -1670,7 +1671,7 @@
           : null,
         dbWarn()
       ].filter(Boolean)),
-      grey && known ? el('p', { class: 'qagain', id: 'qAgain' }, again) : null,
+      grey && known && !side ? el('p', { class: 'qagain', id: 'qAgain' }, again) : null,
       el('div', { class: 'qbar qhome' + (grey ? ' grey' : ''), id: 'qBar' }, next, home)
     ].filter(Boolean));
     renderGroups();
@@ -2084,7 +2085,81 @@
         el('span', { class: 'nm' }, r.label, r.part ? el('small', { text: t('d.part', { name: r.part }) }) : null)));
     }));
   }
-  function g2Card(p, a, rc, ask2, askK) {
+  // ---------- v3.44 (user 18 Dec: "a safeguard ... the user in a hurry makes a picture of the description of the product not the
+  // ingredients? ... but also not to close out users who photograph new items"; mockup 7, line "Wrong side B") ----------
+  // Only when the app found NO list heading ("Ingredients:", "Zutaten:", "Съставки:" …) on a label photo: does the text look like a list?
+  // By the shape of the text, not by known names alone, so new names in a list shape stay a list. Measured 18 Dec
+  // (_proposals/wrong-side-2026-12): 941 printed gold lists without a heading = 1 card; made-up wrong-side texts = 59 of 66.
+  // The answer then says "Not the list?" with the photo and 2 buttons; "Use this photo" shows the normal answer (kept per product).
+  const SIDE_FW = new Set(('the your you is are this our it its use can will be not more than into every each day after before until ' +
+    'die der das ist sind sie ihre ihr unsere wird werden kann nicht sich auch dies diese dieser jeden täglich nach vor bis bitte ' +
+    'е са се това този тази нашите нашият вашата вашия ви си които който която може ще не след преди до всеки ' +
+    'este sunt se nu acest această noastre voastră vă poate după înainte ' +
+    'est sont votre vos notre nos peut pas ce cette è sono il lo gli questo questa può non ' +
+    'je jsou tento tato může není jest są się ten może nie').split(' '));
+  const SIDE_USE = /(?<![\p{L}])(apply|applying|massage|rinse|lather|absorb\w*|store|keep|use|directions|preparation|warning|recycle|produced|manufactured|packed|best before|enjoy|discover|auftragen|einmassieren|abspülen|einziehen|lagern|aufbewahren|anwendung|zubereitung|achtung|hergestellt|genießen|entdecke\w*|mindestens haltbar|entsorgen|нанесете|нанасяйте|масажирайте|изплакнете|съхранява|употреба|приготвяне|внимание|произведено|опаковано|годен до|открийте|насладете|aplică|masează|clătește|păstra\w*|utilizare|atenție|fabricat|ambalat)(?![\p{L}])/giu;
+  const SIDE_NUT = new RegExp('(?<![\\p{L}])(?:kcal|kj|energ\\w*|brennwert|fett|fat|saturates|gesättigte\\w*|carbohydrates?|kohlenhydrate|sugars|zucker|protein|eiweiß|salt|salz|fibre|ballaststoffe|мазнини|въглехидрати|захари|белтъчини|наситени|сол|grăsimi|glucide|zaharuri|proteine|sare)(?![\\p{L}])[^\\d\\n,;]{0,25}<?\\s?\\d', 'giu');
+  const SIDE_UNIT = /\d\s?(?:g|mg|µg|mcg|kcal|kj|ml|г|мг|мл|кг|kg)(?![\p{L}])/giu;
+  const SIDE_PACK = /(?<![\d.,])\d{2,4}\s?(?:g|kg|ml|l|г|кг|мл|л)(?![\p{L}])/iu;
+  const SIDE_MAY = /[^.]*(spuren|may contain|kann\b[^.]*enthalten|може да съдържа|следи от|poate conține|traces?|allerg)[^.]*\.?/giu;
+  function sideFeats(text) {
+    const t0 = String(text || ''), t1 = t0.replace(/(\d)\s?[,.]\s?(\d)/g, '$1d$2');   // decimal commas are no separators
+    const flat = t1.replace(/\s+/g, ' ').trim(), core = flat.replace(SIDE_MAY, ' ');   // a "may contain" sentence ends many lists
+    const ws = core.match(/\p{L}[\p{L}'’\-]*/gu) || [], W = ws.filter(w => w.length >= 2).length;
+    const pieces = core.split(/[,;]|\s[•·]\s/).map(s => s.trim()).filter(s => /\p{L}{2}/u.test(s));
+    const pw = pieces.map(s => (s.match(/\p{L}[\p{L}'’\-]*/gu) || []).length), short = pw.filter(n => n >= 1 && n <= 5).length;
+    let run = 0, best = 0;
+    pw.forEach((n, i) => { const ok = n >= 1 && n <= 4 && !(pieces[i].match(/\p{L}+/gu) || []).some(w => SIDE_FW.has(w.toLowerCase())); run = ok ? run + 1 : 0; best = Math.max(best, run); });
+    return { W, P: pieces.length, short, run: best, use: (core.match(SIDE_USE) || []).length,
+      codes: (flat.match(/(?<![\p{L}\d])(E ?\d{3}[a-z]?|CI ?\d{5})(?![\p{L}\d])/giu) || []).length,
+      fw: W ? ws.filter(w => SIDE_FW.has(w.toLowerCase())).length / W : 0, nut: (flat.match(SIDE_NUT) || []).length, units: (flat.match(SIDE_UNIT) || []).length,
+      sent: (core.match(/[.!?]\s+\p{Lu}/gu) || []).length, water: /mg\s?\/\s?l\b/i.test(flat), pack: SIDE_PACK.test(t0) };
+  }
+  // '' = a list (or not sure) · 'text' = sentences (description, how to use) · 'table' = nutrition / mineral table · 'front' = a name + a pack size
+  function wrongSide(f, kn, n) {
+    const ks = n ? kn / n : 0;
+    if (f.codes >= 2 || (kn >= 2 && ks >= 0.5) || (kn >= 4 && ks >= 0.35)) return '';
+    if (f.water || f.nut >= 3 || f.units >= 4) return 'table';
+    if (f.P >= 3 && f.short / f.P >= 0.6 && f.fw < 0.12) return '';
+    if (f.short >= 6 && f.fw < 0.15) return '';
+    if (f.run >= 4) return '';
+    if ((f.fw >= 0.1 && f.W >= 8) || (f.sent >= 2 && f.W >= 12) || (f.use >= 1 && f.W >= 8)) return 'text';
+    if (f.pack && f.W <= 8 && kn <= 1 && f.P <= 2) return 'front';
+    return '';
+  }
+  function sideOf(p, a) {
+    if (p.source !== 'label' || !p.read || !p.read.photo || p.read.list || p.read.typed || p.claude || p.readOk || p.sideOk || okedBy(p)) return '';
+    if ((p.readFixed && p.readFixed.length) || a.counts.red || !p.ingredientsText) return '';
+    const items = readItems(p, a);
+    return wrongSide(sideFeats(p.ingredientsText), items.filter(x => !unkState(x)).length, items.length);
+  }
+  function sideCard(p, ring, side) {
+    const word = t('side.word');
+    const hero = el('div', { class: 'g2hero' }, ring, el('div', { class: 'g2tx' },
+      el('div', { class: 'qw' }, el('b', { text: word })), el('p', { class: 'g2sum', id: 'qSum', text: t('side.' + side) })));
+    // the photo as the camera took it, the part the app read in a dashed box
+    const ph = el('div', { class: 'sideph', id: 'sidePh', hidden: true });
+    getPhotoRec(p.code).then(rec => {
+      if (!rec || !rec.list || !rec.list[0] || !ph.isConnected) return;
+      ph.append(el('img', { alt: t('ph.alt'), src: rec.list[0] }));
+      const ws = rec.boxes && rec.boxes[0];
+      if (ws && ws.length) {
+        const x0 = Math.min(...ws.map(w => w[1])), y0 = Math.min(...ws.map(w => w[2])), x1 = Math.max(...ws.map(w => w[1] + w[3])), y1 = Math.max(...ws.map(w => w[2] + w[4]));
+        const b = el('i', { class: 'sidebox', 'aria-hidden': 'true' }), pc = v => (Math.round(Math.max(0, Math.min(1, v)) * 10000) / 100) + '%';
+        b.style.left = pc(x0 - 0.02); b.style.top = pc(y0 - 0.02); b.style.width = pc(x1 - x0 + 0.04); b.style.height = pc(y1 - y0 + 0.04);
+        ph.append(b);
+      }
+      ph.hidden = false;
+    }).catch(() => { /* no photo store */ });
+    const again = el('button', { type: 'button', class: 'btn btn-primary', id: 'sideAgain', onclick: () => { openLabel(p); if (cgAuto()) openCam(); } },
+      icon(ICON.cam), el('span', { text: t('side.again') }));
+    const use = el('button', { type: 'button', class: 'btn btn-ghost', id: 'sideUse', text: t('side.use'),
+      onclick: () => { p.sideOk = true; saveProduct(p); const a2 = renderResult(p); addHistory(p, a2.verdict); } });
+    return el('section', { class: 'qa g2 v-partial side', id: 'answer', 'aria-label': word }, hero,
+      el('div', { class: 'sidecard', id: 'qSide' }, ph, el('p', { class: 'sidesub', text: t('side.sub') }), el('p', { class: 'sidelook', text: t('side.look') }),
+        el('div', { class: 'sidebtns' }, again, use)));
+  }
+  function g2Card(p, a, rc, ask2, askK, side) {
     const v = shownV(a), word = t('v.' + v), items = readItems(p, a), fx = fixOf(p, items), seg = ringOf(items, fx);
     const nOf = c => seg.filter(x => x === c).length, fixN = fx.length, go = () => fixOpen(p, a, rc);
     let ring = null;
@@ -2097,6 +2172,7 @@
       w.append(el('div', { class: 'g2c' + (fixN && seg.length > 9 ? ' long' : '') }, el('b', { text: fixN ? (seg.length - fixN) + '/' + seg.length : String(seg.length) }), el('small', { text: t('g2.checked') })));
       ring = w;
     }
+    if (side) return sideCard(p, ring, side);                         // v3.44: "Not the list?"
     // red, then orange, then the blue points that had their own row before (doses close to the limit, medicine fillers, …)
     const hot = a.rows.filter(r => r.group === 'red').concat(a.rows.filter(r => r.group === 'orange'),
       a.rows.filter(r => r.group === 'info' && !r.accepted && ['doseNear', 'medInfo', 'medActive', 'formNotEU', 'annexInfo', 'liqInfo', 'recallFake'].includes(r.why)));
@@ -11791,7 +11867,7 @@
   // Small test hook (used only by automated checks). v2.56 (review): only when a test robot runs the page
   // (navigator.webdriver), so other pages on this website cannot use it on a real phone.
   if (navigator.webdriver) window.LC = { nameGuesses: (s, ro) => nameGuesses(s, ro), fxiRowsOf: (p, items) => fxiRowsOf(p, items), fxiChipsOf: (p, it, k) => fxiChipsOf(p, it, k), fxiState: () => ({ done: fxiDone ? fxiDone.rows.map(r => ({ how: r.how, from: r.from, to: r.to })) : [], cache: fxiCache.size }), roList: p => roList(p), readItems: (p, a) => readItems(p, a), doubtOf: (p, it) => doubtOf(p, it), unkState: it => unkState(it), fxiTimes: () => fxiTimes.slice(), listOnly: l => listOnly(l), listFrom: (ps, i) => listFrom(ps, i), headBox: l => headBox(l), listFromPieces: ps => listFromPieces(ps), taughtText: (x, tg) => taughtText(x, tg), foodKey: x => foodKey(x), behind: () => behind, againStop: () => againStop(), listKnown: r => listKnown(r), ocrImageOf: async (f, c) => { ocrFile = f; Object.assign(crop, c || { x: 0, y: 0, w: 1, h: 1 }); return ocrImage(); }, cleanCopy: b => cleanCopy(b), nearNames: (x, k) => nearNames(x, k), openSaved: c => openSaved(c), quickCapture: p => quickCapture(p), capOn: () => capMode, offLine: p => offLine(p), getPhotoRec: c => getPhotoRec(c), savePhotos: (c, f, b, e) => savePhotos(c, f, b, e), stripGrab: () => stripGrab($('camVideo'), $('camView'), camStream), lineRender: () => lineRender(), lineOf: () => { const b = $('camLine'), s = ghostSrc(), l = line, q = l && l.last, bd = $('lineBand').getBoundingClientRect(), v = $('camView').getBoundingClientRect(), d = $('camDone'); return { on: !b.hidden, i: s && s.i, z: s && s.e.z, found: b.classList.contains('found'), lost: b.classList.contains('lost'), green: b.classList.contains('in'), edge: l ? l.edge : null, dy: l ? l.dy : null, band: b.hidden || !b.classList.contains('found') ? 0 : Math.round(bd.width), bandLeft: Math.round(bd.left - v.left), bandH: Math.round(bd.height), tag: $('lineTag').textContent, far: !!(l && l.far), back: $('camBack').hidden ? '' : $('camBack').textContent, doneShown: !d.hidden, doneText: $('camDoneT').textContent, bandDone: b.classList.contains('done'), last: q ? { edge: q.edge, dy: q.dy, sc1: q.sc1, fine: q.fine, gap: q.gap, fr: q.fr, ok: q.ok, green: q.green } : null, ms: l ? l.ms : null, avg: l ? l.avg : null, done: !!(l && l.done), aria: b.getAttribute('aria-label'), lite: $('photoCam').classList.contains('lite'), view: Math.round(v.width), modes: !$('camModes').hidden, joined: partsList.map(x => !!x.joined), wk: !!lineWk, wms: l ? l.wms : null }; }, lineTest: async (e, src, vw) => { const im = new Image(); im.src = e.url; await im.decode(); const K = LINE_W / src.width, Hg = Math.max(16, Math.round(src.height * K)), t0 = performance.now(), r = lineFind(lineTpl(im, e, vw, K, Hg), linePrep(lineGrey(src, 0, 0, src.width, src.height, LINE_W, Hg), LINE_W, Hg)); return Object.assign(r, { ms: performance.now() - t0 }); }, stripOf: c => stripBy.get(c) || null, matchName, boxWords, partsInfo: () => Promise.all(partsList.map(async x => { const a = await createImageBitmap(x.file), r = x.read ? await createImageBitmap(x.read) : null; return [a.width, a.height, r ? r.width : 0, r ? r.height : 0, !!x.box]; })), camStartZoom, camState, camStatus: () => camMeter && camMeter.st, productBy: c => productBy(c), markOf: (r, g) => markOf(r, g), oneListLang: r => oneListLang(r), findTwin: p => findTwin(p), showTwin: p => showTwin(p), isOwn: q => isOwn(q), saveProduct: p => saveProduct(p), packInfo: f => packInfo(f), renderPack: () => renderPack(), packAuto: () => packAuto(), ghMaybe: () => ghMaybe(), ghBackup: (f, l) => ghBackup(f, l), frontOf: c => frontOf(c), packFind: c => packFind(c), analyze, termRe, matchAvoid, niceName, parseClaudeAnswer, state, lookup, showProduct, dbReady, t, setLanguage, openSearch,
-    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
+    alignMerge, photoMark: (p, it) => photoMark(p, it), buildReport, tsvPieces, listPieces, nameFromPieces, nameFromFront, fixHeads, chipOf, withBrand, getRep: () => rep, repairNames, fixMixed, fixMisreads, misreadsLoad, fixCases, smartFixes, busyUi, fitStart, tableZip, capJoin, capsFix, newScans: () => newScans(), sentScans: () => sentScans(), storeCode, importAnswer: (raw, auto) => importAnswer(raw, auto), claudeWatch: p => claudeWatch(p), ghAnswers: f => ghAnswers(f), changedLists: () => changedLists(), listKey, toCheck: () => toCheck(), leftOut, garbledName, turnWanted, isSupplementText, cleanOcr, joinParts, gluedNames, garbledRead, ocrFlat, listBlocks, crossCheck, crossKey, crossIds, linksLoad, dedupeNames, consensusNames, nameKnown, nameIdent, bigramDice, lastRead: () => lastRead, readBusy: () => ocrBusy || partsBusy, countryBlock, joinCut, headingLang, guessKind, sideFeats, wrongSide, sideOf, lastFind: () => lastFind, nameHint: () => nameHint, detergentTerm, setName, renderStart, shareResult, listFromPieces, autoPicks, autoPickOff: () => { autoPickOn = false; }, scanLog: () => scanLog(), scanStart, rdState: () => ({ phase: rdPhase, mine: rdMine, pct: readPct, crop: Object.assign({}, crop) }), scanLogExport: () => scanLogExport(), renderScanLog: () => renderScanLog(),
     edgeCuts, edgeCut, askOf, readEdge: () => lastRead && lastRead.edge, findBox: () => findBox, autoState: () => (autoCam ? { st: autoCam.st, done: autoCam.done, hold: !!autoCam.hold, age: Date.now() - autoCam.t0 } : null) };   // v3.31
 
   init();

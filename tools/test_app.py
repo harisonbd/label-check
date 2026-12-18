@@ -805,7 +805,7 @@ with sync_playwright() as p:
     for loc, dark, width in (('en-GB', False, 390), ('bg-BG', True, 320), ('de-AT', False, 360), ('bg-BG', False, 360)):
         ctx, pg = new_page(b, base, loc, dark=dark, width=width); tag = '%s %s %d px' % (loc, 'dark' if dark else 'light', width)
         top = pg.evaluate("() => { const h = document.querySelector('.topbar h1').getBoundingClientRect(), s = document.getElementById('langSwitch').getBoundingClientRect(); return [h.height, h.right <= s.left]; }")
-        ok(pg.locator('.topbar .ver').count() == 0 and pg.text_content('#tab-list .ver') == 'v3.43' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: the title on one line, left of EN | BG; v3.40: the version is in Settings' % tag)
+        ok(pg.locator('.topbar .ver').count() == 0 and pg.text_content('#tab-list .ver') == 'v3.44' and top[0] < 32 and top[1] and no_side_scroll(pg), '%s: the title on one line, left of EN | BG; v3.40: the version is in Settings' % tag)
         pg.click('#cardLabel')
         bg, fg, h = pg.evaluate(TINT, '#labelPanel .panel-back')
         ok(bg not in ('rgba(0, 0, 0, 0)', 'transparent') and h >= 44, '%s: Back on "Read a label" is a tinted pill (%s, %d px high)' % (tag, bg, h))
@@ -1293,7 +1293,7 @@ with sync_playwright() as p:
     pg.goto(base); pg.evaluate('navigator.serviceWorker.ready'); reload_ready(pg)
     ok(pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
     pg.click('#cardLabel'); read_photo(pg)
-    cached = pg.evaluate("async () => (await (await caches.open('label-check-v161')).keys()).map(r => r.url.split('/').pop())")
+    cached = pg.evaluate("async () => (await (await caches.open('label-check-v162')).keys()).map(r => r.url.split('/').pop())")
     ok(all(f in cached for f in ('ocr-worker-2.js', 'tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm', 'eng.traineddata.gz')) and 'deu.traineddata.gz' not in cached,
        'after first use: worker, program and only the used language are on the phone')
     ctx.set_offline(True)
@@ -1937,16 +1937,16 @@ with sync_playwright() as p:
     ok(pg.evaluate('!!navigator.serviceWorker.controller') and pg.is_hidden('#updBar'), 'copy of the app: controlled, no update line yet')
     # v2.14.1: other apps on the same website (Pocket Docs, Sun Launcher) keep their offline copies after an update
     pg.evaluate("Promise.all(['pocketdocs-v7', 'sunlauncher-v1'].map(n => caches.open(n).then(c => c.put('/x', new Response('x')))))")
-    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v161'", "label-check-test-update'")
+    swp = os.path.join(tmp, 'sw.js'); new_sw = open(swp, encoding='utf-8').read().replace("label-check-v162'", "label-check-test-update'")
     open(swp, 'w', encoding='utf-8').write(new_sw)
     pg.evaluate('navigator.serviceWorker.getRegistration().then(r => r.update())')
     pg.wait_for_selector('#updBar:not([hidden])', timeout=30000)
     ok(pg.is_visible('#updBar') and pg.inner_text('#updReload') == 'Reload', 'after a new version took over: "A new version is ready. Reload"')
     for i in range(50):   # the new worker takes over first; the old cache goes a moment later (after its reader files are copied)
         keys = pg.evaluate('caches.keys()')
-        if 'label-check-v161' not in keys: break
+        if 'label-check-v162' not in keys: break
         pg.wait_for_timeout(300)
-    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v161' not in keys and 'label-check-test-update' in keys,
+    ok('pocketdocs-v7' in keys and 'sunlauncher-v1' in keys and 'label-check-v162' not in keys and 'label-check-test-update' in keys,
        'v2.14.1: the update deletes only the old Label Check cache; Pocket Docs / Sun Launcher caches stay (%s)' % keys)
     ctx.close(); srv2.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
 
@@ -7747,7 +7747,7 @@ with sync_playwright() as p:
         pg.click('.tabbar button[data-go=list]'); pg.wait_for_timeout(300); bar('lists'); list_part(pg, 'lists')
         c1 = [pg.is_visible('#profFoodAdd'), pg.is_visible('.ver')]; list_part(pg, 'set'); c2 = [pg.is_visible('#profFoodAdd'), pg.is_visible('.ver'), pg.inner_text('#verLine')]; list_part(pg, 'lists')
         ok(all(not v[0] and v[1] <= 12 and v[2] <= 0 for v in bars.values()) and len(bars) == 8, '%s: the app bar is only on Start (%s)' % (tag, bars))
-        ok(c1 == [True, False] and c2 == [False, True, 'Label Check v3.43'], '%s: My lists: the groups; the version at the end of Settings (%s)' % (tag, c2))
+        ok(c1 == [True, False] and c2 == [False, True, 'Label Check v3.44'], '%s: My lists: the groups; the version at the end of Settings (%s)' % (tag, c2))
         pg.click('.tabbar button[data-go=scan]'); pg.wait_for_timeout(400)
         ok(pg.evaluate("!!document.querySelector('.topbar').offsetParent"), '%s: back on Start: the app bar is there' % tag)
         ctx.close()
@@ -8178,6 +8178,81 @@ with sync_playwright() as p:
     K = pg.evaluate("() => { const T = window.LC_TEXT, ks = Object.keys(T.en).filter(k => k.startsWith('cg.')); return { n: ks.length, miss: ['de', 'bg'].map(l => ks.filter(k => !T[l][k] || (T.en[k].includes('{n}') !== T[l][k].includes('{n}')))) }; }")
     ok(K['n'] == 19 and K['miss'] == [[], []], 'v3.43: the %d guide texts are in EN, DE and BG (%s)' % (K['n'], K['miss']))
     ctx.close(); b343.close()
+    # v3.44 (user 18 Dec: "a safeguard ... the user in a hurry makes a picture of the description of the product not the ingredients ...
+    # but also not to close out users who photograph new items"; mockup 7, "Wrong side B"): a label photo with no list heading whose text
+    # is sentences, a nutrition table or only a front name + pack size says "Not the list?" with the photo and 2 buttons.
+    print('\nv3.44: the photo shows the wrong side of the pack')
+    b344 = force_tess(p.chromium.launch())
+    TX344 = {'text': "Gentle care for sensitive skin.\nThe mild formula with oat extract cleanses your skin without drying it out. Dermatologically tested. pH skin neutral.\nSuitable for daily use.\nDirections: Apply to wet skin, massage gently into a rich lather and rinse off thoroughly. Avoid contact with eyes.",
+             'table': "Nutrition information per 100 g\nEnergy 1950 kJ / 465 kcal\nFat 19 g\nof which saturates 2.2 g\nCarbohydrate 64 g\nof which sugars 24 g\nFibre 5.1 g\nProtein 8.0 g\nSalt 0.60 g",
+             'front': "Shower Gel\nOat & Almond\nSensitive skin\n250 ml",
+             'list': "Aqua, Sodium Laureth Sulfate, Cocamidopropyl Betaine, Glycerin, Avena Sativa Kernel Extract, Parfum, Citric Acid, Sodium Benzoate, Limonene",
+             'short': "краве мляко, закваска.", 'new': "Zuckerrübensirup, Haferkleie, Quinoapops, Lupinenmehl, Tigernussflocken, Kokosblütenzucker, Meersalz"}
+    MK344 = """async ([kind, txt, code, list]) => { await LC.dbReady;
+      const c = document.createElement('canvas'); c.width = 900; c.height = 600; const g = c.getContext('2d');
+      g.fillStyle = '#b9c0cb'; g.fillRect(0, 0, 900, 600); g.fillStyle = '#fbfbf6'; g.fillRect(80, 40, 740, 520); g.fillStyle = '#1b2433'; g.font = '28px sans-serif';
+      txt.split('\\n').forEach((ln, i) => g.fillText(ln.slice(0, 44), 120, 110 + i * 44));
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      await LC.savePhotos(code, [new File([blob], 'p.jpg', { type: 'image/jpeg' })], [[['x', 0.13, 0.13, 0.74, 0.6]]]);
+      LC.showProduct({ code, kind, source: 'label', name: '', ingredientsText: txt, texts: [txt], read: { photo: true, list, conf: 85 }, fetchedAt: Date.now() }); }"""
+    S344 = """() => { const q = id => document.getElementById(id); return { side: !!q('qSide'), word: (document.querySelector('#answer .qw b') || {}).textContent || '', sum: (q('qSum') || {}).textContent || '',
+        ph: !!document.querySelector('#sidePh:not([hidden]) img'), box: !!document.querySelector('#sidePh .sidebox'), btns: [...document.querySelectorAll('#qSide .sidebtns button')].map(b => b.textContent),
+        look: (document.querySelector('#qSide .sidelook') || {}).textContent || '', fix: !!q('fxInline') || !!q('fxiHead'), again: !!q('againBtn'), tiles: !!q('qTiles'),
+        side2: document.documentElement.scrollWidth - innerWidth, below: Math.round(document.querySelector('.tabbar').getBoundingClientRect().top - (q('qSide') ? q('qSide').getBoundingClientRect().bottom : 0)) }; }"""
+    def ctx344(loc, dark=False, w=390):
+        ctx = b344.new_context(viewport={'width': w, 'height': 844}, device_scale_factor=2, locale=loc, color_scheme='dark' if dark else 'light', service_workers='block')
+        ctx.add_init_script("try { localStorage.setItem('lc.camStart', 'false'); } catch (e) {}")
+        ctx.route('https://world.openfoodfacts.org/**', fake_api); ctx.route('https://world.openbeautyfacts.org/**', fake_api)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e))); pg.goto(base); pg.evaluate('LC.dbReady')
+        return ctx, pg
+    def show344(pg, k, code, kind=None, lst=False):
+        pg.evaluate(MK344, [kind or ('food' if k in ('table', 'short', 'new') else 'cosmetic'), TX344[k], code, lst]); pg.wait_for_timeout(900)
+        return pg.evaluate(S344)
+    ctx, pg = ctx344('en-GB')
+    s = show344(pg, 'text', 'label-344001')
+    ok(s['side'] and s['word'] == 'Not the list?' and s['sum'] == 'This looks like the product text' and s['ph'] and s['box'] and s['btns'] == ['Photo of the list', 'Use this photo']
+       and s['look'] == 'Look for: Ingredients · Zutaten · Съставки' and not s['fix'] and not s['again'] and not s['tiles'],
+       'v3.44: product text, no heading: "Not the list?", the photo with the read part boxed, 2 buttons; no "Check 5 names" (%s)' % {k: s[k] for k in ('word', 'sum', 'ph', 'btns', 'fix')})
+    ok(s['below'] >= 0 and s['side2'] == 0, 'v3.44: the card and its buttons are seen without scrolling (%d px left)' % s['below'])
+    pg.screenshot(path=os.path.join(SHOTS, 'v344-en-text.png'))
+    pg.click('#sideUse'); pg.wait_for_timeout(600); s = pg.evaluate(S344)
+    ok(not s['side'] and s['word'] == 'Not sure yet' and pg.evaluate("LC.state.current.p.sideOk === true && LC.productBy('label-344001').sideOk === true"), 'v3.44: "Use this photo" shows the normal answer and is kept for the product')
+    pg.evaluate("LC.showProduct(LC.productBy('label-344001'))"); pg.wait_for_timeout(500)
+    ok(not pg.evaluate(S344)['side'], 'v3.44: … also when the product opens again')
+    for k, want in (('table', 'This looks like the nutrition table'), ('front', 'This looks like the front of the pack')):
+        s = show344(pg, k, 'label-3440' + k[:2])
+        ok(s['side'] and s['sum'] == want, 'v3.44: %s: "%s" (%s)' % (k, want, s['sum']))
+    for k, why in (('list', 'a real INCI list'), ('short', 'a 2-name list (краве мляко, закваска)'), ('new', 'a list of names the app does not know')):
+        s = show344(pg, k, 'label-3441' + k[:2])
+        ok(not s['side'], 'v3.44: no card for %s without a heading (%s)' % (why, s['word']))
+    s = show344(pg, 'text', 'label-344200', lst=True)
+    ok(not s['side'], 'v3.44: no card when the app found the list heading (%s)' % s['word'])
+    pg.evaluate("LC.showProduct({ code: '4000000000099', kind: 'cosmetic', source: 'obf', name: 'X', ingredientsText: %s, tags: [], allergens: [], analysis: [], fetchedAt: Date.now() })" % json.dumps(TX344['text'])); pg.wait_for_timeout(500)
+    ok(not pg.evaluate(S344)['side'], 'v3.44: no card for a list from a database')
+    # "Photo of the list": the Label screen for this product, the camera at once (with LC_CG)
+    pg.evaluate("window.LC_CG = true"); pg.add_init_script(CAM335)
+    show344(pg, 'text', 'label-344300'); pg.click('#sideAgain'); pg.wait_for_timeout(700)
+    ok(pg.evaluate("history.state && (history.state.view === 'cam' || history.state.view === 'label')") and pg.evaluate("LC.state.current.p.code === 'label-344300'") is not None,
+       'v3.44: "Photo of the list" opens the label camera for this product (%s)' % pg.evaluate("JSON.stringify(history.state)"))
+    ctx.close()
+    # the rule itself: the measured cases stay as measured
+    ctx, pg = ctx344('en-GB')
+    R = pg.evaluate("""() => { const f = t => LC.wrongSide(LC.sideFeats(t), 0, 1);
+      return [f('Store in a cool, dry place away from direct sunlight. Once opened, keep refrigerated and consume within 3 days.'), f('Energie 1950 kJ / 465 kcal, Fett 19 g, davon gesättigte Fettsäuren 2,2 g, Kohlenhydrate 64 g, Zucker 24 g, Salz 0,6 g'),
+        f('Natürliches Mineralwasser. Calcium 105 mg/l, Magnesium 26,5 mg/l'), f('Zucker, Kakaobutter, Vollmilchpulver, Kakaomasse, Emulgator Sojalecithin, Vanille. Kann Spuren von Nüssen enthalten.'),
+        f('Weizenmehl, Wasser, Hefe, Salz'), f('E330, E202, E211'), f('Nährwerte siehe Rückseite')]; }""")
+    ok(R == ['text', 'table', 'table', '', '', '', ''], 'v3.44: the rule: use text / table / mineral table = card; lists (a "may contain" sentence too) = no card (%s)' % R)
+    ctx.close()
+    for loc, dark, w, word, sum_ in (('bg-BG', True, 320, 'Не е списъкът?', 'Това прилича на текста за продукта'), ('de-DE', False, 360, 'Nicht die Liste?', 'Das sieht nach dem Produkttext aus')):
+        ctx, pg = ctx344(loc, dark, w); s = show344(pg, 'text', 'label-3445' + loc[:2])
+        cut = pg.evaluate("[...document.querySelectorAll('#qSide button span, #qSide button, #qSide p, #answer .qw b, #qSum')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent)")
+        ok(s['side'] and s['word'] == word and s['sum'] == sum_ and s['side2'] == 0 and not cut, 'v3.44 %s %d px %s: "%s", nothing cut %s' % (loc, w, 'dark' if dark else 'light', s['word'], cut))
+        pg.screenshot(path=os.path.join(SHOTS, 'v344-%s-%d.png' % (loc[:2], w)))
+        ctx.close()
+    ctx, pg = ctx344('en-GB')
+    K = pg.evaluate("() => { const T = window.LC_TEXT, ks = Object.keys(T.en).filter(k => k.startsWith('side.')); return { n: ks.length, miss: ['de', 'bg'].map(l => ks.filter(k => !T[l][k])) }; }")
+    ok(K['n'] == 8 and K['miss'] == [[], []], 'v3.44: the 8 texts are in EN, DE and BG (%s)' % K['miss'])
+    ctx.close(); b344.close()
 
 
 srv.shutdown()
